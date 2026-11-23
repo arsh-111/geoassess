@@ -1,0 +1,57 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check .
+      - run: pytest -q
+      - name: Analytics validation against synthetic ground truth (quick)
+        run: PYTHONPATH=src python -m sensorsense.validation --quick --report analytics_report.md
+
+  rag-eval:
+    name: RAG evaluation gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - name: Evaluate golden set and fail on regression vs eval/baseline.json
+        run: PYTHONPATH=src python -m sensorsense.research.evaluation --check --report report.md
+      - name: Evaluate held-out set (informational)
+        run: PYTHONPATH=src python -m sensorsense.research.evaluation --golden eval/heldout.jsonl --report report_heldout.md
+      - name: Publish report to job summary
+        if: always()
+        run: cat report.md report_heldout.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rag-eval-reports
+          path: report*.md
+
+  docker:
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t sensorsense .
+      - run: |
+          docker run -d -p 8000:8000 --name ss sensorsense
+          for i in $(seq 1 20); do curl -sf localhost:8000/health && exit 0; sleep 2; done
+          docker logs ss; exit 1

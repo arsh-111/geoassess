@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SensorSense Dam Viewer</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/cesium@1.119.0/Build/Cesium/Widgets/widgets.css">
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/cesium@1.119.0/Build/Cesium/Cesium.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <strong id="dam-name">SensorSense</strong>
+      <span class="muted">BIM + live analytics (synthetic data)</span>
+    </div>
+    <div id="fleet-counts" class="counts" aria-live="polite"></div>
+    <div class="timebar">
+      <button id="play" type="button" aria-label="Play history">▶</button>
+      <input id="day" type="range" min="0" max="0" value="0" aria-label="Date">
+      <span id="day-label" class="mono"></span>
+      <span id="level-label" class="mono muted"></span>
+    </div>
+    <label class="toggle"><input id="xray" type="checkbox" checked> X-ray dam</label>
+  </header>
+
+  <main class="layout">
+    <section class="scene">
+      <div id="cesium"></div>
+      <div class="legend" aria-label="Instrument colour legend">
+        <div class="legend-title">Instrument colour (selected date)</div>
+        <div><span class="dot ok"></span>OK: within 3σ of load-based expectation</div>
+        <div><span class="dot watch"></span>WATCH: 3–5σ or data-quality issue</div>
+        <div><span class="dot alert"></span>ALERT: ≥ 5σ or above design alert level</div>
+        <div><span class="dot driver"></span>Driver (rain, reservoir, temperature)</div>
+      </div>
+    </section>
+
+    <aside class="panel">
+      <form id="ask" class="ask">
+        <input id="question" type="text" placeholder="Ask: Why is PZ-03 in alert?  How long does PZ-05 lag rainfall?" maxlength="500">
+        <button type="submit">Ask</button>
+      </form>
+      <div id="answer" class="answer" hidden></div>
+
+      <h2 class="section-title">Instruments</h2>
+      <ul id="fleet" class="fleet"></ul>
+
+      <div id="detail" class="detail" hidden>
+        <div class="detail-head">
+          <div>
+            <h2 id="d-title"></h2>
+            <div id="d-desc" class="muted"></div>
+          </div>
+          <span id="d-status" class="badge"></span>
+        </div>
+        <ul id="d-reasons" class="reasons"></ul>
+
+        <nav class="tabs" role="tablist">
+          <button role="tab" data-tab="overview" class="active">Overview</button>
+          <button role="tab" data-tab="rca">Root cause</button>
+          <button role="tab" data-tab="lag">Lag</button>
+          <button role="tab" data-tab="hysteresis">Hysteresis</button>
+          <button role="tab" data-tab="forecast">Forecast</button>
+          <button role="tab" data-tab="quality">Data quality</button>
+        </nav>
+        <div id="tab-body" class="tab-body"></div>
+      </div>
+      <div id="element" class="detail" hidden></div>
+    </aside>
+  </main>
+  <script src="app.js"></script>
+</body>
+</html>

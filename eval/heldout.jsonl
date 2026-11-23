@@ -1,0 +1,7 @@
+{"id": "h01", "question": "Why might a displacement gauge show seasonal movement in a concrete dam?", "expected": ["temperature_effects.md#Seasonal effects"], "key_points": ["expand and contract"], "answerable": true}
+{"id": "h02", "question": "What causes gaps in the data record?", "expected": ["telemetry_faults.md#Missing data"], "key_points": ["communications outage"], "answerable": true}
+{"id": "h03", "question": "My logger clock seems wrong and readings do not line up with reservoir data.", "expected": ["telemetry_faults.md#Timestamp errors"], "key_points": ["synchronise"], "answerable": true}
+{"id": "h04", "question": "Should I take a manual reading when an alert fires?", "expected": ["calibration_maintenance.md#Manual verification"], "key_points": ["portable readout"], "answerable": true}
+{"id": "h05", "question": "What should happen to a sensor after it has been replaced?", "expected": ["calibration_maintenance.md#Replacement"], "key_points": ["post-removal checks"], "answerable": true}
+{"id": "h06", "question": "What is the recommended pore pressure limit for our dam?", "expected": [], "key_points": [], "answerable": false}
+{"id": "h07", "question": "How do I configure a Kubernetes ingress controller?", "expected": [], "key_points": [], "answerable": false}

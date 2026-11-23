@@ -1,0 +1,17 @@
+{"id": "q01", "question": "What could cause a slow steady rise in pore water pressure?", "expected": ["piezometer_guide.md#Slow upward drift"], "key_points": ["blocked drains", "internal erosion"], "answerable": true}
+{"id": "q02", "question": "A piezometer reading suddenly flat-lined. What should I check?", "expected": ["piezometer_guide.md#Instrument faults", "telemetry_faults.md#Flat-lined readings"], "key_points": ["frozen logger", "cable damage"], "answerable": true}
+{"id": "q03", "question": "Is an inclinometer spike that returns to baseline real movement?", "expected": ["inclinometer_guide.md#Sudden spikes"], "key_points": ["electrical noise", "persists"], "answerable": true}
+{"id": "q04", "question": "What should I do when a sensor reaches ALERT status?", "expected": ["alert_runbook.md#Response to ALERT"], "key_points": ["notify the responsible engineer", "manual verification"], "answerable": true}
+{"id": "q05", "question": "What does WATCH status mean and how do I respond?", "expected": ["alert_runbook.md#Alert levels", "alert_runbook.md#Response to WATCH"], "key_points": ["recent anomalous events", "neighbouring sensors"], "answerable": true}
+{"id": "q06", "question": "Why does my temperature sensor show a daily cycle?", "expected": ["temperature_effects.md#Daily cycles"], "key_points": ["day and night", "normal"], "answerable": true}
+{"id": "q07", "question": "How should vibrating wire readings be corrected for temperature?", "expected": ["temperature_effects.md#Thermal compensation"], "key_points": ["thermistor", "thermal coefficient"], "answerable": true}
+{"id": "q08", "question": "How quickly does pore pressure respond to reservoir level changes?", "expected": ["reservoir_correlation.md#Response lag"], "key_points": ["hours", "days or weeks"], "answerable": true}
+{"id": "q09", "question": "How often should instruments be recalibrated?", "expected": ["calibration_maintenance.md#Recalibration intervals"], "key_points": ["manufacturer", "once a year"], "answerable": true}
+{"id": "q10", "question": "Data stopped arriving from a remote station. What are the likely causes?", "expected": ["telemetry_faults.md#Missing data"], "key_points": ["communications outage", "flat battery"], "answerable": true}
+{"id": "q11", "question": "What inclinometer movement rate needs immediate engineering review?", "expected": ["inclinometer_guide.md#Rate of movement"], "key_points": ["accelerating displacement", "monitoring frequency"], "answerable": true}
+{"id": "q12", "question": "The water pressure in the embankment keeps creeping upward week after week.", "expected": ["piezometer_guide.md#Slow upward drift"], "key_points": ["blocked drains"], "answerable": true}
+{"id": "q13", "question": "How do I tell a rainfall response from a real problem?", "expected": ["reservoir_correlation.md#Rainfall response"], "key_points": ["returns to baseline"], "answerable": true}
+{"id": "q14", "question": "When should a sensor be replaced?", "expected": ["calibration_maintenance.md#Replacement"], "key_points": ["cannot be verified", "manufacturer tolerance"], "answerable": true}
+{"id": "q15", "question": "What is the best pizza topping?", "expected": [], "key_points": [], "answerable": false}
+{"id": "q16", "question": "What concrete mix is recommended for the spillway?", "expected": [], "key_points": [], "answerable": false}
+{"id": "q17", "question": "Who won the cricket world cup?", "expected": [], "key_points": [], "answerable": false}

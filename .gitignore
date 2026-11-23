@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+.env
+/report.md
+/report_heldout.md
+qdrant_data/
+node_modules/
+frontend/dist/
+*.db
+*.db-journal
+.claude/settings.local.json

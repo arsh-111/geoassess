@@ -1,0 +1,15 @@
+# App + a real Qdrant server. Without this, the app falls back to in-memory Qdrant.
+services:
+  qdrant:
+    image: qdrant/qdrant:latest   # pin a specific version for production
+    ports: ["6333:6333"]
+    volumes: ["qdrant_data:/qdrant/storage"]
+  app:
+    build: .
+    ports: ["8000:8000"]
+    environment:
+      QDRANT_URL: http://qdrant:6333
+      # ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}   # uncomment for LLM mode
+    depends_on: [qdrant]
+volumes:
+  qdrant_data:

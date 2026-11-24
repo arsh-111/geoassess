@@ -13,20 +13,18 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from .drivers import Drivers
+from .physics import (  # noqa: F401  (re-exported for existing callers)
+    Response,
+    driven,
+    effective_lag_hours,
+    lag_kernel,
+    lagged,
+    play_operator,
+)
 
 RESERVOIR_REFERENCE = 530.0   # m; responses are expressed relative to this level
 TEMPERATURE_REFERENCE = 24.0  # degC
 WATER_UNIT_WEIGHT = 9.81      # kPa per metre of head
-
-
-@dataclass(frozen=True)
-class Response:
-    """Linear lagged response of an instrument to one driver."""
-
-    gain: float          # instrument units per driver unit
-    delay_h: int         # pure delay = ground-truth lag (hours)
-    tau_h: float         # exponential spreading after the delay (hours)
-    play_width: float = 0.0  # >0 adds hysteresis: backlash width in driver units
 
 
 @dataclass(frozen=True)
@@ -47,53 +45,8 @@ class SensorSpec:
     tags: dict = field(default_factory=dict)
 
 
-def lag_kernel(delay_h: int, tau_h: float) -> np.ndarray:
-    """Delayed exponential kernel, normalised to unit area. Its peak is at ``delay_h``."""
-    length = delay_h + int(6 * tau_h) + 1
-    k = np.arange(length, dtype=float)
-    kernel = np.where(k >= delay_h, np.exp(-(k - delay_h) / tau_h), 0.0)
-    return kernel / kernel.sum()
-
-
-def effective_lag_hours(resp: Response, step_hours: float) -> float:
-    """Ground-truth lag as seen at an analysis resolution of ``step_hours``.
-
-    Averaging hourly data into bins spreads each hour of the kernel over the two neighbouring
-    bins (a triangular weight). The bin where the binned kernel peaks is the lag an ideal
-    estimator should report at that resolution. At hourly resolution it equals ``delay_h``.
-    """
-    kernel = lag_kernel(resp.delay_h, resp.tau_h)
-    hours = np.arange(len(kernel))
-    n_bins = int(len(kernel) / step_hours) + 2
-    binned = [np.sum(kernel * np.clip(1 - np.abs(hours - m * step_hours) / step_hours, 0, None))
-              for m in range(n_bins)]
-    return float(np.argmax(binned) * step_hours)
-
-
-def lagged(x: np.ndarray, delay_h: int, tau_h: float) -> np.ndarray:
-    """Causal convolution of a driver with the lag kernel (edge-padded to avoid start-up dips)."""
-    kernel = lag_kernel(delay_h, tau_h)
-    padded = np.concatenate([np.full(len(kernel), x[0]), x])
-    return np.convolve(padded, kernel, mode="full")[len(kernel) : len(kernel) + len(x)]
-
-
-def play_operator(x: np.ndarray, width: float) -> np.ndarray:
-    """Backlash (play) hysteresis: output only follows the input once the gap is closed."""
-    if width <= 0:
-        return x
-    out = np.empty_like(x)
-    half = width / 2
-    out[0] = x[0]
-    for i in range(1, len(x)):
-        out[i] = min(max(out[i - 1], x[i] - half), x[i] + half)
-    return out
-
-
 def _driven(resp: Response | None, driver: np.ndarray) -> np.ndarray:
-    if resp is None:
-        return np.zeros_like(driver)
-    loaded = lagged(driver, resp.delay_h, resp.tau_h)
-    return resp.gain * play_operator(loaded, resp.play_width)
+    return driven(resp, driver)
 
 
 def respond(spec: SensorSpec, drivers: Drivers) -> np.ndarray:

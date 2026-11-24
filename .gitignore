@@ -12,3 +12,5 @@ frontend/dist/
 *.db
 *.db-journal
 .claude/settings.local.json
+*.db-wal
+*.db-shm

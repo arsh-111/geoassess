@@ -13,6 +13,7 @@ import numpy as np
 import pandas as pd
 
 from .drivers import Drivers
+from .physics import s_ramp
 from .sensors import RESERVOIR_REFERENCE
 
 
@@ -25,11 +26,7 @@ class Event:
     expected_cause: dict[str, str]    # sensor_id -> RCA hypothesis id expected to rank first
 
 
-def _ramp(index: pd.DatetimeIndex, start: pd.Timestamp, days: float) -> np.ndarray:
-    """Smooth 0 -> 1 progression starting at ``start`` (S-curve over ``days``)."""
-    t = (index - start) / pd.Timedelta(days=1)
-    x = np.clip(np.asarray(t, dtype=float) / days, 0.0, 1.0)
-    return x * x * (3 - 2 * x)
+_ramp = s_ramp
 
 
 def build_events(end: pd.Timestamp) -> list[Event]:

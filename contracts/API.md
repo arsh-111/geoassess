@@ -1,0 +1,32 @@
+# SensorSense API v1 (generated - do not edit)
+
+Generated from `src/sensorsense/contracts/` by `scripts/export_contract.py`. Errors are RFC 7807 `application/problem+json`.
+
+| service | method | path | response | status | errors |
+|---|---|---|---|---|---|
+| catalog | GET | `/api/v1/asset-types` | list[AssetTypeInfo] | 200 | - |
+| catalog | GET | `/api/v1/sensor-kinds` | list[SensorKindInfo] | 200 | 422 |
+| assets | GET | `/api/v1/assets` | AssetPage | 200 | 422 |
+| assets | POST | `/api/v1/assets` | AssetDetail | 201 | 409, 422 |
+| assets | GET | `/api/v1/assets/{asset_id}` | AssetDetail | 200 | 404, 422 |
+| assets | PATCH | `/api/v1/assets/{asset_id}` | AssetDetail | 200 | 404, 422 |
+| assets | DELETE | `/api/v1/assets/{asset_id}` | - | 204 | 404 |
+| assets | GET | `/api/v1/assets/{asset_id}/model` | BimModel | 200 | 404 |
+| sensors | GET | `/api/v1/assets/{asset_id}/sensors` | list[Sensor] | 200 | 404 |
+| sensors | POST | `/api/v1/assets/{asset_id}/sensors` | Sensor | 201 | 404, 409, 422 |
+| sensors | GET | `/api/v1/assets/{asset_id}/sensors/{code}` | Sensor | 200 | 404, 422 |
+| sensors | PATCH | `/api/v1/assets/{asset_id}/sensors/{code}` | Sensor | 200 | 404, 409, 422 |
+| sensors | DELETE | `/api/v1/assets/{asset_id}/sensors/{code}` | - | 204 | 404, 409 |
+| sensors | GET | `/api/v1/assets/{asset_id}/sensors/{code}/readings` | Series | 200 | 404, 422 |
+| sensors | POST | `/api/v1/assets/{asset_id}/sensors/{code}/readings` | IngestResult | 200 | 404, 422 |
+| analytics | GET | `/api/v1/assets/{asset_id}/status` | AssetStatus | 200 | 404 |
+| analytics | GET | `/api/v1/assets/{asset_id}/timeline` | Timeline | 200 | 404 |
+| analytics | GET | `/api/v1/assets/{asset_id}/sensors/{code}/health` | Health | 200 | 404, 422 |
+| analytics | GET | `/api/v1/assets/{asset_id}/sensors/{code}/quality` | QualityReport | 200 | 404, 422 |
+| analytics | GET | `/api/v1/assets/{asset_id}/sensors/{code}/rca` | RootCause | 200 | 404, 422 |
+| analytics | GET | `/api/v1/assets/{asset_id}/sensors/{code}/lag` | LagResult | 200 | 404, 422 |
+| analytics | GET | `/api/v1/assets/{asset_id}/sensors/{code}/changepoints` | Changepoints | 200 | 404, 422 |
+| analytics | GET | `/api/v1/assets/{asset_id}/sensors/{code}/hysteresis` | HysteresisResult | 200 | 404, 422 |
+| analytics | GET | `/api/v1/assets/{asset_id}/sensors/{code}/forecast` | Forecast | 200 | 404, 422 |
+| agent | POST | `/api/v1/assets/{asset_id}/ask` | AskResponse | 200 | 404, 422 |
+| agent | POST | `/api/v1/research` | ResearchResponse | 200 | 422 |

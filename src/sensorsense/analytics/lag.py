@@ -1,7 +1,7 @@
 """Response-lag estimation with four independent methods and a consensus rule.
 
-Question answered: "how long after rain / a reservoir change / a temperature change does this
-instrument respond?"
+Question answered: "how long after rain / a water-level change / a temperature change / an
+excavation advance / a traffic change does this instrument respond?"
 
 Pipeline
     1. prepare    resample, difference, remove rain effects (for reservoir/temperature),
@@ -23,7 +23,7 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
-from .. import data
+from .accessor import AssetData
 
 
 @dataclass(frozen=True)
@@ -39,16 +39,24 @@ class LagSettings:
 
 # Chosen by validating against the synthetic ground truth (see sensorsense.validation):
 #   rainfall     hourly; raw CCF (prewhitening an intermittent input distorts it)
-#   reservoir    daily (the water balance is daily); rain effects removed first; no
+#   water_level  daily (the water balance is daily); rain effects removed first; no
 #                prewhitening, since daily level changes are already close to white after that
 #   temperature  daily, prewhitened to remove weather persistence; rain effects removed
+#   excavation   daily advance (differenced progress); excavation works in shifts and days, so
+#                hourly detail is noise; prewhitened against the weekly work pattern
+#   traffic      hourly, prewhitened: traffic has a strong daily cycle that would otherwise put
+#                CCF peaks at every multiple of 24 h
 SETTINGS: dict[str, LagSettings] = {
     "rainfall": LagSettings("h", 1.0, 72, 365, difference_driver=False, prewhiten=False,
                             control_rainfall=False),
-    "reservoir": LagSettings("D", 24.0, 25, 730, difference_driver=True, prewhiten=False,
-                             control_rainfall=True),
+    "water_level": LagSettings("D", 24.0, 25, 730, difference_driver=True, prewhiten=False,
+                               control_rainfall=True),
     "temperature": LagSettings("D", 24.0, 10, 730, difference_driver=True, prewhiten=True,
                                control_rainfall=True),
+    "excavation": LagSettings("D", 24.0, 20, 730, difference_driver=True, prewhiten=True,
+                              control_rainfall=False),
+    "traffic": LagSettings("h", 1.0, 48, 180, difference_driver=False, prewhiten=True,
+                           control_rainfall=False),
 }
 RAIN_CONTROL_HOURS = 96   # rain effects removed over this many hours of distributed lags
 PREWHITEN_HOURS = 72      # AR model memory used for prewhitening
@@ -228,7 +236,7 @@ def ml_lag(x: np.ndarray, y: np.ndarray, max_lag: int, seed: int = 0) -> dict:
     target = y[start:]
     import lightgbm as lgb  # imported lazily: it is the slowest import in the package
 
-    model = lgb.LGBMRegressor(n_estimators=200, learning_rate=0.05, num_leaves=15,
+    model = lgb.LGBMRegressor(n_estimators=200, learning_rate=0.05, num_leaves=15, n_jobs=1,
                               importance_type="gain", random_state=seed, verbose=-1)
     model.fit(features, target)
     importance = np.asarray(model.feature_importances_, dtype=float)[: max_lag + 1]
@@ -252,17 +260,27 @@ def consensus(estimates: dict[str, int], tolerance_steps: int = 1,
             "tolerance_steps": round(tol, 2)}
 
 
-def analyze_lag(sensor_id: str, driver: str) -> dict:
-    """Estimate how long ``sensor_id`` lags ``driver`` ('rainfall', 'reservoir', 'temperature')."""
+def analyze_lag(ad: AssetData, code: str, driver: str) -> dict:
+    """Estimate how long ``code`` lags ``driver`` (a catalogue driver measured on the asset)."""
     if driver not in SETTINGS:
-        raise ValueError(f"driver must be one of {sorted(SETTINGS)}")
+        raise ValueError(f"driver must be one of {', '.join(SETTINGS)}")
+    if driver not in ad.driver_sensors:
+        raise ValueError(f"asset {ad.asset_id} does not measure {driver} "
+                         f"(drivers: {', '.join(ad.drivers) or 'none'})")
+    if ad.spec(code).role == "driver":
+        raise ValueError(f"{code} measures a driver; lag applies to response instruments")
+    return ad.memo(("lag", code, driver), lambda: _analyze(ad, code, driver))
+
+
+def _analyze(ad: AssetData, code: str, driver: str) -> dict:
     settings = SETTINGS[driver]
-    rain = (data.as_series(data.DRIVER_SENSORS["rainfall"], settings.freq)
-            if settings.control_rainfall else None)
-    x, y = prepare(data.as_series(data.DRIVER_SENSORS[driver], settings.freq),
-                   data.as_series(sensor_id, settings.freq), settings, rainfall=rain)
-    if len(x) < 5 * settings.max_lag:
-        raise ValueError(f"not enough data for {sensor_id} vs {driver}")
+    control = settings.control_rainfall and "rainfall" in ad.driver_sensors \
+        and driver != "rainfall"
+    rain = ad.driver_series("rainfall", settings.freq).fillna(0.0) if control else None
+    x, y = prepare(ad.driver_series(driver, settings.freq), ad.as_series(code, settings.freq),
+                   settings, rainfall=rain)
+    if len(x) < 5 * settings.max_lag or np.std(x) == 0 or np.std(y) == 0:
+        raise ValueError(f"not enough data for {code} vs {driver}")
 
     methods = {"ccf": ccf_lag(x, y, settings.max_lag),
                "dtw": dtw_lag(x, y, settings.max_lag),
@@ -271,7 +289,7 @@ def analyze_lag(sensor_id: str, driver: str) -> dict:
     verdict = consensus({name: m["lag"] for name, m in methods.items()})
     step = settings.step_hours
     lag_h = None if verdict["lag_steps"] is None else verdict["lag_steps"] * step
-    return {"sensor_id": sensor_id, "driver": driver, "resolution": settings.freq,
+    return {"code": code, "sensor_id": code, "driver": driver, "resolution": settings.freq,
             "lag_hours": lag_h, "accepted": verdict["accepted"],
             "agreement": verdict["agreement"], "agreeing_methods": verdict["agreeing_methods"],
             "methods": {name: {**m, "lag_hours": m["lag"] * step} for name, m in methods.items()},

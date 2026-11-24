@@ -1,6 +1,6 @@
 """Instrument and telemetry data-quality checks on raw (hourly) readings.
 
-Before blaming the dam, rule out the instrument. Each check returns a finding or nothing:
+Before blaming the structure, rule out the instrument. Each check returns a finding or nothing:
 
     gaps        stretches of missing readings
     flatline    the value stops changing (stuck sensor, frozen logger)
@@ -14,10 +14,12 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from .. import data
+from .accessor import AssetData
 
 FLATLINE_HOURS = 24
-STEP_SIGMAS = 12.0      # a step must exceed this many hourly-difference noise units
+STEP_SIGMAS = 6.0       # a step must exceed this many hourly-difference noise units
+# (6 sigma keeps survey-grade instruments, whose offsets are only ~7-10 sigma of their
+# hourly noise; the persistence test below rejects spikes and noise bursts)
 SPIKE_SIGMAS = 10.0
 GAP_HOURS = 6
 
@@ -52,6 +54,8 @@ def find_flatline(df: pd.DataFrame) -> dict | None:
 def find_spikes(df: pd.DataFrame) -> list[dict]:
     """Single readings far from *both* neighbours, in opposite directions."""
     v = df["value"].to_numpy()
+    if len(v) < 3:
+        return []
     sigma = _diff_sigma(v)
     jump_in = v[1:-1] - v[:-2]
     jump_out = v[2:] - v[1:-1]
@@ -93,19 +97,33 @@ def find_out_of_range(df: pd.DataFrame, limits: tuple[float, float] | None) -> d
 
 # Checks that make no sense for an instrument type: a rain gauge reads zero for days in the dry
 # season (not a flatline) and its readings are naturally spiky.
-SKIPPED_CHECKS = {"rain_gauge": {"flatline", "spikes", "step"}}
+SKIPPED_CHECKS = {"rain_gauge": {"flatline", "spikes", "step"},
+                  # progress stalls on non-working days and jumps when a bench is blasted
+                  "excavation_progress": {"flatline", "spikes", "step"},
+                  # traffic is zero at night and bursty by nature
+                  "traffic_load": {"flatline", "spikes", "step"}}
 
 
-def check_quality(sensor_id: str, recent_days: int | None = 60) -> dict:
+def check_quality(ad: AssetData, code: str, recent_days: int | None = 60) -> dict:
     """Run all applicable checks, optionally on the most recent ``recent_days`` only."""
-    df = data.get_series(sensor_id)
+    return ad.memo(("quality", code, recent_days), lambda: _check(ad, code, recent_days))
+
+
+def _check(ad: AssetData, code: str, recent_days: int | None) -> dict:
+    df = ad.get_series(code)
+    spec = ad.spec(code)
+    if df.empty:
+        return {"code": code, "sensor_id": code, "window_days": recent_days,
+                "issues": ["no_data"], "gaps": [], "flatline": None, "spikes": [],
+                "step": None, "out_of_range": None}
     if recent_days:
         df = df[df["timestamp"] > df["timestamp"].iloc[-1] - pd.Timedelta(days=recent_days)]
         df = df.reset_index(drop=True)
     checks = {"gaps": lambda: find_gaps(df), "flatline": lambda: find_flatline(df),
               "spikes": lambda: find_spikes(df), "step": lambda: find_step(df),
-              "out_of_range": lambda: find_out_of_range(df, data.spec(sensor_id).limits)}
-    skipped = SKIPPED_CHECKS.get(data.spec(sensor_id).kind, set())
+              "out_of_range": lambda: find_out_of_range(df, spec.limits)}
+    skipped = SKIPPED_CHECKS.get(spec.kind, set())
     findings = {name: (None if name in skipped else run()) for name, run in checks.items()}
     issues = [k for k, v in findings.items() if v]
-    return {"sensor_id": sensor_id, "window_days": recent_days, "issues": issues, **findings}
+    return {"code": code, "sensor_id": code, "window_days": recent_days, "issues": issues,
+            **findings}

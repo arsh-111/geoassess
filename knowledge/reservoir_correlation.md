@@ -4,7 +4,7 @@ Pore pressure and seepage respond to reservoir level and rainfall, so these shou
 
 ## Response lag
 
-Piezometers close to the upstream face respond to reservoir level changes within hours, while deeper or downstream instruments can lag by days or weeks because water takes time to travel through the dam body. Allow for this lag when comparing time series.
+How quickly pore pressure responds to reservoir level changes depends on distance from the water. Piezometers close to the upstream face respond within hours, while deeper or downstream instruments can lag by days or weeks because water takes time to travel through the dam body. Allow for this lag when comparing time series.
 
 ## Rainfall response
 

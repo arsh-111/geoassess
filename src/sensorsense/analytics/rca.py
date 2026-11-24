@@ -1,21 +1,23 @@
 """Root cause analysis (RCA) for an instrument that looks abnormal.
 
-The approach mirrors how a surveillance engineer reasons, made explicit and auditable:
+The approach mirrors how a monitoring engineer reasons, made explicit and auditable:
 
     1. Gather evidence, each item a plain-language finding backed by numbers:
-         - is the change explained by the loads (reservoir, rain, season)?   baseline
-         - when did it start, and was it abrupt or gradual?                  changepoint, quality
-         - is the instrument itself suspect (stuck, spikes, step, gaps)?     quality
-         - do neighbouring instruments in the same zone agree?               spatial check
-         - what do related instruments say (seepage vs pore pressure,
-           pore pressure vs movement)?                                       physical signatures
-    2. Score a fixed catalogue of hypotheses: each evidence item adds weight to the
-       hypotheses it supports and subtracts from those it contradicts.
-    3. Rank the hypotheses and report "support": each score's share of the positive total,
-       with the evidence for and against and the recommended actions.
+         - is the change explained by the loads (water, rain, season, excavation, traffic)?
+         - when did it start, and was it abrupt or gradual?          changepoint, quality
+         - is the instrument itself suspect (stuck, spikes, step)?   quality
+         - do neighbouring instruments in the same zone agree?       spatial check
+         - what do related instruments say (seepage vs pore pressure, pore pressure vs
+           movement, groundwater vs settlement, excavation vs movement)?
+         - how is the movement evolving (accelerating rate)?
+    2. Score the catalogue hypotheses (``contracts.catalog.RCA_HYPOTHESES``) that apply to the
+       asset type: each evidence item adds weight to the hypotheses it supports and subtracts
+       from those it contradicts.
+    3. Rank and report "support": each score's share of the positive total, with the evidence
+       for and against and the recommended actions.
 
-The rules are deliberately transparent: every point of every score can be traced to a
-finding, which matters more in safety work than a slightly better black-box classifier.
+Every point of every score can be traced to a finding, which matters more in safety work than
+a slightly better black-box classifier.
 """
 
 from __future__ import annotations
@@ -25,18 +27,80 @@ from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
 
-from .. import data
+from ..contracts.catalog import RCA_HYPOTHESES
+from .accessor import AssetData
 from .changepoint import detect_changepoints
 from .health import RECENT_DAYS, WATCH_SIGMAS, assess, get_baseline
 
-PIEZOMETRIC_KINDS = {"piezometer"}
-DEFORMATION_KINDS = {"inclinometer", "gnss"}
+PIEZOMETRIC_KINDS = {"piezometer", "standpipe"}
 SEEPAGE_KINDS = {"seepage_weir"}
+HYDRAULIC_KINDS = PIEZOMETRIC_KINDS | SEEPAGE_KINDS
+DEFORMATION_KINDS = {"inclinometer", "gnss", "prism", "extensometer", "settlement_point",
+                     "tiltmeter", "convergence"}
+SETTLEMENT_KINDS = {"settlement_point", "gnss", "extensometer", "tiltmeter"}
+SLOPE_KINDS = {"prism", "inclinometer", "gnss", "extensometer"}
 
 # Structural hypotheses that a given instrument type can actually indicate.
-STRUCTURAL_BY_KIND = {
-    **{k: ("drain_blockage", "internal_erosion") for k in PIEZOMETRIC_KINDS | SEEPAGE_KINDS},
-    **{k: ("pore_pressure_driven_movement",) for k in DEFORMATION_KINDS},
+STRUCTURAL_BY_KIND: dict[str, tuple[str, ...]] = {
+    **{k: ("drain_blockage", "internal_erosion", "dewatering_failure") for k in PIEZOMETRIC_KINDS},
+    **{k: ("drain_blockage", "internal_erosion") for k in SEEPAGE_KINDS},
+    **{k: ("pore_pressure_driven_movement", "progressive_slope_failure",
+           "excavation_induced_movement", "groundwater_drawdown_settlement",
+           "subgrade_settlement") for k in DEFORMATION_KINDS},
+}
+
+ACTIONS: dict[str, tuple[str, ...]] = {
+    "normal_load_response": ("No action beyond routine monitoring.",),
+    "drain_blockage": ("Inspect and flush the drain outlets and check the filter.",
+                       "Increase reading frequency of nearby piezometers and the seepage weir.",
+                       "Notify the responsible safety engineer; compare against design pore "
+                       "pressures."),
+    "internal_erosion": ("Inspect seepage for turbidity (fines) immediately.",
+                         "Escalate to the safety engineer; prepare the emergency action plan."),
+    "pore_pressure_driven_movement": ("Correlate displacement with nearby piezometers; take "
+                                      "manual inclinometer readings.",
+                                      "Assess slope stability with the measured pore "
+                                      "pressures."),
+    "calibration_offset": ("Check the maintenance log for work on this instrument at the step "
+                           "date.", "Take a manual reading and correct the offset; do not use "
+                           "data across the step uncorrected."),
+    "stuck_sensor": ("Check power and logger status; take a manual reading.",
+                     "Replace the sensor if the manual reading differs."),
+    "telemetry_spikes": ("Check radio / communication logs; filter the spikes.",),
+    "instrument_drift": ("Verify with a manual reading or a redundant instrument.",
+                         "Recalibrate if confirmed."),
+    "progressive_slope_failure": ("Raise the alert level for the affected wall; restrict "
+                                  "access below it.", "Increase prism/radar survey frequency "
+                                  "and track inverse velocity to estimate time of failure.",
+                                  "Notify the geotechnical engineer of record immediately."),
+    "dewatering_failure": ("Check dewatering pumps, wells and power supply.",
+                           "Compare groundwater levels against the dewatering design; stop "
+                           "excavation in the affected area until levels are restored."),
+    "excavation_induced_movement": ("Compare movement against the predicted excavation "
+                                    "response and trigger levels.",
+                                    "Review excavation sequence, support installation and "
+                                    "advance rate."),
+    "groundwater_drawdown_settlement": ("Check nearby dewatering or pumping and groundwater "
+                                        "levels.", "Survey adjacent structures for differential "
+                                        "settlement; consider recharge wells."),
+    "subgrade_settlement": ("Survey pavement profile and roughness; inspect for rutting and "
+                            "cracking.", "Check subgrade drainage; plan maintenance or load "
+                            "restrictions."),
+}
+RUNBOOK_QUERY: dict[str, str] = {
+    "normal_load_response": "rainfall response returns to baseline water level correlation",
+    "drain_blockage": "blocked drains pore pressure rising seepage decreasing",
+    "internal_erosion": "internal erosion seepage increasing turbid",
+    "pore_pressure_driven_movement": "slope movement inclinometer pore pressure acceleration",
+    "calibration_offset": "calibration offset step change after maintenance",
+    "stuck_sensor": "stuck sensor flatline constant value",
+    "telemetry_spikes": "telemetry spikes interference corrupt readings",
+    "instrument_drift": "sensor drift electronic verification manual reading",
+    "progressive_slope_failure": "accelerating slope movement inverse velocity failure",
+    "dewatering_failure": "dewatering failure groundwater recovering pore pressure",
+    "excavation_induced_movement": "excavation induced movement displacement trigger levels",
+    "groundwater_drawdown_settlement": "groundwater drawdown settlement consolidation",
+    "subgrade_settlement": "pavement subgrade settlement traffic wet",
 }
 
 
@@ -44,49 +108,20 @@ STRUCTURAL_BY_KIND = {
 class Hypothesis:
     hypothesis_id: str
     title: str
-    category: str                  # structural | instrument | telemetry | environmental
+    category: str
     actions: tuple[str, ...]
-    runbook_query: str             # used by the tool layer to cite the runbooks
+    runbook_query: str
 
 
-HYPOTHESES: dict[str, Hypothesis] = {h.hypothesis_id: h for h in [
-    Hypothesis("normal_load_response", "Normal response to reservoir, rainfall and season",
-               "environmental",
-               ("No action beyond routine monitoring.",),
-               "rainfall response returns to baseline reservoir correlation"),
-    Hypothesis("drain_blockage", "Blocked or clogged drainage (toe drain / filter)", "structural",
-               ("Inspect and flush the toe drain outlets and check the filter.",
-                "Increase reading frequency of nearby piezometers and the seepage weir.",
-                "Notify the dam safety engineer; compare against design pore pressures."),
-               "blocked drains pore pressure rising seepage decreasing"),
-    Hypothesis("internal_erosion", "Internal erosion / new seepage path", "structural",
-               ("Inspect seepage for turbidity (fines) immediately.",
-                "Escalate to the dam safety engineer; prepare the emergency action plan.",),
-               "internal erosion seepage increasing turbid"),
-    Hypothesis("pore_pressure_driven_movement",
-               "Slope movement driven by rising pore pressure", "structural",
-               ("Correlate displacement with nearby piezometers; take manual inclinometer "
-                "readings.", "Assess slope stability with the measured pore pressures."),
-               "slope movement inclinometer pore pressure acceleration"),
-    Hypothesis("calibration_offset", "Instrument offset (re-zeroing, logger swap, cable)",
-               "instrument",
-               ("Check the maintenance log for work on this instrument at the step date.",
-                "Take a manual reading and correct the offset; do not use data across the step "
-                "uncorrected."),
-               "calibration offset step change after maintenance"),
-    Hypothesis("stuck_sensor", "Stuck sensor or frozen logger", "instrument",
-               ("Check power and logger status; take a manual reading.",
-                "Replace the sensor if the manual reading differs."),
-               "stuck sensor flatline constant value"),
-    Hypothesis("telemetry_spikes", "Telemetry corruption (isolated spikes)", "telemetry",
-               ("Check radio / communication logs; filter the spikes.",),
-               "telemetry spikes interference corrupt readings"),
-    Hypothesis("instrument_drift", "Slow instrument drift (no physical corroboration)",
-               "instrument",
-               ("Verify with a manual reading or a redundant instrument.",
-                "Recalibrate if confirmed."),
-               "sensor drift electronic verification manual reading"),
-]}
+HYPOTHESES: dict[str, Hypothesis] = {
+    h: Hypothesis(h, info["title"], info["category"], ACTIONS.get(h, ()),
+                  RUNBOOK_QUERY.get(h, info["title"]))
+    for h, info in RCA_HYPOTHESES.items()}
+
+
+def hypotheses_for(asset_type: str) -> list[str]:
+    return [h for h, info in RCA_HYPOTHESES.items()
+            if "*" in info["applies_to"] or asset_type in info["applies_to"]]
 
 
 @dataclass
@@ -97,14 +132,10 @@ class Evidence:
     data: dict = field(default_factory=dict)
 
 
-# --------------------------------------------------------------------------- evidence
-def _recent_z(sensor_id: str) -> float:
-    return float(get_baseline(sensor_id).residual_z().tail(RECENT_DAYS).mean())
-
-
-def _attribution(sensor_id: str) -> dict:
+# --------------------------------------------------------------------------- helpers
+def _attribution(ad: AssetData, code: str) -> dict:
     """Split the recent change (last 30 d vs the reference period) into load groups."""
-    fit = get_baseline(sensor_id)
+    fit = get_baseline(ad, code)
     f = fit.frame
     ref, recent = f.loc[: fit.reference_end], f.tail(RECENT_DAYS)
     parts = {c.removeprefix("contribution_"): float(recent[c].mean() - ref[c].mean())
@@ -117,9 +148,9 @@ def _attribution(sensor_id: str) -> dict:
             "unexplained_share": round(abs(parts["unexplained"]) / magnitude, 3)}
 
 
-def _onset(sensor_id: str) -> str | None:
+def _onset(ad: AssetData, code: str) -> str | None:
     """First changepoint of the recent anomaly in the baseline residual."""
-    fit = get_baseline(sensor_id)
+    fit = get_baseline(ad, code)
     cps = detect_changepoints(fit.frame["residual"], "level", sigma=fit.residual_sigma,
                               rho=fit.residual_rho)["changepoints"]
     recent_start = fit.frame.index[-1] - pd.Timedelta(days=240)
@@ -127,71 +158,113 @@ def _onset(sensor_id: str) -> str | None:
     return recent[0] if recent else None
 
 
-def _related_instruments(sensor_id: str) -> list[str]:
+def _related_instruments(ad: AssetData, code: str) -> list[str]:
     """Spatial neighbours, plus instruments related regardless of distance: a seepage weir
-    collects drain flow from the whole section, so it is related to every piezometer."""
-    kind = data.spec(sensor_id).kind
-    related = list(data.neighbours(sensor_id))
-    if kind in PIEZOMETRIC_KINDS | SEEPAGE_KINDS:
+    collects drain flow from a whole section, so it is related to every piezometer."""
+    kind = ad.spec(code).kind
+    related = list(ad.neighbours(code))
+    if kind in HYDRAULIC_KINDS:
         partner = SEEPAGE_KINDS if kind in PIEZOMETRIC_KINDS else PIEZOMETRIC_KINDS
-        related += [s for s in data.list_sensor_ids(include_drivers=False)
-                    if data.spec(s).kind in partner and s not in related and s != sensor_id]
+        related += [c for c in ad.list_codes(include_drivers=False)
+                    if ad.spec(c).kind in partner and c not in related and c != code]
+    if kind in DEFORMATION_KINDS:  # groundwater instruments anywhere on the asset
+        related += [c for c in ad.list_codes(include_drivers=False)
+                    if ad.spec(c).kind in PIEZOMETRIC_KINDS and c not in related and c != code]
     return related
 
 
-def _neighbour_states(sensor_id: str) -> list[dict]:
+def _neighbour_states(ad: AssetData, code: str) -> list[dict]:
     out = []
-    for nid in _related_instruments(sensor_id):
-        a = assess(nid)
-        out.append({"sensor_id": nid, "kind": data.spec(nid).kind, "status": a["status"],
-                    "residual_z_30d": a.get("residual_z_30d"),
-                    "quality_issues": a["quality"]["issues"],
-                    "step": a["quality"]["step"]})
+    for nid in _related_instruments(ad, code):
+        if not ad.has_data(nid):
+            continue
+        a = assess(ad, nid)
+        q = a.get("quality", {})
+        out.append({"sensor_id": nid, "code": nid, "kind": ad.spec(nid).kind,
+                    "status": a["status"], "residual_z_30d": a.get("residual_z_30d"),
+                    "quality_issues": q.get("issues", []), "step": q.get("step")})
     return out
 
 
-def gather_evidence(sensor_id: str) -> tuple[list[Evidence], dict]:
-    sp = data.spec(sensor_id)
-    health = assess(sensor_id)
+def _recent_residual(ad: AssetData, code: str, days: int) -> pd.Series:
+    return get_baseline(ad, code).frame["residual"].tail(days)
+
+
+def _corr(a: pd.Series, b: pd.Series) -> float | None:
+    frame = pd.concat({"a": a, "b": b}, axis=1).dropna()
+    if len(frame) < 20 or frame["a"].std() == 0 or frame["b"].std() == 0:
+        return None
+    return float(np.corrcoef(frame["a"], frame["b"])[0, 1])
+
+
+def _acceleration(ad: AssetData, code: str) -> dict | None:
+    """Rate of the raw daily series over the last 30 days vs the 90 days before."""
+    s = ad.as_series(code, "D").dropna()
+    if len(s) < 150:
+        return None
+    recent, before = s.tail(30), s.iloc[-120:-30]
+
+    def rate(x: pd.Series) -> float:
+        return float(np.polyfit(np.arange(len(x)), x.to_numpy(), 1)[0])
+
+    r1, r0 = rate(recent), rate(before)
+    noise = float(np.std(np.diff(s.tail(120).to_numpy()))) or 1e-9
+    # second half of the recent window faster than the first half too (accelerating)
+    r_late, r_early = rate(recent.tail(15)), rate(recent.head(15))
+    return {"rate_recent_per_day": round(r1, 4), "rate_before_per_day": round(r0, 4),
+            "ratio": round(abs(r1) / max(abs(r0), 0.1 * noise / np.sqrt(30)), 2),
+            "late_vs_early": round(abs(r_late) / max(abs(r_early), 1e-9), 2),
+            "same_direction": bool(np.sign(r1) == np.sign(r0) or abs(r0) < noise / 30),
+            "rate_noise": round(noise, 4)}
+
+
+# --------------------------------------------------------------------------- evidence
+def gather_evidence(ad: AssetData, code: str) -> tuple[list[Evidence], dict]:
+    sp = ad.spec(code)
+    health = assess(ad, code)
+    if "residual_z_30d" not in health:
+        raise ValueError(f"not enough data on {code} for a root cause analysis")
     q = health["quality"]
     z = health["residual_z_30d"]
     anomalous = abs(z) >= WATCH_SIGMAS or health["residual_trend"]["significant"]
+    loads = ", ".join(_load_names(ad, code)) or "the loads"
     ev: list[Evidence] = []
 
     # 1. Is the behaviour explained by the loads?
-    attribution = _attribution(sensor_id)
+    attribution = _attribution(ad, code)
+    structural = [h for h in STRUCTURAL_BY_KIND.get(sp.kind, ())]
     if not anomalous:
         ev.append(Evidence("load_explained",
                            f"Readings match the load-based expectation (residual {z:+.1f} sigma); "
                            f"{100 * (1 - attribution['unexplained_share']):.0f}% of the recent "
-                           f"change is explained by reservoir, rain and season.",
-                           {"normal_load_response": 4.0, "drain_blockage": -2.0,
-                            "internal_erosion": -2.0, "pore_pressure_driven_movement": -2.0,
-                            "instrument_drift": -1.0}, attribution))
+                           f"change is explained by {loads}.",
+                           {"normal_load_response": 4.0, "instrument_drift": -1.0,
+                            **{h: -2.0 for h in structural}}, attribution))
     else:
         ev.append(Evidence("unexplained_change",
-                           f"The loads do not explain the recent behaviour: residual {z:+.1f} "
-                           f"sigma, {100 * attribution['unexplained_share']:.0f}% of the recent "
-                           f"change unexplained.",
+                           f"The loads ({loads}) do not explain the recent behaviour: residual "
+                           f"{z:+.1f} sigma, {100 * attribution['unexplained_share']:.0f}% of "
+                           f"the recent change unexplained.",
                            {"normal_load_response": -4.0}, attribution))
 
     # 2. Instrument and telemetry checks.
-    if q["flatline"]:
+    if q.get("flatline"):
         ev.append(Evidence("flatline", f"Value frozen at {q['flatline']['value']} for "
                            f"{q['flatline']['hours']} h since {q['flatline']['since']}.",
                            {"stuck_sensor": 5.0, "normal_load_response": -1.0}, q["flatline"]))
-    if q["spikes"]:
+    if q.get("spikes"):
         ev.append(Evidence("spikes", f"{len(q['spikes'])} isolated spike(s) that return to the "
                            f"previous level immediately.",
                            {"telemetry_spikes": 3.0 + (1.0 if not anomalous else 0.0),
                             "normal_load_response": -1.0},
                            {"spikes": q["spikes"]}))
-    onset = _onset(sensor_id) if anomalous else None
-    if q["step"]:
+    onset = _onset(ad, code) if anomalous else None
+    if q.get("step"):
         ev.append(Evidence("abrupt_step", f"Abrupt permanent step of {q['step']['size']:+} "
                            f"{sp.unit} at {q['step']['timestamp']} (one reading to the next).",
                            {"calibration_offset": 3.0, "drain_blockage": -1.0,
-                            "instrument_drift": -1.0}, q["step"]))
+                            "instrument_drift": -1.0, "progressive_slope_failure": -1.0},
+                           q["step"]))
     elif anomalous and onset:
         ev.append(Evidence("gradual_onset", f"Gradual departure starting around {onset[:10]} "
                            f"(changepoint in the residual), no abrupt step.",
@@ -199,12 +272,12 @@ def gather_evidence(sensor_id: str) -> tuple[list[Evidence], dict]:
                            {"onset": onset}))
 
     # 3. Spatial corroboration by neighbouring instruments.
-    neighbours = _neighbour_states(sensor_id)
-    if anomalous:
-        same_sign = [n for n in neighbours if n["residual_z_30d"] is not None
-                     and n["kind"] == sp.kind and abs(n["residual_z_30d"]) >= WATCH_SIGMAS
-                     and np.sign(n["residual_z_30d"]) == np.sign(z) and not n["step"]]
-        if q["step"]:
+    neighbours = _neighbour_states(ad, code)
+    same_sign = [n for n in neighbours if n["residual_z_30d"] is not None
+                 and n["kind"] == sp.kind and abs(n["residual_z_30d"]) >= WATCH_SIGMAS
+                 and np.sign(n["residual_z_30d"]) == np.sign(z) and not n["step"]]
+    if anomalous or q.get("step"):  # a step is judged by its neighbours even when small
+        if q.get("step"):
             step_day = pd.Timestamp(q["step"]["timestamp"])
             stepped_together = [n for n in neighbours if n["step"] and abs(
                 pd.Timestamp(n["step"]["timestamp"]) - step_day) <= pd.Timedelta(days=2)]
@@ -212,7 +285,7 @@ def gather_evidence(sensor_id: str) -> tuple[list[Evidence], dict]:
                 ev.append(Evidence("neighbour_step", "Neighbouring instruments stepped at the "
                                    "same time, pointing to a real event, not one instrument.",
                                    {"calibration_offset": -3.0},
-                                   {"neighbours": [n["sensor_id"] for n in stepped_together]}))
+                                   {"neighbours": [n["code"] for n in stepped_together]}))
             else:
                 ev.append(Evidence("isolated_step", "No neighbouring instrument shows a step at "
                                    "that time: the change is confined to this instrument.",
@@ -221,50 +294,138 @@ def gather_evidence(sensor_id: str) -> tuple[list[Evidence], dict]:
             ev.append(Evidence("neighbour_corroboration",
                                f"{len(same_sign)} neighbouring {sp.kind}(s) show the same "
                                f"unexplained change: "
-                               + ", ".join(f"{n['sensor_id']} ({n['residual_z_30d']:+.1f} sigma)"
+                               + ", ".join(f"{n['code']} ({n['residual_z_30d']:+.1f} sigma)"
                                            for n in same_sign) + ".",
-                               {"instrument_drift": -2.0,
-                                **{h: 1.0 for h in STRUCTURAL_BY_KIND.get(sp.kind, ())}},
+                               {"instrument_drift": -2.0, **{h: 1.0 for h in structural}},
                                {"neighbours": same_sign}))
-        elif not q["flatline"]:
+        elif not q.get("flatline"):
             ev.append(Evidence("no_corroboration", "No neighbouring instrument of the same type "
                                "shows a similar change.",
                                {"instrument_drift": 1.5}, {}))
 
-    # 4. Physical signatures between related instrument types.
-    ev += _physical_signatures(sensor_id, z, anomalous, neighbours)
+    # 3a. Design alert level exceeded although the load model explains the reading: the loads
+    # themselves (typically construction) have pushed the instrument beyond its design level.
+    if health.get("alert_exceeded") and not anomalous and not q.get("flatline"):
+        ev.append(_alert_attribution(ad, code, sp, health))
+
+    # 3b. A large anomaly in recent months that has since recovered (not anomalous now).
+    episode = _recent_episode(ad, code) if not anomalous else None
+    if episode and not q.get("flatline"):
+        ev.append(Evidence("recovered_episode",
+                           f"Between {episode['start'][:10]} and {episode['end'][:10]} the "
+                           f"reading departed from expectation by {episode['peak_z']:+.1f} sigma "
+                           f"for {episode['days']} days and has since recovered.",
+                           {"normal_load_response": -3.0, "instrument_drift": -1.0}, episode))
+        ev += _episode_signatures(ad, code, episode)
+
+    # 4. Physical signatures between related instrument types and drivers.
+    if anomalous and not q.get("flatline"):
+        ev += _physical_signatures(ad, code, z, neighbours, stepped=bool(q.get("step")))
     context = {"health": health, "attribution": attribution, "onset": onset,
                "neighbours": neighbours}
     return ev, context
 
 
-def _physical_signatures(sensor_id: str, z: float, anomalous: bool,
-                         neighbours: list[dict]) -> list[Evidence]:
-    kind = data.spec(sensor_id).kind
+LOAD_GROUP_CAUSE = {"excavation": "excavation_induced_movement",
+                    "hydrostatic": "pore_pressure_driven_movement",
+                    "traffic": "subgrade_settlement"}
+
+
+def _alert_attribution(ad: AssetData, code: str, sp, health: dict) -> Evidence:
+    """Which load group carried the instrument past its alert level (change over the record)."""
+    f = get_baseline(ad, code).frame
+    head, tail = f.head(30), f.tail(30)
+    parts = {c.removeprefix("contribution_"): float(tail[c].mean() - head[c].mean())
+             for c in f.columns if c.startswith("contribution_")}
+    total = sum(abs(v) for v in parts.values()) or 1.0
+    group, change = max(parts.items(), key=lambda kv: abs(kv[1])) if parts else ("", 0.0)
+    cause = LOAD_GROUP_CAUSE.get(group)
+    applicable = cause in hypotheses_for(ad.asset_type) and sp.kind in DEFORMATION_KINDS
+    weights = {"normal_load_response": -3.0, "instrument_drift": -1.0}
+    if applicable and abs(change) / total >= 0.5:
+        weights[cause] = 5.0
+    return Evidence("alert_level_exceeded",
+                    f"Latest reading {health['latest']} {sp.unit} is beyond the design alert "
+                    f"level {sp.alert_level} {sp.unit}; the load model attributes "
+                    f"{100 * abs(change) / total:.0f}% of the change over the record to "
+                    f"{group or 'no load'}.", weights,
+                    {"parts": {k: round(v, 3) for k, v in parts.items()}})
+
+
+EPISODE_SIGMAS = 5.0
+EPISODE_MIN_DAYS = 7
+EPISODE_LOOKBACK_DAYS = 240
+
+
+def _recent_episode(ad: AssetData, code: str) -> dict | None:
+    """Longest run (>= 7 days) of |residual z| >= 5 in the last 240 days, if any."""
+    z = get_baseline(ad, code).residual_z().tail(EPISODE_LOOKBACK_DAYS)
+    big = (z.abs() >= EPISODE_SIGMAS).to_numpy()
+    best, start = None, None
+    for i, flag in enumerate(np.append(big, False)):
+        if flag and start is None:
+            start = i
+        elif not flag and start is not None:
+            if i - start >= EPISODE_MIN_DAYS and (best is None or i - start > best[1] - best[0]):
+                best = (start, i)
+            start = None
+    if best is None:
+        return None
+    seg = z.iloc[best[0]:best[1]]
+    peak = float(seg.iloc[int(np.argmax(seg.abs().to_numpy()))])
+    return {"start": seg.index[0].isoformat(), "end": seg.index[-1].isoformat(),
+            "days": int(len(seg)), "peak_z": round(peak, 1)}
+
+
+def _episode_signatures(ad: AssetData, code: str, episode: dict) -> list[Evidence]:
+    kind = ad.spec(code).kind
+    out: list[Evidence] = []
+    if kind in PIEZOMETRIC_KINDS and episode["peak_z"] > 0 and "excavation" in ad.driver_sensors:
+        ex = ad.driver_series("excavation", "D").dropna()
+        t0, t1 = pd.Timestamp(episode["start"]), pd.Timestamp(episode["end"])
+        window = ex.loc[t0 - pd.Timedelta(days=30): t1]
+        # the residual already removes what the regional level explains
+        if len(window) > 1 and float(window.iloc[-1] - window.iloc[0]) > 0:
+            out.append(Evidence("groundwater_recovered_during_excavation",
+                                "Groundwater rose above expectation during active excavation "
+                                "while the regional level stayed put, then fell back: the "
+                                "dewatering stopped working for a while.",
+                                {"dewatering_failure": 5.0, "drain_blockage": -1.0}, episode))
+    return out
+
+
+def _load_names(ad: AssetData, code: str) -> list[str]:
+    names = {"water_level": "water level", "rainfall": "rain", "temperature": "season",
+             "excavation": "excavation", "traffic": "traffic"}
+    return [names[d] for d in ad.drivers_of(code)]
+
+
+def _physical_signatures(ad: AssetData, code: str, z: float, neighbours: list[dict],
+                         stepped: bool = False) -> list[Evidence]:
+    kind = ad.spec(code).kind
     by_kind: dict[str, list[dict]] = {}
     for n in neighbours:
         if n["residual_z_30d"] is not None and not n["step"] and "flatline" not in \
                 n["quality_issues"]:
             by_kind.setdefault(n["kind"], []).append(n)
     out: list[Evidence] = []
-    if not anomalous:
-        return out
 
     def strongest(kinds: set[str]) -> dict | None:
         cands = [n for k in kinds for n in by_kind.get(k, [])]
         return max(cands, key=lambda n: abs(n["residual_z_30d"])) if cands else None
 
+    # ---- seepage vs pore pressure (dams, lake embankments)
     if kind in PIEZOMETRIC_KINDS and z > 0:
         weir = strongest(SEEPAGE_KINDS)
         if weir and weir["residual_z_30d"] <= -WATCH_SIGMAS:
             out.append(Evidence("pressure_up_seepage_down",
-                                f"Pore pressure rising while seepage at {weir['sensor_id']} is "
+                                f"Pore pressure rising while seepage at {weir['code']} is "
                                 f"falling ({weir['residual_z_30d']:+.1f} sigma): water is being "
                                 f"held back instead of drained.",
                                 {"drain_blockage": 4.0, "internal_erosion": -3.0}, weir))
         elif weir and weir["residual_z_30d"] >= WATCH_SIGMAS:
             out.append(Evidence("pressure_up_seepage_up",
-                                f"Pore pressure and seepage at {weir['sensor_id']} both rising "
+                                f"Pore pressure and seepage at {weir['code']} both rising "
                                 f"({weir['residual_z_30d']:+.1f} sigma): a new or enlarged "
                                 f"seepage path.", {"internal_erosion": 4.0, "drain_blockage": -2.0},
                                 weir))
@@ -272,32 +433,140 @@ def _physical_signatures(sensor_id: str, z: float, anomalous: bool,
         pz = strongest(PIEZOMETRIC_KINDS)
         if pz and z <= -WATCH_SIGMAS and pz["residual_z_30d"] >= WATCH_SIGMAS:
             out.append(Evidence("seepage_down_pressure_up",
-                                f"Seepage falling while pore pressure at {pz['sensor_id']} rises "
+                                f"Seepage falling while pore pressure at {pz['code']} rises "
                                 f"({pz['residual_z_30d']:+.1f} sigma).",
                                 {"drain_blockage": 4.0, "internal_erosion": -3.0}, pz))
         elif pz and z >= WATCH_SIGMAS and pz["residual_z_30d"] >= WATCH_SIGMAS:
             out.append(Evidence("seepage_up_pressure_up",
-                                f"Seepage and pore pressure at {pz['sensor_id']} both rising.",
+                                f"Seepage and pore pressure at {pz['code']} both rising.",
                                 {"internal_erosion": 4.0}, pz))
-    if kind in DEFORMATION_KINDS and z > 0:
+
+    # ---- groundwater falling locally while the ground settles (metro, airport)
+    if kind in PIEZOMETRIC_KINDS and z <= -WATCH_SIGMAS:
+        st = [n for k in SETTLEMENT_KINDS for n in by_kind.get(k, [])
+              if abs(n["residual_z_30d"]) >= WATCH_SIGMAS]
+        if st:
+            out.append(Evidence("drawdown_with_settlement",
+                                f"Groundwater {z:+.1f} sigma below expectation while "
+                                f"{st[0]['code']} moves {st[0]['residual_z_30d']:+.1f} sigma: "
+                                f"local drawdown consolidating the ground.",
+                                {"groundwater_drawdown_settlement": 4.0,
+                                 "instrument_drift": -2.0}, st[0]))
+    # ---- excess pore pressure under traffic with settling pavement (airports)
+    if kind in PIEZOMETRIC_KINDS and z >= WATCH_SIGMAS and "traffic" in ad.driver_sensors:
+        st = [n for k in SETTLEMENT_KINDS for n in by_kind.get(k, [])
+              if n["residual_z_30d"] <= -WATCH_SIGMAS]
+        if st:
+            out.append(Evidence("pressure_with_pavement_settlement",
+                                f"Excess pore pressure ({z:+.1f} sigma) builds under traffic "
+                                f"while {st[0]['code']} settles {st[0]['residual_z_30d']:+.1f} "
+                                f"sigma: the subgrade is softening.",
+                                {"subgrade_settlement": 4.0, "instrument_drift": -2.0,
+                                 "drain_blockage": -1.0}, st[0]))
+    # ---- groundwater recovering while excavation continues (mines, metro stations)
+    if kind in PIEZOMETRIC_KINDS and z > 0 and "excavation" in ad.driver_sensors:
+        ex = ad.driver_series("excavation", "D").dropna()
+        advance = float(ex.iloc[-1] - ex.iloc[-31]) if len(ex) > 31 else 0.0
+        if advance > 0:
+            out.append(Evidence("groundwater_recovering",
+                                f"Groundwater / pore pressure {z:+.1f} sigma above expectation "
+                                f"while excavation advanced {advance:.1f} m in the last 30 days: "
+                                f"the dewatering is not keeping the ground drained.",
+                                {"dewatering_failure": 4.0, "drain_blockage": -1.0,
+                                 "instrument_drift": -1.0}, {"excavation_advance_30d": advance}))
+
+    if kind in DEFORMATION_KINDS:
+        # ---- movement with rising pore pressure (embankment / pit slopes)
         pz = strongest(PIEZOMETRIC_KINDS)
-        if pz and pz["residual_z_30d"] >= WATCH_SIGMAS:
+        if pz and pz["residual_z_30d"] >= WATCH_SIGMAS and abs(z) >= WATCH_SIGMAS:
             out.append(Evidence("movement_with_pressure",
-                                f"Displacement accelerating while pore pressure at "
-                                f"{pz['sensor_id']} is {pz['residual_z_30d']:+.1f} sigma above "
-                                f"expectation: reduced effective stress in the slope.",
-                                {"pore_pressure_driven_movement": 4.0, "instrument_drift": -2.0},
-                                pz))
+                                f"Displacement departing from expectation while pore pressure "
+                                f"at {pz['code']} is {pz['residual_z_30d']:+.1f} sigma above "
+                                f"expectation: reduced effective stress.",
+                                {"pore_pressure_driven_movement": 4.0, "dewatering_failure": 1.0,
+                                 "instrument_drift": -2.0}, pz))
+        # ---- groundwater falling with settlement (metro, airport)
+        if kind in SETTLEMENT_KINDS:
+            gw = [n for n in by_kind.get("standpipe", []) + by_kind.get("piezometer", [])
+                  if n["residual_z_30d"] <= -WATCH_SIGMAS]
+            if gw:
+                out.append(Evidence("settlement_with_drawdown",
+                                    f"Settlement departs from expectation while groundwater at "
+                                    f"{gw[0]['code']} is {gw[0]['residual_z_30d']:+.1f} sigma "
+                                    f"below expectation (local drawdown the regional level does "
+                                    f"not explain).",
+                                    {"groundwater_drawdown_settlement": 4.0,
+                                     "subgrade_settlement": -1.0, "instrument_drift": -1.0},
+                                    {"groundwater": [n["code"] for n in gw]}))
+        # ---- settlement with excess pore pressure under traffic (pavements)
+        if kind in SETTLEMENT_KINDS and "traffic" in ad.driver_sensors:
+            pz = [n for n in by_kind.get("piezometer", []) + by_kind.get("standpipe", [])
+                  if n["residual_z_30d"] >= WATCH_SIGMAS]
+            if pz and z <= -WATCH_SIGMAS:
+                out.append(Evidence("settlement_with_excess_pressure",
+                                    f"Settlement {z:+.1f} sigma beyond expectation while excess "
+                                    f"pore pressure builds at {pz[0]['code']} "
+                                    f"({pz[0]['residual_z_30d']:+.1f} sigma): the subgrade is "
+                                    f"softening under traffic.",
+                                    {"subgrade_settlement": 4.0,
+                                     "groundwater_drawdown_settlement": -2.0,
+                                     "instrument_drift": -1.0}, pz[0]))
+        # ---- movement tracking excavation progress
+        if "excavation" in ad.driver_sensors:
+            res = _recent_residual(ad, code, 120)
+            ex = ad.driver_series("excavation", "D").reindex(res.index)
+            c = _corr(res, ex)
+            if c is not None and abs(c) >= 0.7 and float(ex.max() - ex.min()) > 0:
+                out.append(Evidence("movement_tracks_excavation",
+                                    f"The unexplained movement grows with excavation progress "
+                                    f"(correlation {c:+.2f} over 120 days).",
+                                    {"excavation_induced_movement": 3.0,
+                                     "instrument_drift": -1.5}, {"corr": round(c, 3)}))
+        # ---- accelerating rate (failure precursor)
+        # (a step inside the window would look like a burst of rate: not a trend)
+        acc = None if stepped else _acceleration(ad, code)
+        if acc and acc["same_direction"] and acc["ratio"] >= 2.0 and acc["late_vs_early"] >= 1.2:
+            weights = {"progressive_slope_failure": 4.0 if kind in SLOPE_KINDS else 1.0,
+                       "instrument_drift": -1.5, "excavation_induced_movement": -1.0}
+            out.append(Evidence("accelerating_movement",
+                                f"Movement rate {acc['rate_recent_per_day']:+.3f}/day over the "
+                                f"last 30 days, {acc['ratio']:.1f}x the rate before, and still "
+                                f"increasing.", weights, acc))
+        # ---- settlement with traffic and wet periods (pavements)
+        if kind in SETTLEMENT_KINDS and "traffic" in ad.driver_sensors:
+            res = _recent_residual(ad, code, 180)
+            tr = ad.driver_series("traffic", "D").reindex(res.index)
+            c_tr = _corr(res.diff(), tr)
+            c_cum = _corr(res, tr.cumsum())
+            c_wet = None
+            if "rainfall" in ad.driver_sensors:
+                rain = ad.driver_series("rainfall", "D").reindex(res.index).fillna(0.0)
+                c_wet = _corr(res.diff(), rain.ewm(span=14).mean())
+            strong = [v for v in (c_cum, c_tr, c_wet) if v is not None and abs(v) >= 0.3]
+            if c_cum is not None and abs(c_cum) >= 0.7 and strong:
+                out.append(Evidence("settlement_with_traffic",
+                                    f"The unexplained settlement accumulates with traffic "
+                                    f"(correlation with cumulative traffic {c_cum:+.2f}"
+                                    + (f", with wet periods {c_wet:+.2f}" if c_wet is not None
+                                       else "") + ").",
+                                    {"subgrade_settlement": 3.0 + (1.0 if c_wet is not None and
+                                                                   abs(c_wet) >= 0.3 else 0.0),
+                                     "instrument_drift": -1.5},
+                                    {"corr_cum_traffic": c_cum, "corr_traffic": c_tr,
+                                     "corr_wet": c_wet}))
     return out
 
 
 # --------------------------------------------------------------------------- scoring
-def score(evidence: list[Evidence]) -> list[dict]:
-    totals = {h: 0.0 for h in HYPOTHESES}
-    support: dict[str, list[str]] = {h: [] for h in HYPOTHESES}
-    against: dict[str, list[str]] = {h: [] for h in HYPOTHESES}
+def score(evidence: list[Evidence], asset_type: str = "dam") -> list[dict]:
+    allowed = hypotheses_for(asset_type)
+    totals = {h: 0.0 for h in allowed}
+    support: dict[str, list[str]] = {h: [] for h in allowed}
+    against: dict[str, list[str]] = {h: [] for h in allowed}
     for e in evidence:
         for h, w in e.weights.items():
+            if h not in totals:
+                continue
             totals[h] += w
             (support if w > 0 else against)[h].append(e.finding)
     positive = sum(max(v, 0.0) for v in totals.values()) or 1.0
@@ -310,20 +579,24 @@ def score(evidence: list[Evidence]) -> list[dict]:
             for h in ranked if totals[h] > 0 or h == ranked[0]]
 
 
-def analyze_root_cause(sensor_id: str) -> dict:
+def analyze_root_cause(ad: AssetData, code: str) -> dict:
     """Full RCA for one instrument: evidence, ranked hypotheses and a one-line summary."""
-    if data.spec(sensor_id).role == "driver":
-        raise ValueError(f"{sensor_id} measures a driver; RCA applies to response instruments")
-    evidence, ctx = gather_evidence(sensor_id)
-    ranked = score(evidence)
+    if ad.spec(code).role == "driver":
+        raise ValueError(f"{code} measures a driver; RCA applies to response instruments")
+    return ad.memo(("rca", code), lambda: _analyze(ad, code))
+
+
+def _analyze(ad: AssetData, code: str) -> dict:
+    evidence, ctx = gather_evidence(ad, code)
+    ranked = score(evidence, ad.asset_type)
     top = ranked[0]
-    summary = (f"{sensor_id} is {ctx['health']['status']}. Most likely cause: {top['title']} "
+    summary = (f"{code} is {ctx['health']['status']}. Most likely cause: {top['title']} "
                f"(support {top['support']:.0%} of the evidence score).")
-    return {"sensor_id": sensor_id, "status": ctx["health"]["status"], "summary": summary,
-            "most_likely": top["hypothesis"], "hypotheses": ranked,
+    return {"code": code, "sensor_id": code, "status": ctx["health"]["status"],
+            "summary": summary, "most_likely": top["hypothesis"], "hypotheses": ranked,
             "evidence": [{"name": e.name, "finding": e.finding, "weights": e.weights}
                          for e in evidence],
             "attribution": ctx["attribution"], "onset": ctx["onset"],
-            "neighbours": [{k: n[k] for k in ("sensor_id", "kind", "status", "residual_z_30d")}
+            "neighbours": [{k: n[k] for k in ("code", "kind", "status", "residual_z_30d")}
                            for n in ctx["neighbours"]],
             "runbook_query": HYPOTHESES[top["hypothesis"]].runbook_query}

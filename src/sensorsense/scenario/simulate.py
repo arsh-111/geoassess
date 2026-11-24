@@ -1,18 +1,18 @@
-"""Assemble the full scenario: drivers -> instrument responses -> noise -> events."""
+"""Assemble the dam scenario: drivers -> instrument responses -> noise -> events.
+
+Used by ``templates/dam.py``; the backend reaches it only through ``scenario.registry``."""
 
 from __future__ import annotations
 
-import os
 from dataclasses import dataclass
-from functools import lru_cache
 
 import numpy as np
 import pandas as pd
-from scipy.signal import lfilter
 
 from .drivers import Drivers, simulate_drivers
 from .events import Event, apply_events, build_events
 from .layout import SENSOR_LOCATIONS
+from .physics import measurement_noise
 from .sensors import SENSORS, respond
 
 SCENARIO_END = pd.Timestamp("2026-10-01 00:00")
@@ -41,13 +41,7 @@ class Scenario:
         return None if resp is None else resp.delay_h
 
 
-def _measurement_noise(n: int, std: float, rng: np.random.Generator) -> np.ndarray:
-    """White noise plus a slow AR(1) wander (logger temperature effects, cable drift)."""
-    if std == 0:
-        return np.zeros(n)
-    white = rng.normal(0, std, n)
-    wander = lfilter([1.0], [1.0, -0.999], rng.normal(0, 0.05 * std, n))  # AR(1)
-    return white + wander
+_measurement_noise = measurement_noise
 
 
 def build_scenario(end: pd.Timestamp = SCENARIO_END, days: int = SCENARIO_DAYS,
@@ -77,10 +71,3 @@ def build_scenario(end: pd.Timestamp = SCENARIO_END, days: int = SCENARIO_DAYS,
     missing = set(SENSORS) ^ set(SENSOR_LOCATIONS)
     assert not missing, f"layout and catalogue disagree on: {missing}"
     return Scenario(drivers=drivers, series=series, events=events)
-
-
-@lru_cache(maxsize=1)
-def get_scenario() -> Scenario:
-    """The default scenario, built once per process. SENSORSENSE_SEED selects another random
-    realisation (same incidents, different weather and noise) for robustness checks."""
-    return build_scenario(seed=int(os.getenv("SENSORSENSE_SEED", SEED)))

@@ -1,0 +1,145 @@
+"""API contract: every endpoint, its service, method, path, parameters and models.
+
+``build_contract_app()`` turns this table into a FastAPI app with stub handlers so that
+``scripts/export_contract.py`` can publish contracts/openapi.json before (and independently
+of) any implementation. ``tests/contract`` checks the real gateway against the same table.
+"""
+
+from __future__ import annotations
+
+import inspect
+from dataclasses import dataclass, field
+from typing import Any
+
+from fastapi import Body, FastAPI, Query
+from fastapi.responses import JSONResponse, Response
+
+from . import schemas as s
+from .catalog import DRIVERS
+
+API_PREFIX = "/api/v1"
+
+
+@dataclass(frozen=True)
+class Endpoint:
+    service: str                      # assets | sensors | analytics | agent | catalog
+    method: str
+    path: str                         # relative to API_PREFIX
+    operation_id: str
+    summary: str
+    response: Any | None              # pydantic model / list[model]; None -> 204 No Content
+    status_code: int = 200
+    body: type | None = None
+    query: dict[str, tuple[Any, Any]] = field(default_factory=dict)  # name -> (type, default)
+    errors: tuple[int, ...] = (404, 422)
+
+
+A, S = "/assets/{asset_id}", "/assets/{asset_id}/sensors/{code}"
+
+ENDPOINTS: list[Endpoint] = [
+    # ---------------------------------------------------------------- catalog
+    Endpoint("catalog", "GET", "/asset-types", "list_asset_types",
+             "Asset types the platform supports", list[s.AssetTypeInfo], errors=()),
+    Endpoint("catalog", "GET", "/sensor-kinds", "list_sensor_kinds",
+             "Instrument kinds, optionally those typical for one asset type",
+             list[s.SensorKindInfo], query={"asset_type": (str | None, None)}, errors=(422,)),
+    # ---------------------------------------------------------------- assets
+    Endpoint("assets", "GET", "/assets", "list_assets", "List assets (tile view)",
+             s.AssetPage, query={"type": (str | None, None), "q": (str | None, None)},
+             errors=(422,)),
+    Endpoint("assets", "POST", "/assets", "create_asset",
+             "Create an asset, optionally with a synthetic demo history", s.AssetDetail,
+             status_code=201, body=s.AssetCreate, errors=(409, 422)),
+    Endpoint("assets", "GET", A, "get_asset", "Asset detail", s.AssetDetail),
+    Endpoint("assets", "PATCH", A, "update_asset", "Rename / relocate / describe an asset",
+             s.AssetDetail, body=s.AssetUpdate),
+    Endpoint("assets", "DELETE", A, "delete_asset", "Delete an asset and all its data", None,
+             status_code=204, errors=(404,)),
+    Endpoint("assets", "GET", A + "/model", "get_asset_model", "BIM model for the 3D view",
+             s.BimModel, errors=(404,)),
+    # ---------------------------------------------------------------- sensors + readings
+    Endpoint("sensors", "GET", A + "/sensors", "list_sensors", "Instruments of an asset",
+             list[s.Sensor], errors=(404,)),
+    Endpoint("sensors", "POST", A + "/sensors", "create_sensor",
+             "Add an instrument (simulated history or manual readings)", s.Sensor,
+             status_code=201, body=s.SensorCreate, errors=(404, 409, 422)),
+    Endpoint("sensors", "GET", S, "get_sensor", "One instrument", s.Sensor),
+    Endpoint("sensors", "PATCH", S, "update_sensor", "Edit an instrument", s.Sensor,
+             body=s.SensorUpdate, errors=(404, 409, 422)),
+    Endpoint("sensors", "DELETE", S, "delete_sensor",
+             "Delete an instrument and its readings (409 if it measures a driver other "
+             "instruments depend on)", None, status_code=204, errors=(404, 409)),
+    Endpoint("sensors", "GET", S + "/readings", "get_readings", "Readings, resampled",
+             s.Series, query={"freq": (s.Freq, "D"), "start": (str | None, None),
+                              "end": (str | None, None)}),
+    Endpoint("sensors", "POST", S + "/readings", "ingest_readings",
+             "Insert or update readings", s.IngestResult, body=s.ReadingBatch,
+             errors=(404, 422)),
+    # ---------------------------------------------------------------- analytics
+    Endpoint("analytics", "GET", A + "/status", "get_asset_status",
+             "OK/WATCH/ALERT for every instrument", s.AssetStatus, errors=(404,)),
+    Endpoint("analytics", "GET", A + "/timeline", "get_timeline",
+             "Daily drivers and residuals for the time slider", s.Timeline, errors=(404,)),
+    Endpoint("analytics", "GET", S + "/health", "get_health", "Instrument status and reasons",
+             s.Health),
+    Endpoint("analytics", "GET", S + "/quality", "get_quality", "Data-quality checks",
+             s.QualityReport, query={"days": (int, 60)}),
+    Endpoint("analytics", "GET", S + "/rca", "get_root_cause", "Root cause analysis",
+             s.RootCause),
+    Endpoint("analytics", "GET", S + "/lag", "get_lag", "Response lag behind a driver",
+             s.LagResult, query={"driver": (str, "rainfall")}),
+    Endpoint("analytics", "GET", S + "/changepoints", "get_changepoints",
+             "PELT changepoints", s.Changepoints, query={"on": (str, "residual")}),
+    Endpoint("analytics", "GET", S + "/hysteresis", "get_hysteresis",
+             "Hysteresis loop metrics", s.HysteresisResult,
+             query={"load": (str, "water_level"), "include_loop": (bool, False)}),
+    Endpoint("analytics", "GET", S + "/forecast", "get_forecast",
+             "Forecast with conformal intervals", s.Forecast,
+             query={"horizon_hours": (int, 72)}),
+    # ---------------------------------------------------------------- agent
+    Endpoint("agent", "POST", A + "/ask", "ask", "Ask the assistant about this asset",
+             s.AskResponse, body=s.AskRequest, errors=(404, 422)),
+    Endpoint("agent", "POST", "/research", "research", "Cited answer from the runbooks",
+             s.ResearchResponse, body=s.AskRequest, errors=(422,)),
+]
+
+assert len({e.operation_id for e in ENDPOINTS}) == len(ENDPOINTS), "duplicate operationId"
+DRIVER_QUERY_VALUES = DRIVERS  # accepted values of the ?driver= / ?load= parameters
+
+
+def _stub(endpoint: Endpoint):
+    """Build a handler whose signature declares the endpoint's params for OpenAPI."""
+    params = [p.strip("{}") for p in endpoint.path.split("/") if p.startswith("{")]
+    annotations: dict[str, Any] = {name: str for name in params}
+    defaults: dict[str, Any] = {}
+    for name, (typ, default) in endpoint.query.items():
+        annotations[name] = typ
+        defaults[name] = Query(default)
+    if endpoint.body is not None:
+        annotations["body"] = endpoint.body
+        defaults["body"] = Body(...)
+
+    def handler(**kwargs):  # pragma: no cover - contract stub, never executed
+        raise NotImplementedError
+
+    sig_params = [inspect.Parameter(n, inspect.Parameter.KEYWORD_ONLY, annotation=t,
+                                    default=defaults.get(n, inspect.Parameter.empty))
+                  for n, t in annotations.items()]
+    handler.__signature__ = inspect.Signature(sig_params)
+    handler.__name__ = endpoint.operation_id
+    return handler
+
+
+def build_contract_app() -> FastAPI:
+    app = FastAPI(title="SensorSense API", version="1.0.0",
+                  description="Contract for the SensorSense services (assets, sensors, "
+                              "analytics, agent).")
+    problem = {"model": s.Problem, "content": {"application/problem+json": {}}}
+    for e in ENDPOINTS:
+        app.add_api_route(
+            API_PREFIX + e.path, _stub(e), methods=[e.method], operation_id=e.operation_id,
+            summary=e.summary, tags=[e.service], status_code=e.status_code,
+            response_model=e.response,
+            response_class=Response if e.response is None else JSONResponse,
+            responses={code: problem for code in e.errors})
+    return app

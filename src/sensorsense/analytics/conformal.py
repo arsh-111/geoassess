@@ -19,7 +19,8 @@ alpha_t+1 = alpha_t + gamma * (alpha - miss_t), and keeps a rolling window of re
 Feedback is delayed realistically: the error of a 72 h forecast is only known 72 h later.
 
 Forecast setup: from each origin time t predict y(t + h) - y(t) for h = 6..72 h, using the
-current reading, its recent changes, antecedent rainfall, reservoir level and season. Future
+current reading, its recent changes, the asset's drivers (antecedent rainfall, water level,
+temperature, excavation advance, traffic) and season. Future
 rain is unknown at forecast time, so it is part of the uncertainty, as it would be in practice.
 """
 
@@ -30,7 +31,7 @@ import heapq
 import numpy as np
 import pandas as pd
 
-from .. import data
+from .accessor import AssetData
 
 STEP = "6h"
 STEP_HOURS = 6
@@ -38,19 +39,30 @@ HORIZONS = tuple(range(1, 13))   # 1..12 steps = 6..72 hours
 ALPHA = 0.1                      # 90 % intervals
 
 
-def build_features(sensor_id: str) -> pd.DataFrame:
+def build_features(ad: AssetData, code: str) -> pd.DataFrame:
     """Features known at each origin time (no future information)."""
-    y = data.as_series(sensor_id, STEP)
-    drv = data.driver_frame(STEP)
+    y = ad.as_series(code, STEP)
+    drv = ad.driver_frame(STEP)
+    drv = drv.reindex(y.index) if not drv.empty else pd.DataFrame(index=y.index)
     f = pd.DataFrame(index=y.index)
     f["y"] = y
     for k in (1, 4, 12):
         f[f"dy_{k}"] = y - y.shift(k)
-    for k in (1, 4, 12, 28):  # rain over the last 6 h, 1 d, 3 d, 7 d
-        f[f"rain_{k}"] = drv["rainfall"].rolling(k, min_periods=1).sum()
-    f["level"] = drv["reservoir"]
-    f["dlevel_4"] = drv["reservoir"] - drv["reservoir"].shift(4)
-    f["temp"] = drv["temperature"]
+    if "rainfall" in drv:
+        rain = drv["rainfall"].fillna(0.0)
+        for k in (1, 4, 12, 28):  # rain over the last 6 h, 1 d, 3 d, 7 d
+            f[f"rain_{k}"] = rain.rolling(k, min_periods=1).sum()
+    if "water_level" in drv:
+        f["level"] = drv["water_level"]
+        f["dlevel_4"] = drv["water_level"] - drv["water_level"].shift(4)
+    if "temperature" in drv:
+        f["temp"] = drv["temperature"]
+    if "excavation" in drv:
+        f["excavation"] = drv["excavation"]
+        f["dexcavation_28"] = drv["excavation"] - drv["excavation"].shift(28)
+    if "traffic" in drv:
+        f["traffic_4"] = drv["traffic"].rolling(4, min_periods=1).mean()
+        f["traffic_28"] = drv["traffic"].rolling(28, min_periods=1).mean()
     doy = 2 * np.pi * f.index.day_of_year.to_numpy() / 365.25
     f["season_sin"], f["season_cos"] = np.sin(doy), np.cos(doy)
     return f
@@ -70,9 +82,11 @@ def stack_horizons(features: pd.DataFrame) -> pd.DataFrame:
 def _quantile_model(alpha: float, seed: int = 0):
     import lightgbm as lgb
 
-    return lgb.LGBMRegressor(objective="quantile", alpha=alpha, n_estimators=300,
-                             learning_rate=0.05, num_leaves=15, min_child_samples=30,
-                             random_state=seed, verbose=-1)
+    # Single-threaded with coarse histograms: on small tabular data thread start-up dominates,
+    # and the API runs several analyses side by side.
+    return lgb.LGBMRegressor(objective="quantile", alpha=alpha, n_estimators=150,
+                             learning_rate=0.1, num_leaves=15, min_child_samples=30,
+                             max_bin=63, n_jobs=1, random_state=seed, verbose=-1)
 
 
 class CQR:
@@ -113,6 +127,14 @@ class CQR:
         return lo, hi, lo - margin, hi + margin
 
 
+def _linear_quantile(sorted_values: np.ndarray, q: float) -> float:
+    """np.quantile(..., method="linear") on pre-sorted data, without the per-call overhead."""
+    pos = q * (len(sorted_values) - 1)
+    lo = int(np.floor(pos))
+    hi = min(lo + 1, len(sorted_values) - 1)
+    return float(sorted_values[lo] + (pos - lo) * (sorted_values[hi] - sorted_values[lo]))
+
+
 class AdaptiveConformal:
     """ACI margins per horizon, with a rolling window of conformity scores."""
 
@@ -126,7 +148,7 @@ class AdaptiveConformal:
         level = 1 - self.alpha_t[h]
         if level >= 1:  # alpha_t <= 0: be as conservative as the observed scores allow
             return float(max(self.scores[h]))
-        return float(np.quantile(self.scores[h], max(level, 0.0)))
+        return _linear_quantile(np.sort(np.asarray(self.scores[h])), max(level, 0.0))
 
     def update(self, h: int, score: float, margin_used: float) -> None:
         missed = score > margin_used
@@ -176,30 +198,40 @@ def _coverage(y: pd.Series, lo: pd.Series, hi: pd.Series) -> dict:
             "mean_width": round(float((hi - lo).mean()), 3)}
 
 
-def evaluate_cqr(sensor_id: str, alpha: float = ALPHA) -> dict:
+def evaluate_cqr(ad: AssetData, code: str, alpha: float = ALPHA) -> dict:
     """Train 60 % / calibrate 20 % / test 20 % (chronological); empirical test coverage of
     raw quantile regression, split CQR, and CQR with adaptive conformal inference."""
-    stacked = stack_horizons(build_features(sensor_id))
+    stacked = stack_horizons(build_features(ad, code))
     train, calib, test = _chronological_split(stacked, (0.6, 0.8))
     model = CQR(alpha).fit(train, calib)
     lo, hi, clo, chi = model.predict(test)
     alo, ahi = run_adaptive(model, test, AdaptiveConformal(model.scores, alpha))
     y = test["target"]
-    return {"sensor_id": sensor_id, "target_coverage": 1 - alpha,
+    return {"code": code, "sensor_id": code, "target_coverage": 1 - alpha,
             "quantile_regression": _coverage(y, lo, hi),
             "cqr": _coverage(y, clo, chi),
             "cqr_adaptive": _coverage(y, alo, ahi),
             "test_start": test.index.min().isoformat(), "n_test": int(len(test))}
 
 
-def forecast_cqr(sensor_id: str, horizon_hours: int = 72, alpha: float = ALPHA) -> dict:
+def forecast_cqr(ad: AssetData, code: str, horizon_hours: int = 72,
+                 alpha: float = ALPHA) -> dict:
     """Forecast from the latest reading with adaptive conformal intervals.
 
     Train on the first 60 %, calibrate on the next 20 %, then walk the adaptive state forward
     through the most recent 20 % so the margins reflect current behaviour.
     """
-    features = build_features(sensor_id)
+    if ad.spec(code).role == "driver":
+        raise ValueError(f"{code} measures a driver; forecasts apply to response instruments")
+    return ad.memo(("forecast", code, horizon_hours, alpha),
+                   lambda: _forecast(ad, code, horizon_hours, alpha))
+
+
+def _forecast(ad: AssetData, code: str, horizon_hours: int, alpha: float) -> dict:
+    features = build_features(ad, code)
     stacked = stack_horizons(features)
+    if stacked.index.nunique() < 200:
+        raise ValueError(f"not enough data to forecast {code}")
     train, calib, recent = _chronological_split(stacked, (0.6, 0.8))
     model = CQR(alpha).fit(train, calib)
     aci = AdaptiveConformal(model.scores, alpha)
@@ -218,7 +250,7 @@ def forecast_cqr(sensor_id: str, horizon_hours: int = 72, alpha: float = ALPHA) 
                        "yhat": round(now + float((lo.iloc[i] + hi.iloc[i]) / 2), 3),
                        "lower": round(now + float(lo.iloc[i]) - m, 3),
                        "upper": round(now + float(hi.iloc[i]) + m, 3)})
-    return {"sensor_id": sensor_id,
+    return {"code": code, "sensor_id": code,
             "method": "CQR (LightGBM quantiles) + adaptive conformal calibration",
             "coverage_target": 1 - alpha, "origin": t0.isoformat(), "latest": round(now, 3),
             "points": points}

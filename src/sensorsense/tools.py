@@ -1,42 +1,51 @@
-"""Tool layer shared by the REST API, the MCP server and the agent.
+"""Tool layer shared by the MCP server and the agent (the REST API uses the same services).
 
-Every tool validates its inputs, returns plain JSON-serialisable dicts, and is registered in
-``TOOLS`` / ``TOOL_SPECS``. ``run_tool`` is the guarded dispatcher: only registered tools run,
-and errors come back as data instead of exceptions.
+Every tool is asset-aware (``asset_id`` + instrument code), validates its inputs, returns plain
+JSON-serialisable dicts, and is registered in ``TOOLS`` / ``TOOL_SPECS``. ``run_tool`` is the
+guarded dispatcher: only registered tools run, and errors come back as data, not exceptions.
 
-The slower analyses (lag, hysteresis, forecast, RCA) are cached per process; results only
-change when the data changes, and the data is loaded once per process.
+The analyses are cached per (asset, data version) by the services, so repeated calls are cheap
+and any new reading or instrument invalidates them.
 """
 
 from __future__ import annotations
 
-from functools import lru_cache
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 import pandas as pd
 
-from . import data
-from .analytics import changepoint, conformal, health, hysteresis, lag, quality, rca
-from .rag import get_kb
+from .contracts.catalog import DRIVERS
+from .services.analytics import service as analytics
+from .services.assets import service as assets
+from .services.common.errors import DomainError
+from .services.sensors import service as sensors
 
 RECENT_DAYS = 7
-DRIVERS = tuple(lag.SETTINGS)
-CUMULATIVE_KINDS = {"inclinometer", "gnss"}
 
 
-# --------------------------------------------------------------------------- validation
-def _check(sensor_id: str, response_only: bool = False) -> str:
-    sid = str(sensor_id).strip().upper()
-    if sid not in data.SENSORS:
-        raise ValueError(f"Unknown sensor '{sensor_id}'. Valid: "
-                         f"{', '.join(data.list_sensor_ids())}")
-    if response_only and data.spec(sid).role == "driver":
-        raise ValueError(f"{sid} measures a driver (rain, reservoir or temperature); choose a "
-                         f"response instrument such as PZ-03")
-    return sid
+def _dump(model) -> dict:
+    return model.model_dump(mode="json")
 
 
-def _check_choice(value: str, options: tuple[str, ...], name: str) -> str:
+def _ad(asset_id: str):
+    return sensors.load_asset_data(str(asset_id).strip().lower())
+
+
+def _code(asset_id: str, sensor_id: str, response_only: bool = False) -> str:
+    ad = _ad(asset_id)
+    code = str(sensor_id).strip().upper()
+    if not ad.has(code):
+        raise ValueError(f"Unknown sensor '{sensor_id}' on asset '{asset_id}'. Valid: "
+                         f"{', '.join(ad.list_codes())}")
+    if response_only and ad.spec(code).role == "driver":
+        example = next(iter(ad.list_codes(include_drivers=False)), "a response instrument")
+        raise ValueError(f"{code} measures a driver ({', '.join(ad.drivers)}); choose a "
+                         f"response instrument such as {example}")
+    return code
+
+
+def _choice(value: str, options: tuple[str, ...], name: str) -> str:
     v = str(value).strip().lower()
     if v not in options:
         raise ValueError(f"{name} must be one of {', '.join(options)}")
@@ -44,130 +53,86 @@ def _check_choice(value: str, options: tuple[str, ...], name: str) -> str:
 
 
 # --------------------------------------------------------------------------- inventory
-def list_sensors() -> dict:
-    return {"sensors": [data.sensor_meta(s) for s in data.list_sensor_ids()]}
+def list_assets() -> dict:
+    page = assets.list_assets()
+    return {"assets": [{"asset_id": a.id, "name": a.name, "type": a.type,
+                        "overall_status": a.overall_status, "sensor_count": a.sensor_count}
+                       for a in page.items]}
 
 
-def get_summary(sensor_id: str) -> dict:
-    sid = _check(sensor_id)
-    df = data.get_series(sid)
+def list_sensors(asset_id: str) -> dict:
+    return {"asset_id": asset_id,
+            "sensors": [{k: v for k, v in _dump(x).items() if k not in ("asset_id",)}
+                        for x in sensors.list_sensors(asset_id)]}
+
+
+def get_summary(asset_id: str, sensor_id: str) -> dict:
+    code = _code(asset_id, sensor_id)
+    ad = _ad(asset_id)
+    df = ad.get_series(code)
+    sp = ad.spec(code)
+    meta = {"asset_id": asset_id, "sensor_id": code, "kind": sp.kind, "unit": sp.unit,
+            "role": sp.role, "zone": sp.zone, "drivers": list(sp.drivers)}
+    if df.empty:
+        return {**meta, "latest": None}
     week = df[df["timestamp"] > df["timestamp"].iloc[-1] - pd.Timedelta(days=RECENT_DAYS)]
     v = week["value"]
-    return {**data.sensor_meta(sid), "latest": round(float(df["value"].iloc[-1]), 3),
+    return {**meta, "latest": round(float(df["value"].iloc[-1]), 3),
             "last_timestamp": df["timestamp"].iloc[-1].isoformat(),
             "mean_7d": round(float(v.mean()), 3), "min_7d": round(float(v.min()), 3),
             "max_7d": round(float(v.max()), 3)}
 
 
-def get_series(sensor_id: str, freq: str = "D", days: int = 730) -> dict:
-    """Readings resampled for charts, plus the load-based expectation for response sensors."""
-    sid = _check(sensor_id)
-    freq = _check_choice(freq, ("h", "6h", "d"), "freq")
-    freq = "D" if freq == "d" else freq
-    s = data.as_series(sid, freq)
-    s = s[s.index > s.index[-1] - pd.Timedelta(days=max(1, min(int(days), 730)))]
-    out = {"sensor_id": sid, "unit": data.spec(sid).unit, "freq": freq,
-           "timestamps": [t.isoformat() for t in s.index],
-           "values": [None if pd.isna(v) else round(float(v), 3) for v in s]}
-    if freq == "D" and data.spec(sid).role != "driver":
-        expected = health.get_baseline(sid).frame["expected"].reindex(s.index)
-        out["expected"] = [None if pd.isna(v) else round(float(v), 3) for v in expected]
-    return out
-
-
 # --------------------------------------------------------------------------- status
-def health_check(sensor_id: str) -> dict:
+def health_check(asset_id: str, sensor_id: str) -> dict:
     """OK / WATCH / ALERT judged on the driver-corrected residual, quality and alert levels."""
-    return health.assess(_check(sensor_id))
+    return _dump(analytics.health_of(asset_id, _code(asset_id, sensor_id)))
 
 
-def fleet_status() -> dict:
-    rows = []
-    for sid in data.list_sensor_ids():
-        a = health.assess(sid)
-        rows.append({"sensor_id": sid, "kind": data.spec(sid).kind, "status": a["status"],
-                     "reasons": a["reasons"], "residual_z_30d": a.get("residual_z_30d")})
-    counts = {s: sum(r["status"] == s for r in rows) for s in ("OK", "WATCH", "ALERT")}
-    return {"counts": counts, "sensors": rows}
+def asset_status(asset_id: str) -> dict:
+    return _dump(analytics.asset_status(asset_id))
 
 
-def check_data_quality(sensor_id: str, recent_days: int = 60) -> dict:
-    return quality.check_quality(_check(sensor_id), max(1, min(int(recent_days), 730)))
+def check_data_quality(asset_id: str, sensor_id: str, recent_days: int = 60) -> dict:
+    return _dump(analytics.quality_of(asset_id, _code(asset_id, sensor_id),
+                                      max(1, min(int(recent_days), 730))))
 
 
 # --------------------------------------------------------------------------- analytics
-@lru_cache(maxsize=128)
-def _lag_cached(sid: str, driver: str) -> dict:
-    return lag.analyze_lag(sid, driver)
-
-
-def analyze_lag(sensor_id: str, driver: str = "rainfall") -> dict:
+def analyze_lag(asset_id: str, sensor_id: str, driver: str = "rainfall") -> dict:
     """Response lag behind a driver; accepted only when >= 3 of 4 methods agree."""
-    sid = _check(sensor_id, response_only=True)
-    return _lag_cached(sid, _check_choice(driver, DRIVERS, "driver"))
+    code = _code(asset_id, sensor_id, response_only=True)
+    return _dump(analytics.lag_of(asset_id, code, _choice(driver, DRIVERS, "driver")))
 
 
-def detect_changepoints(sensor_id: str, on: str = "residual") -> dict:
-    """PELT changepoints on the driver-corrected residual (default) or the raw daily series."""
-    sid = _check(sensor_id)
-    on = _check_choice(on, ("residual", "raw"), "on")
-    if on == "residual":
-        if data.spec(sid).role == "driver":
-            raise ValueError("residual changepoints need a response instrument")
-        fit = health.get_baseline(sid)
-        result = changepoint.detect_changepoints(fit.frame["residual"], "level",
-                                                 sigma=fit.residual_sigma, rho=fit.residual_rho)
-    else:
-        mode = "rate" if data.spec(sid).kind in CUMULATIVE_KINDS else "level"
-        result = changepoint.detect_changepoints(data.as_series(sid, "D"), mode)
-    return {"sensor_id": sid, "on": on, **result}
+def detect_changepoints(asset_id: str, sensor_id: str, on: str = "residual") -> dict:
+    on = _choice(on, ("residual", "raw"), "on")
+    code = _code(asset_id, sensor_id, response_only=on == "residual")
+    return _dump(analytics.changepoints_of(asset_id, code, on))
 
 
-@lru_cache(maxsize=64)
-def _hysteresis_cached(sid: str, load: str) -> dict:
-    return hysteresis.analyze_hysteresis(sid, load)
-
-
-def analyze_hysteresis(sensor_id: str, load: str = "reservoir",
+def analyze_hysteresis(asset_id: str, sensor_id: str, load: str = "water_level",
                        include_loop: bool = False) -> dict:
-    """Loop metrics of the response against reservoir level or air temperature."""
-    sid = _check(sensor_id, response_only=True)
-    res = dict(_hysteresis_cached(sid, _check_choice(load, tuple(hysteresis.LOAD_DRIVERS),
-                                                     "load")))
-    if not include_loop:
-        res.pop("loop", None)
-        res.pop("descriptions", None)
-    return res
+    code = _code(asset_id, sensor_id, response_only=True)
+    return _dump(analytics.hysteresis_of(asset_id, code, _choice(load, DRIVERS, "load"),
+                                         bool(include_loop)))
 
 
-@lru_cache(maxsize=64)
-def _forecast_cached(sid: str, horizon_hours: int) -> dict:
-    return conformal.forecast_cqr(sid, horizon_hours)
+def forecast(asset_id: str, sensor_id: str, horizon_hours: int = 72) -> dict:
+    code = _code(asset_id, sensor_id, response_only=True)
+    return _dump(analytics.forecast_of(asset_id, code, max(6, min(int(horizon_hours), 72))))
 
 
-def forecast(sensor_id: str, horizon_hours: int = 72) -> dict:
-    """Forecast with conformal (CQR + adaptive) 90 % intervals, 6 to 72 hours ahead."""
-    sid = _check(sensor_id, response_only=True)
-    horizon = max(6, min(int(horizon_hours), 72))
-    return _forecast_cached(sid, horizon)
-
-
-@lru_cache(maxsize=64)
-def _rca_cached(sid: str) -> dict:
-    result = rca.analyze_root_cause(sid)
-    result["runbook_citations"] = [
-        {"source": c["source"], "heading": c["heading"], "text": c["text"][:400]}
-        for c in get_kb().search(result.pop("runbook_query"), k=2)]
-    return result
-
-
-def root_cause_analysis(sensor_id: str) -> dict:
+def root_cause_analysis(asset_id: str, sensor_id: str) -> dict:
     """Ranked root-cause hypotheses with the evidence for and against each, and actions."""
-    return _rca_cached(_check(sensor_id, response_only=True))
+    code = _code(asset_id, sensor_id, response_only=True)
+    return _dump(analytics.root_cause(asset_id, code))
 
 
 # --------------------------------------------------------------------------- knowledge
 def search_knowledge(query: str, k: int = 3) -> dict:
+    from .rag import get_kb
+
     return {"query": query, "results": get_kb().search(query, k=max(1, min(int(k), 5)))}
 
 
@@ -184,15 +149,20 @@ def research(question: str) -> dict:
 
 # --------------------------------------------------------------------------- registry
 TOOLS: dict[str, Callable[..., dict]] = {
-    "list_sensors": list_sensors, "get_summary": get_summary, "health_check": health_check,
-    "fleet_status": fleet_status, "check_data_quality": check_data_quality,
-    "analyze_lag": analyze_lag, "detect_changepoints": detect_changepoints,
-    "analyze_hysteresis": analyze_hysteresis, "forecast": forecast,
-    "root_cause_analysis": root_cause_analysis, "search_knowledge": search_knowledge,
-    "research": research,
+    "list_assets": list_assets, "list_sensors": list_sensors, "get_summary": get_summary,
+    "health_check": health_check, "asset_status": asset_status,
+    "fleet_status": asset_status,          # backwards-compatible name
+    "check_data_quality": check_data_quality, "analyze_lag": analyze_lag,
+    "detect_changepoints": detect_changepoints, "analyze_hysteresis": analyze_hysteresis,
+    "forecast": forecast, "root_cause_analysis": root_cause_analysis,
+    "search_knowledge": search_knowledge, "research": research,
 }
 
-_SID = {"sensor_id": {"type": "string", "description": "Instrument ID such as PZ-03"}}
+_AID = {"asset_id": {"type": "string",
+                     "description": "Asset slug such as demo-dam (see list_assets)"}}
+_SID = {**_AID, "sensor_id": {"type": "string",
+                              "description": "Instrument code such as PZ-03"}}
+_AS = ["asset_id", "sensor_id"]
 
 
 def _spec(description: str, properties: dict | None = None, required: list | None = None
@@ -203,34 +173,35 @@ def _spec(description: str, properties: dict | None = None, required: list | Non
 
 
 TOOL_SPECS: dict[str, dict[str, Any]] = {
-    "list_sensors": _spec("List all instruments with type, unit, zone and location."),
-    "get_summary": _spec("Latest value and 7-day statistics for an instrument.", _SID,
-                         ["sensor_id"]),
+    "list_assets": _spec("List monitored assets (dam, mine, lake, metro station, airport) "
+                         "with their overall status."),
+    "list_sensors": _spec("List the instruments of an asset with kind, unit, zone, drivers, "
+                          "status and latest value.", _AID, ["asset_id"]),
+    "get_summary": _spec("Latest value and 7-day statistics for an instrument.", _SID, _AS),
     "health_check": _spec("OK/WATCH/ALERT status from the driver-corrected residual, data "
-                          "quality and design alert levels, with reasons.", _SID, ["sensor_id"]),
-    "fleet_status": _spec("Status of every instrument on the dam at once."),
+                          "quality and design alert levels, with reasons.", _SID, _AS),
+    "asset_status": _spec("Status of every instrument on an asset at once.", _AID,
+                          ["asset_id"]),
     "check_data_quality": _spec("Instrument/telemetry checks: gaps, stuck values, spikes, "
-                                "steps, out-of-range.", _SID, ["sensor_id"]),
-    "analyze_lag": _spec("How many hours an instrument lags rainfall, reservoir level or "
-                         "temperature (CCF, DTW, Granger, LightGBM; accepted only if they "
-                         "agree).", {**_SID, "driver": {"type": "string",
-                                                         "enum": list(DRIVERS)}},
-                         ["sensor_id"]),
+                                "steps, out-of-range.", _SID, _AS),
+    "analyze_lag": _spec("How many hours an instrument lags a driver (rainfall, water_level, "
+                         "temperature, excavation, traffic) - CCF, DTW, Granger, LightGBM; "
+                         "accepted only if they agree.",
+                         {**_SID, "driver": {"type": "string", "enum": list(DRIVERS)}}, _AS),
     "detect_changepoints": _spec("When behaviour changed (PELT, BIC penalty), on the "
                                  "driver-corrected residual or the raw series.",
                                  {**_SID, "on": {"type": "string",
-                                                 "enum": ["residual", "raw"]}}, ["sensor_id"]),
+                                                 "enum": ["residual", "raw"]}}, _AS),
     "analyze_hysteresis": _spec("Hysteresis loop metrics (energy, stiffness, damping, "
-                                "reversals, backbone) against reservoir or temperature cycles.",
-                                {**_SID, "load": {"type": "string",
-                                                  "enum": list(hysteresis.LOAD_DRIVERS)}},
-                                ["sensor_id"]),
+                                "reversals, backbone) against a cyclic load driver.",
+                                {**_SID, "load": {"type": "string", "enum": list(DRIVERS)}},
+                                _AS),
     "forecast": _spec("Forecast 6-72 h ahead with calibrated 90 % conformal intervals.",
-                      {**_SID, "horizon_hours": {"type": "integer"}}, ["sensor_id"]),
+                      {**_SID, "horizon_hours": {"type": "integer"}}, _AS),
     "root_cause_analysis": _spec("Root cause analysis: ranked hypotheses (structural, "
-                                 "instrument, telemetry, environmental) with evidence for and "
-                                 "against, recommended actions and runbook citations.", _SID,
-                                 ["sensor_id"]),
+                                 "instrument, telemetry, environmental) for the asset type, "
+                                 "with evidence for and against, recommended actions and "
+                                 "runbook citations.", _SID, _AS),
     "research": _spec("Answer an engineering question from the runbooks with citations "
                       "(agentic RAG; abstains when evidence is missing).",
                       {"question": {"type": "string"}}, ["question"]),
@@ -238,6 +209,7 @@ TOOL_SPECS: dict[str, dict[str, Any]] = {
                               {"query": {"type": "string"}, "k": {"type": "integer"}},
                               ["query"]),
 }
+assert set(TOOL_SPECS) == set(TOOLS) - {"fleet_status"}
 
 
 def run_tool(name: str, args: dict | None = None) -> dict:
@@ -246,5 +218,7 @@ def run_tool(name: str, args: dict | None = None) -> dict:
         return {"error": f"Unknown tool '{name}'"}
     try:
         return TOOLS[name](**(args or {}))
+    except DomainError as exc:
+        return {"error": exc.detail}
     except (ValueError, TypeError, KeyError) as exc:
-        return {"error": str(exc)}
+        return {"error": str(exc).strip("'\"")}

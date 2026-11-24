@@ -1,0 +1,234 @@
+/* Design tokens (light + dark). Status colours from the frontend-ux skill. */
+:root {
+  --surface-0: #f4f5f6;
+  --surface-1: #ffffff;
+  --surface-2: #eef0f2;
+  --surface-3: #e2e5e8;
+  --text-primary: #17191c;
+  --text-secondary: #474c53;
+  --text-muted: #6b7179;
+  --border: #d5d9de;
+  --accent: #1f6feb;
+  --accent-contrast: #ffffff;
+  --accent-soft: rgba(31, 111, 235, 0.12);
+  --status-good: #0ca30c;
+  --status-warning: #fab219;
+  --status-critical: #d03b3b;
+  --status-unknown: #8a9099;
+  --status-good-soft: rgba(12, 163, 12, 0.12);
+  --status-warning-soft: rgba(250, 178, 25, 0.18);
+  --status-critical-soft: rgba(208, 59, 59, 0.12);
+  --status-unknown-soft: rgba(138, 144, 153, 0.15);
+  --series-expected: #8a9099;
+  --scene-bg: #dfe4e8;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 4px 16px rgba(0, 0, 0, 0.06);
+  --radius: 10px;
+  --radius-sm: 6px;
+  --focus: 0 0 0 3px rgba(31, 111, 235, 0.45);
+  --font: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --mono: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --surface-0: #111315;
+    --surface-1: #1a1d20;
+    --surface-2: #22262a;
+    --surface-3: #2c3136;
+    --text-primary: #eceef0;
+    --text-secondary: #b9bec4;
+    --text-muted: #8b9199;
+    --border: #353b41;
+    --accent: #4c8dff;
+    --accent-soft: rgba(76, 141, 255, 0.16);
+    --scene-bg: #1b2024;
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 16px rgba(0, 0, 0, 0.3);
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme='dark'] {
+  --surface-0: #111315;
+  --surface-1: #1a1d20;
+  --surface-2: #22262a;
+  --surface-3: #2c3136;
+  --text-primary: #eceef0;
+  --text-secondary: #b9bec4;
+  --text-muted: #8b9199;
+  --border: #353b41;
+  --accent: #4c8dff;
+  --accent-soft: rgba(76, 141, 255, 0.16);
+  --scene-bg: #1b2024;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 16px rgba(0, 0, 0, 0.3);
+  color-scheme: dark;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: var(--font);
+  font-size: 14px;
+  line-height: 1.45;
+  background: var(--surface-0);
+  color: var(--text-primary);
+  overflow-x: hidden;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  margin: 0;
+  line-height: 1.25;
+}
+
+a {
+  color: var(--accent);
+}
+
+:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+.visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ------------------------------------------------------------------ buttons */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-1);
+  color: var(--text-primary);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.btn:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+.btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.btn-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-contrast);
+}
+.btn-primary:hover:not(:disabled) {
+  background: var(--accent);
+  filter: brightness(1.08);
+}
+.btn-danger {
+  background: var(--status-critical);
+  border-color: var(--status-critical);
+  color: #fff;
+}
+.btn-danger:hover:not(:disabled) {
+  background: var(--status-critical);
+  filter: brightness(1.08);
+}
+.btn-ghost {
+  border-color: transparent;
+  background: transparent;
+}
+.btn-icon {
+  padding: 0;
+  width: 32px;
+  justify-content: center;
+}
+
+/* ------------------------------------------------------------------ forms */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+.field label,
+.field legend {
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+.field input[type='text'],
+.field input[type='number'],
+.field input[type='search'],
+.field select,
+.field textarea,
+.input {
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-1);
+}
+.field textarea {
+  resize: vertical;
+  min-height: 64px;
+}
+.field-error {
+  color: var(--status-critical);
+  font-size: 12.5px;
+}
+.field[data-invalid='true'] input,
+.field[data-invalid='true'] select {
+  border-color: var(--status-critical);
+}
+.field-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: 12px;
+  font-weight: 400;
+  color: var(--text-primary);
+}
+.form-problem {
+  border: 1px solid var(--status-critical);
+  background: var(--status-critical-soft);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+  margin-bottom: 12px;
+}
+.muted {
+  color: var(--text-muted);
+}
+.mono {
+  font-family: var(--mono);
+}

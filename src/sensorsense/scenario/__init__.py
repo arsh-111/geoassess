@@ -1,17 +1,14 @@
-"""Synthetic but physically motivated dam-monitoring scenario.
+"""Synthetic, physically motivated multi-asset monitoring scenarios.
 
-The scenario is built in three layers, each in its own module:
+The backend uses only ``sensorsense.scenario.registry`` (``get_template`` / ``list_templates``),
+which serves one ``AssetTemplate`` per asset type (``templates/<type>.py``). Shared building blocks:
 
-  drivers.py    environmental loads: rainfall, air temperature, reservoir water balance
-  layout.py     dam geometry and where each instrument sits (used by the BIM model too)
-  sensors.py    how each instrument responds to the drivers (known lags, gains, hysteresis)
-  events.py     injected incidents and instrument faults = the ground truth for RCA
-  simulate.py   puts it all together and caches the result
+  physics.py    lag kernels, play-operator hysteresis, measurement noise, ramps
+  loads.py      driver process models: storms, temperature, water balances, groundwater,
+                excavation, blasting, traffic
+  engine.py     BaseTemplate: generate() and simulate_sensor() from the template's declarations
 
-Every lag, gain and fault is known exactly, so the analytics can be validated against truth
-before they are trusted on real data.
+The dam template wraps the reference dam modules (drivers.py, layout.py, sensors.py,
+events.py, simulate.py). Every lag, gain and fault is known exactly, so the analytics can be
+validated against ground truth.
 """
-
-from .simulate import Scenario, get_scenario
-
-__all__ = ["Scenario", "get_scenario"]

@@ -1,6 +1,7 @@
 """Hysteresis analysis of load-response cycles.
 
-A dam is loaded cyclically: the reservoir fills and draws down, the air warms and cools. If the
+Structures are loaded cyclically: a reservoir, lake or groundwater rises and falls, the air
+warms and cools, traffic comes and goes. If the
 response followed the load exactly, plotting response against load would trace a line. In
 practice it traces *loops*: the unloading branch differs from the loading branch because of
 friction, plasticity, consolidation and viscous lag. How those loops change over the years
@@ -18,9 +19,9 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from .. import data
+from .accessor import AssetData
 
-LOAD_DRIVERS = {"reservoir": "RL-01", "temperature": "AT-01"}
+LOAD_DRIVERS = ("water_level", "temperature", "rainfall", "excavation", "traffic")
 
 METRIC_DESCRIPTIONS: dict[str, str] = {
     # cycles and reversals
@@ -217,31 +218,51 @@ def _clean(v: float) -> float | None:
     return None if v is None or not np.isfinite(v) else round(float(v), 4)
 
 
-def analyze_hysteresis(sensor_id: str, load: str = "reservoir",
+def analyze_hysteresis(ad: AssetData, code: str, load: str = "water_level",
                        min_amplitude: float | None = None, smooth_days: int = 3) -> dict:
-    """Hysteresis metrics of ``sensor_id`` against a load ('reservoir' or 'temperature')."""
+    """Hysteresis metrics of ``code`` against a load driver measured on the asset."""
     if load not in LOAD_DRIVERS:
-        raise ValueError(f"load must be one of {sorted(LOAD_DRIVERS)}")
-    frame = pd.concat({"x": data.as_series(LOAD_DRIVERS[load], "D"),
-                       "y": data.as_series(sensor_id, "D")}, axis=1).dropna()
+        raise ValueError(f"load must be one of {', '.join(LOAD_DRIVERS)}")
+    if load not in ad.driver_sensors:
+        raise ValueError(f"asset {ad.asset_id} does not measure {load} "
+                         f"(drivers: {', '.join(ad.drivers) or 'none'})")
+    if ad.spec(code).role == "driver":
+        raise ValueError(f"{code} measures a driver; hysteresis applies to response "
+                         f"instruments")
+    key = ("hysteresis", code, load, min_amplitude, smooth_days)
+    return ad.memo(key, lambda: _analyze(ad, code, load, min_amplitude, smooth_days))
+
+
+def _analyze(ad: AssetData, code: str, load: str, min_amplitude: float | None,
+             smooth_days: int) -> dict:
+    frame = pd.concat({"x": ad.driver_series(load, "D"), "y": ad.as_series(code, "D")},
+                      axis=1).dropna()
+    result = {"code": code, "sensor_id": code, "load": load,
+              "load_sensor": ad.driver_sensors[load]}
+    if len(frame) < 10:
+        return {**result, "metrics": {}, "n_cycles": 0, "cycles": [],
+                "note": "not enough overlapping data"}
     frame["x"] = frame["x"].rolling(smooth_days, center=True, min_periods=1).mean()
     x, y, t = frame["x"].to_numpy(), frame["y"].to_numpy(), frame.index
     if min_amplitude is None:
         min_amplitude = 0.07 * float(np.ptp(x))   # ignore small wiggles by default
+    if min_amplitude <= 0:
+        return {**result, "metrics": {}, "n_cycles": 0, "cycles": [],
+                "note": "the load does not vary"}
 
     points = turning_points(x, min_amplitude)
     cycles = [cycle_metrics(x, y, t, c) for c in split_cycles(points)]
     days = (t[-1] - t[0]) / pd.Timedelta(days=1)
-    result = {"sensor_id": sensor_id, "load": load, "load_sensor": LOAD_DRIVERS[load],
-              "min_amplitude": round(min_amplitude, 3), "n_turning_points": len(points)}
+    result.update({"min_amplitude": round(min_amplitude, 3), "n_turning_points": len(points)})
     if len(cycles) < 2:
-        return {**result, "metrics": {}, "cycles": cycles,
+        return {**result, "metrics": {}, "n_cycles": len(cycles), "cycles": cycles,
                 "note": "fewer than 2 complete load cycles; lower min_amplitude or wait for "
                         "more data"}
     table = pd.DataFrame(cycles)
     metrics = summarize(table, x, y, days, len(points))
     return {**result,
             "metrics": {k: _clean(v) for k, v in metrics.items()},
+            "n_cycles": len(cycles),
             "n_metrics": len(metrics),
             "descriptions": METRIC_DESCRIPTIONS,
             "cycles": [{k: (_clean(v) if isinstance(v, float) else v) for k, v in c.items()}

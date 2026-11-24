@@ -11,7 +11,8 @@ from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
-from scipy.signal import lfilter
+
+from . import loads
 
 # --- Reservoir and catchment constants (orders of magnitude of a mid-size embankment dam) ---
 FOUNDATION_LEVEL = 500.0      # m above datum, river bed at the dam axis
@@ -38,42 +39,19 @@ class Drivers:
 
 def _wet_season_weight(day_of_year: np.ndarray) -> np.ndarray:
     """0..1 monsoon intensity, peaking in mid-July."""
-    return np.exp(-(((day_of_year - 200.0) / 45.0) ** 2))
+    return loads.wet_season_weight(day_of_year, 200.0, 45.0)
 
 
 def simulate_rainfall(index: pd.DatetimeIndex, rng: np.random.Generator,
                       extreme_storm_at: pd.Timestamp | None = None) -> np.ndarray:
-    """Storm-based hourly rainfall: Poisson storm arrivals, gamma durations, peaked intensity."""
-    n = len(index)
-    rain = np.zeros(n)
-    storm_rate = 0.002 + 0.035 * _wet_season_weight(index.day_of_year.to_numpy())
-    starts = np.flatnonzero(rng.random(n) < storm_rate)
-    for s in starts:
-        duration = max(2, int(rng.gamma(2.0, 4.0)))
-        peak = rng.exponential(6.0)
-        profile = np.sin(np.linspace(0, np.pi, duration + 2)[1:-1])  # rises, peaks, decays
-        end = min(n, s + duration)
-        rain[s:end] += peak * profile[: end - s]
-
-    if extreme_storm_at is not None:  # a ~180 mm, 24 h design-type storm
-        s = index.get_indexer([extreme_storm_at], method="nearest")[0]
-        profile = np.sin(np.linspace(0, np.pi, 26)[1:-1])
-        rain[s : s + 24] += 180.0 * profile / profile.sum()
-    return np.round(rain, 2)
+    """Storm-based hourly rainfall (shared model in ``loads.py``, monsoon parameters)."""
+    return loads.storm_rainfall(index, rng, extreme_storm_at)
 
 
 def simulate_air_temperature(index: pd.DatetimeIndex, rainfall: np.ndarray,
                              rng: np.random.Generator) -> np.ndarray:
-    """Seasonal + diurnal cycle, slow weather anomalies (AR(1)) and cooling during rain."""
-    doy = index.day_of_year.to_numpy()
-    hour = index.hour.to_numpy()
-    seasonal = 24.0 + 7.0 * np.sin(2 * np.pi * (doy - 110) / 365.25)
-    diurnal = 5.0 * np.sin(2 * np.pi * (hour - 9) / 24)
-
-    anomaly = lfilter([1.0], [1.0, -0.995], rng.normal(0, 0.12, len(index)))  # AR(1) weather
-
-    rain_cooling = -0.6 * np.convolve(rainfall, np.ones(6) / 6, mode="full")[: len(index)]
-    return seasonal + diurnal + anomaly + rain_cooling
+    """Seasonal + diurnal cycle, AR(1) weather and cooling during rain (shared model)."""
+    return loads.air_temperature(index, rainfall, rng)
 
 
 def _rule_curve(day_of_year: np.ndarray) -> np.ndarray:

@@ -1,0 +1,15 @@
+import type { AssetType } from './types';
+
+/** Query keys per the api-contract skill. */
+export const qk = {
+  assetTypes: () => ['asset-types'] as const,
+  sensorKinds: (assetType?: AssetType) => ['sensor-kinds', assetType ?? 'all'] as const,
+  assets: () => ['assets'] as const,
+  asset: (id: string) => ['asset', id] as const,
+  assetModel: (id: string) => ['asset', id, 'model'] as const,
+  assetStatus: (id: string) => ['asset', id, 'status'] as const,
+  timeline: (id: string) => ['asset', id, 'timeline'] as const,
+  sensors: (assetId: string) => ['sensors', assetId] as const,
+  sensor: (assetId: string, code: string, part: string, ...args: unknown[]) =>
+    ['sensor', assetId, code, part, ...args] as const,
+};

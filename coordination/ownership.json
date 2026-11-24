@@ -1,0 +1,59 @@
+{
+  "_doc": "Who may edit what. Paths are glob patterns relative to the repo root (fnmatch; ** crosses directories). A file outside your globs is read-only for you: request changes in coordination/REQUESTS.md. 'shared' files may be appended to by everyone. Checked by scripts/check_ownership.py.",
+  "integrator": [
+    "src/sensorsense/__init__.py",
+    "src/sensorsense/contracts/**",
+    "contracts/**",
+    "coordination/ownership.json",
+    "docs/**",
+    ".claude/**",
+    "scripts/export_contract.py",
+    "scripts/check_ownership.py",
+    "tests/contract/**",
+    "README.md",
+    "pyproject.toml",
+    "requirements*.txt",
+    "Dockerfile",
+    "docker-compose.yml",
+    ".github/**",
+    ".gitignore"
+  ],
+  "scenario-engineer": [
+    "src/sensorsense/scenario/**",
+    "src/sensorsense/bim/**",
+    "tests/scenario/**",
+    "knowledge/**",
+    "eval/baseline.json"
+  ],
+  "backend-engineer": [
+    "src/sensorsense/services/**",
+    "src/sensorsense/db/**",
+    "src/sensorsense/analytics/**",
+    "src/sensorsense/data.py",
+    "src/sensorsense/tools.py",
+    "src/sensorsense/agent.py",
+    "src/sensorsense/mcp_server.py",
+    "src/sensorsense/api.py",
+    "src/sensorsense/validation.py",
+    "src/sensorsense/web/**",
+    "src/sensorsense/rag.py",
+    "src/sensorsense/research/**",
+    "migrations/**",
+    "alembic.ini",
+    "deploy/**",
+    "tests/backend/**",
+    "tests/test_core.py",
+    "tests/test_analytics.py",
+    "tests/test_research.py",
+    "eval/analytics_report.md",
+    "eval/report.md",
+    "eval/report_heldout.md"
+  ],
+  "frontend-engineer": [
+    "frontend/**"
+  ],
+  "shared": [
+    "coordination/STATUS.md",
+    "coordination/REQUESTS.md"
+  ]
+}

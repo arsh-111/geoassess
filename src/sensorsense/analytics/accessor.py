@@ -77,6 +77,9 @@ class AssetData:
                     and len(self._frames.get(code, ())) > 0:
                 self.driver_sensors[drv] = code
         self._memo: dict[Any, Any] = {}
+        # optional ``store.ModelStoreProtocol``: fitted models (baseline, behaviour and
+        # departure references) are loaded from it instead of refitted; None = fit in memory
+        self.model_store: Any = None
         self._lock = threading.RLock()
 
     # ------------------------------------------------------------------ construction

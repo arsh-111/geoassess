@@ -351,8 +351,35 @@ def _score(z: np.ndarray) -> float | None:
     return float(np.sqrt(top[0] * top[1]))
 
 
-def departure(ctx: Context, F: np.ndarray) -> dict:
-    """Departure scores, robust z per feature, the reference used, and the threshold."""
+# =========================================================================== departure state
+SCHEMA_VERSION = 1
+
+
+@dataclass
+class DepartureState:
+    """Fitted departure reference (model store kind ``departure_reference``): out-of-sample
+    scores of the first-year windows, the threshold, and the per-instrument reference
+    (median, spread) after each scheduled refit."""
+    codes: list[str]
+    n_ref_windows: int
+    threshold: float
+    n_reference_scores: int
+    ref_z: np.ndarray                 # p x n_ref x nf
+    ref_before: np.ndarray            # p x n_ref x nf
+    ref_scores: np.ndarray            # p x n_ref
+    init_med: np.ndarray              # p x nf (NaN where init_has is False)
+    init_spread: np.ndarray
+    init_has: np.ndarray              # p (bool)
+    refit_days: list[int]             # day index of each stored refit
+    refit_med: np.ndarray             # R x p x nf: the reference in force after refit r
+    refit_spread: np.ndarray
+    refit_has: np.ndarray             # R x p
+    refit_kept: list[int]             # instruments that kept their previous reference
+    history: list[dict]
+    train_end: pd.Timestamp | None = None
+
+
+def _usable(ctx: Context, F: np.ndarray):
     days, ends = ctx.days, ctx.ends
     p, nw, nf = F.shape
     pos = days.get_indexer(pd.DatetimeIndex(ends))
@@ -367,14 +394,61 @@ def departure(ctx: Context, F: np.ndarray) -> dict:
     known = np.array([float(np.min(ctx.day_known[a: b + 1])) for a, b in zip(lo, pos,
                                                                            strict=True)])
     usable = recon_share <= RECON_MAX
-    Z = np.full_like(F, np.nan)
-    scores = np.full((p, nw), np.nan)
-    before = np.full_like(F, np.nan)
     floors = np.zeros((p, nf))
     for j in range(p):
         s = ctx.sigma[j]
         floors[j] = [0.25 * s, 0.25 * s, 0.0, ABS_FLOOR["response_lag"], 0.1 * s,
                      ABS_FLOOR["autocorrelation"], ABS_FLOOR["driver_correlation"]]
+    return pos, ref_w, ok_share, known, usable, floors
+
+
+def _refit_schedule(ctx: Context) -> list[int]:
+    return list(range(ctx.start, len(ctx.days), ctx.refit_every))
+
+
+def _refit_stats(ctx: Context, F: np.ndarray, t: int, stats: list, usable: np.ndarray,
+                 ok_share: np.ndarray, known: np.ndarray, floors: np.ndarray
+                 ) -> tuple[list, int, dict]:
+    """Per-instrument reference after the scheduled refit on day index ``t``."""
+    days, ends = ctx.days, ctx.ends
+    hi = days[max(0, t - ctx.guard_days)]
+    lo_t = days[max(0, t - ctx.guard_days - ctx.window_days_ref)]
+    cand = np.flatnonzero(np.array([lo_t <= e < hi for e in ends]))
+    kept = 0
+    stats = list(stats)
+    for j in range(F.shape[0]):
+        clean = cand[usable[j, cand] & (ok_share[j, cand] >= GUARD_OK_SHARE)
+                     & (known[cand] > t)]
+        if len(clean) >= MIN_REF_WINDOWS:
+            stats[j] = _ref_stats(F[j, clean], floors[j])
+        else:
+            kept += 1
+    return stats, kept, {"refit": iso(days[t]), "window_start": iso(lo_t),
+                         "window_end": iso(hi), "instruments_kept_previous": kept}
+
+
+def _pack_stats(stats: list, nf: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    p = len(stats)
+    med, spread = np.full((p, nf), np.nan), np.full((p, nf), np.nan)
+    has = np.zeros(p, dtype=bool)
+    for j, s in enumerate(stats):
+        if s is not None:
+            med[j], spread[j], has[j] = s[0], s[1], True
+    return med, spread, has
+
+
+def _unpack_stats(med: np.ndarray, spread: np.ndarray, has: np.ndarray) -> list:
+    return [(med[j].copy(), spread[j].copy()) if has[j] else None for j in range(len(has))]
+
+
+def fit_departure(ctx: Context, F: np.ndarray) -> DepartureState:
+    """Fit the departure reference on the current record (first-year out-of-sample scores,
+    threshold, and the rolling reference at every scheduled refit so far)."""
+    p, nw, nf = F.shape
+    pos, ref_w, ok_share, known, usable, floors = _usable(ctx, F)
+    Z = np.full_like(F, np.nan)
+    scores = np.full((p, nw), np.nan)
+    before = np.full_like(F, np.nan)
     # (1) first-year reference windows: out-of-sample, time blocks with buffers
     ref_idx = np.flatnonzero(ref_w)
     oos = []
@@ -399,34 +473,66 @@ def departure(ctx: Context, F: np.ndarray) -> dict:
                         oos.append(sc)
     threshold = float(np.quantile(oos, SCORE_QUANTILE)) if len(oos) >= 30 else 3.0
     # (2) later windows: rolling guarded reference, refitted every U days
-    post = np.flatnonzero(~ref_w)
-    history = []
     stats: list[tuple[np.ndarray, np.ndarray] | None] = [None] * p
     for j in range(p):
         tr = ref_idx[usable[j, ref_idx]]
         if len(tr) >= 8:
             stats[j] = _ref_stats(F[j, tr], floors[j])
+    init = _pack_stats(stats, nf)
+    days_r, snaps, kept_l, history = [], [], [], []
+    if (~ref_w).any():
+        for t in _refit_schedule(ctx):
+            stats, kept, hist = _refit_stats(ctx, F, t, stats, usable, ok_share, known, floors)
+            days_r.append(t)
+            snaps.append(_pack_stats(stats, nf))
+            kept_l.append(kept)
+            history.append(hist)
+
+    def stack(i: int, shape: tuple) -> np.ndarray:
+        if snaps:
+            return np.stack([s[i] for s in snaps])
+        return np.zeros(shape, dtype=bool) if i == 2 else np.zeros(shape)
+
+    return DepartureState(
+        list(ctx.codes), len(ref_idx), threshold, len(oos), Z[:, ref_idx], before[:, ref_idx],
+        scores[:, ref_idx], *init, days_r, stack(0, (0, p, nf)), stack(1, (0, p, nf)),
+        stack(2, (0, p)), kept_l, history,
+        ctx.days[days_r[-1]] if days_r else pd.Timestamp(ctx.ref_end))
+
+
+def departure(ctx: Context, F: np.ndarray, state: DepartureState | None = None) -> dict:
+    """Departure scores, robust z per feature, the reference used, and the threshold. With
+    ``state`` (a stored fit) the reference comes from it; refits scheduled after its training
+    window are fitted on the fly from the stored reference."""
+    days, ends = ctx.days, ctx.ends
+    p, nw, nf = F.shape
+    pos, ref_w, ok_share, known, usable, floors = _usable(ctx, F)
+    ref_idx = np.flatnonzero(ref_w)
+    if state is None or not compatible(state, ctx, F):
+        state = fit_departure(ctx, F)
+    Z = np.full_like(F, np.nan)
+    scores = np.full((p, nw), np.nan)
+    before = np.full_like(F, np.nan)
+    Z[:, ref_idx], before[:, ref_idx] = state.ref_z, state.ref_before
+    scores[:, ref_idx] = state.ref_scores
+    post = np.flatnonzero(~ref_w)
+    history = []
+    stats = _unpack_stats(state.init_med, state.init_spread, state.init_has)
     kept_total = 0
     clean_post: list[float] = []
     if len(post):
-        start_day = ctx.start
-        refit_days = list(range(start_day, len(days), ctx.refit_every))
+        refit_days = _refit_schedule(ctx)
         for k, t in enumerate(refit_days):
             t_end = refit_days[k + 1] if k + 1 < len(refit_days) else len(days)
-            hi = days[max(0, t - ctx.guard_days)]
-            lo_t = days[max(0, t - ctx.guard_days - ctx.window_days_ref)]
-            cand = np.flatnonzero(np.array([lo_t <= e < hi for e in ends]))
-            kept = 0
-            for j in range(p):
-                clean = cand[usable[j, cand] & (ok_share[j, cand] >= GUARD_OK_SHARE)
-                             & (known[cand] > t)]
-                if len(clean) >= MIN_REF_WINDOWS:
-                    stats[j] = _ref_stats(F[j, clean], floors[j])
-                else:
-                    kept += 1
+            if k < len(state.refit_days) and state.refit_days[k] == t:
+                stats = _unpack_stats(state.refit_med[k], state.refit_spread[k],
+                                      state.refit_has[k])
+                kept, hist = state.refit_kept[k], dict(state.history[k])
+            else:
+                stats, kept, hist = _refit_stats(ctx, F, t, stats, usable, ok_share, known,
+                                                 floors)
             kept_total += kept
-            history.append({"refit": iso(days[t]), "window_start": iso(lo_t),
-                            "window_end": iso(hi), "instruments_kept_previous": kept})
+            history.append(hist)
             for w in post:
                 if not days[t] <= ends[w] < (days[t_end] if t_end < len(days)
                                              else days[-1] + pd.Timedelta(days=1)):
@@ -443,9 +549,69 @@ def departure(ctx: Context, F: np.ndarray) -> dict:
                         if ok_share[j, w] >= GUARD_OK_SHARE and known[w] > pos[w]:
                             clean_post.append(sc)
     return {"scores": scores, "clean_post": clean_post, "z": Z, "before": before,
-            "threshold": threshold,
-            "n_reference_scores": len(oos), "history": history,
-            "kept_previous": kept_total, "usable": usable}
+            "threshold": state.threshold,
+            "n_reference_scores": state.n_reference_scores, "history": history,
+            "kept_previous": kept_total, "usable": usable, "state": state}
+
+
+def compatible(state: DepartureState, ctx: Context, F: np.ndarray) -> bool:
+    """A stored state applies to this record: same instruments, features and first-year
+    windows, and its refits are a prefix of the current schedule."""
+    sched = _refit_schedule(ctx)
+    n_ref = int(sum(e <= ctx.ref_end for e in ctx.ends))
+    return (state.codes == list(ctx.codes) and state.n_ref_windows == n_ref
+            and state.ref_z.shape[0] == F.shape[0] and state.ref_z.shape[2:] == F.shape[2:]
+            and state.refit_days == sched[:len(state.refit_days)])
+
+
+def state_to_payload(state: DepartureState) -> tuple[dict, dict[str, np.ndarray]]:
+    body = {"codes": state.codes, "n_ref_windows": state.n_ref_windows,
+            "threshold": state.threshold, "n_reference_scores": state.n_reference_scores,
+            "refit_days": [int(t) for t in state.refit_days],
+            "refit_kept": [int(k) for k in state.refit_kept], "history": state.history,
+            "train_end": None if state.train_end is None else int(state.train_end.value)}
+    arrays = {"ref_z": state.ref_z, "ref_before": state.ref_before,
+              "ref_scores": state.ref_scores, "init_med": state.init_med,
+              "init_spread": state.init_spread, "init_has": state.init_has,
+              "refit_med": state.refit_med, "refit_spread": state.refit_spread,
+              "refit_has": state.refit_has}
+    return body, arrays
+
+
+def state_from_payload(meta: dict, arrays: dict[str, np.ndarray]) -> DepartureState:
+    a = {k: np.asarray(arrays[k]) for k in ("ref_z", "ref_before", "ref_scores", "init_med",
+                                            "init_spread", "init_has", "refit_med",
+                                            "refit_spread", "refit_has")}
+    return DepartureState(
+        list(meta["codes"]), int(meta["n_ref_windows"]), float(meta["threshold"]),
+        int(meta["n_reference_scores"]), a["ref_z"], a["ref_before"], a["ref_scores"],
+        a["init_med"], a["init_spread"], a["init_has"].astype(bool),
+        [int(t) for t in meta["refit_days"]], a["refit_med"], a["refit_spread"],
+        a["refit_has"].astype(bool), [int(k) for k in meta["refit_kept"]],
+        [dict(h) for h in meta["history"]],
+        None if meta["train_end"] is None else pd.Timestamp(int(meta["train_end"])))
+
+
+def departure_inputs(ad: AssetData, window_days: int) -> dict:
+    """``fingerprint_inputs`` of the departure reference of the asset."""
+    from . import store as ms
+
+    return ms.fingerprint_inputs(
+        ad, "departure_reference", ms.asset_subject(window_days), SCHEMA_VERSION,
+        {"window_days": int(window_days), "cv_blocks": CV_BLOCKS,
+         "cv_buffer_windows": CV_BUFFER_WINDOWS, "score_quantile": SCORE_QUANTILE,
+         "min_ref_windows": MIN_REF_WINDOWS, "guard_ok_share": GUARD_OK_SHARE,
+         "recon_max": RECON_MAX, "z_clip": Z_CLIP})
+
+
+def departure_window(ctx: Context, state: DepartureState, inputs: list[str]) -> dict:
+    """Training window: from the first reading to the day of the last stored refit (the
+    first-year reference end without refits)."""
+    from . import store as ms
+
+    end = state.train_end if state.train_end is not None else ctx.ref_end
+    return ms.make_train_window(ctx.ad, inputs, ms.first_reading(ctx.ad, inputs), end,
+                                int(ctx.days.searchsorted(end, "right")))
 
 
 # =========================================================================== changes
@@ -1274,10 +1440,30 @@ POLICY_TEXT = ("departure = " + SCORE_COMBINER + " (robust z) of seven physics f
                "out-of-sample reference scores pooled over instruments")
 
 
-def explain(ctx: Context, result: dict) -> dict:
-    """summary, findings, departure (contract fields) + extras for ``result``."""
+def explain(ctx: Context, result: dict, store=None) -> dict:
+    """summary, findings, departure (contract fields) + extras for ``result``.
+
+    ``store`` (``store.ModelStoreProtocol``): the departure reference is loaded from it when
+    valid, else fitted and put (kind ``departure_reference``, subject ``asset`` / ``asset@wN``)."""
     F, meta = physics_features(ctx)
-    dep = departure(ctx, F)
+    state = None
+    if store is not None:
+        from . import store as ms
+
+        inputs = departure_inputs(ctx.ad, ctx.window_days)
+        state = ms.load(store, ctx.ad, "departure_reference", inputs["subject"], inputs,
+                        state_from_payload)
+        if state is not None and not compatible(state, ctx, F):
+            state = None
+    dep = departure(ctx, F, state)
+    if store is not None and state is None:
+        fitted = dep["state"]
+        body, arrays = state_to_payload(fitted)
+        ms.save(store, "departure_reference", inputs["subject"], inputs, body, arrays,
+                departure_window(ctx, fitted, inputs["inputs"]),
+                {"threshold": fitted.threshold,
+                 "n_reference_scores": fitted.n_reference_scores,
+                 "refits": len(fitted.refit_days)})
     finds = findings(ctx, F, dep, meta, result)
     summ = summary(ctx, dep, finds)
     order = sorted(range(len(ctx.codes)), key=lambda j: (ctx.ad.spec(ctx.codes[j]).zone,

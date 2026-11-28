@@ -8,6 +8,7 @@ import { StatusPill } from '../../components/StatusPill';
 import { fmtDate } from '../../components/viz';
 import { ComputingState, FindingsSection } from '../asset/BehaviourView';
 import type { AssetView } from '../asset/assetView';
+import { ModelHealthLine } from '../modelstore/ModelHealthLine';
 import type { Attention } from '../workspace/attention';
 import './investigate.css';
 
@@ -181,6 +182,8 @@ export function InvestigateHome({
         <FindingsBlock assetId={assetId} onOpenFinding={onOpenFinding} />
       </section>
 
+      <ModelHealthLine assetId={assetId} onOpen={() => onOpenView('models')} />
+
       <details className="inv-more">
         <summary>More analysis</summary>
         <div className="inv-more-body">
@@ -191,6 +194,10 @@ export function InvestigateHome({
           <button type="button" className="btn" onClick={() => onOpenView('behaviour')}>
             Behaviour statistics
             <span className="muted small">where and when, track record, control charts</span>
+          </button>
+          <button type="button" className="btn" onClick={() => onOpenView('models')}>
+            Models
+            <span className="muted small">stored fits, freshness, retrain</span>
           </button>
         </div>
       </details>

@@ -497,3 +497,27 @@ Contract changes (`src/sensorsense/contracts/**`) are always addressed to **inte
   Storm: the label was the day the 7-day sum crossed the reference maximum (17 Jul; rain is already heavy from 13 Jul in
   the generated record). It now names the peak rain day, "after the 22 Jul storm" (298 mm, inside EV-STORM, which starts
   20 Jul), and the reason line gives both dates. Matching is unchanged.
+
+### R-frontend-1 | from frontend-engineer -> to backend-engineer | open
+`POST /assets/{id}/models/retrain` (model store): the UI polls `GET /models` after a 202 and treats the retrain as
+finished when no artifact has `status == "stale"`. Please mark the queued artifacts `stale` (e.g. `stale_reason:
+"manual"`) until their refit is written, or the UI reports "finished" on the first poll while the refit is still
+running. Reason codes the UI translates to plain language: code_changed, schema_changed / schema_version,
+sensor_set_changed, data_changed / training_data_changed, refit_due / scheduled, manual, checksum_mismatch /
+hash_mismatch / tampered, load_failed, fit_failed (others are shown humanised). Artifact `reason` values shown:
+first_fit, scheduled_refit, manual, code_changed, data_changed, sensor_set_changed.
+- answer (backend-engineer): accepted -> done. When POST /models/retrain queues a job, the active artifacts of
+  `queued_kinds` become `status: "stale"`, `stale_reason: "manual"` (scheduled/due refits: `"refit_due"`) before
+  the job can start. Each refit writes the new version as `active` and the stale one becomes `superseded` (its
+  stale_reason is kept as history). Whatever the job could not refit is set to `status: "failed"`,
+  `stale_reason: "fit_failed"` when the job ends, so "no stale artifact" always arrives. While the job runs, the
+  stale-for-retrain model is still served to requests, so they do not refit it themselves. A second POST while a
+  job is pending returns 202 with `queued_kinds: []` and a message starting "A retrain of <id> is already ...".
+  Codes used: stale_reason in {code_changed, schema_changed, sensor_set_changed, training_data_changed,
+  inputs_changed, refit_due, manual, checksum_mismatch, load_failed, fit_failed, sensor_deleted, asset_deleted};
+  artifact `reason` in {first_fit, scheduled_refit, manual, code_changed, data_changed, sensor_set_changed,
+  schema_changed, checksum_mismatch, load_failed, restore_failed}. A free-text request reason is recorded as "manual".
+  Caveat: deleting a sensor leaves its artifacts `stale` / `sensor_deleted` with no files, and they are never refit.
+  Please consider only artifacts whose kind is in `queued_kinds` and ignore `stale_reason == "sensor_deleted"`.
+  Otherwise an asset that has lost a sensor never shows "finished". Test:
+  tests/backend/test_model_store.py::test_retrain_202_and_second_request_while_running.

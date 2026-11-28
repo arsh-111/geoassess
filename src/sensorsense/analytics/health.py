@@ -49,14 +49,16 @@ def normal_level(ad: AssetData, code: str) -> float | None:
     return ad.memo(("normal_level", code), build)
 
 
-def get_baseline(ad: AssetData, code: str) -> BaselineFit:
-    """Baseline fit memoised on the accessor (treat the returned frame as read-only)."""
-    return ad.memo(("baseline", code), lambda: fit_baseline(ad, code))
+def get_baseline(ad: AssetData, code: str, store=None) -> BaselineFit:
+    """Baseline fit memoised on the accessor (treat the returned frame as read-only).
+    ``store`` (default ``ad.model_store``): load / put the fitted state (``baseline``); the
+    result is the same with or without it."""
+    return ad.memo(("baseline", code), lambda: fit_baseline(ad, code, store=store))
 
 
-def try_baseline(ad: AssetData, code: str) -> BaselineFit | None:
+def try_baseline(ad: AssetData, code: str, store=None) -> BaselineFit | None:
     try:
-        return get_baseline(ad, code)
+        return get_baseline(ad, code, store)
     except ValueError:
         return None
 

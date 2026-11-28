@@ -138,6 +138,29 @@ class UMAPLite:
         self.X_, self.embedding_ = X, Y
         return self
 
+    # ------------------------------------------------------------------ fitted state
+    def to_state(self) -> tuple[dict, dict[str, np.ndarray]]:
+        """Training state (JSON-safe meta, numeric arrays): everything ``transform`` needs."""
+        meta = {"n_neighbors": int(self.k), "min_dist": float(self.min_dist),
+                "n_epochs": int(self.n_epochs), "negative_sample_rate": int(self.neg),
+                "random_state": int(self.seed), "a": float(self.a), "b": float(self.b)}
+        return meta, {"X": np.asarray(self.X_, dtype=float),
+                      "embedding": np.asarray(self.embedding_, dtype=float)}
+
+    @classmethod
+    def from_state(cls, meta: dict, arrays: dict[str, np.ndarray]) -> UMAPLite:
+        """Inverse of ``to_state`` (no refit; a, b restored exactly)."""
+        obj = cls.__new__(cls)
+        obj.k = int(meta["n_neighbors"])
+        obj.min_dist = float(meta["min_dist"])
+        obj.n_epochs = int(meta["n_epochs"])
+        obj.neg = int(meta["negative_sample_rate"])
+        obj.seed = int(meta["random_state"])
+        obj.a, obj.b = float(meta["a"]), float(meta["b"])
+        obj.X_ = np.asarray(arrays["X"], dtype=float)
+        obj.embedding_ = np.asarray(arrays["embedding"], dtype=float)
+        return obj
+
     def transform(self, Xn: np.ndarray, n_epochs: int = 30) -> np.ndarray:
         Xn = np.asarray(Xn, dtype=float)
         k = max(2, min(self.k, len(self.X_) - 1))

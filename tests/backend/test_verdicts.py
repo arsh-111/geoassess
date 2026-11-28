@@ -198,7 +198,7 @@ def test_migration_0003_on_fresh_database(tmp_path):
             command.upgrade(_alembic(conn), "head")       # later revisions apply on top
         cols = {c["name"]: c for c in sa.inspect(eng).get_columns("alert_ack")}
         assert "verdict" in cols and cols["verdict"]["nullable"]
-        assert version() == "0004"
+        assert version() == "0005"
     finally:
         eng.dispose()
 

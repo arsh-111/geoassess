@@ -15,6 +15,7 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    Index,
     Integer,
     String,
     Text,
@@ -158,6 +159,44 @@ class ExternalModelRow(Base):
     licence: Mapped[str] = mapped_column(String(40))
     attribution: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class ModelArtifactRow(Base):
+    """Registry of fitted models in the model store (files under SENSORSENSE_MODEL_DIR).
+
+    No foreign key to ``asset``: deleting an asset or sensor marks its rows ``stale`` (and
+    removes their files) instead of dropping them (migration 0005)."""
+
+    __tablename__ = "model_artifact"
+    __table_args__ = (
+        UniqueConstraint("asset_id", "kind", "subject", "version", name="uq_model_artifact_ver"),
+        Index("ix_model_artifact_subject", "asset_id", "kind", "subject", "status"),
+    )
+
+    id: Mapped[str] = mapped_column(String(20), primary_key=True)          # "ma-<12 hex>"
+    asset_id: Mapped[str] = mapped_column(String(64), index=True)
+    kind: Mapped[str] = mapped_column(String(32))
+    subject: Mapped[str] = mapped_column(String(80))
+    version: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(String(16))     # active|superseded|stale|failed
+    trained_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    train_start: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    train_end: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    n_samples: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    schema_version: Mapped[str] = mapped_column(String(32))
+    code_fingerprint: Mapped[str] = mapped_column(String(64))
+    data_fingerprint: Mapped[str] = mapped_column(String(64))
+    sensor_set: Mapped[str] = mapped_column(String(64))
+    size_bytes: Mapped[int] = mapped_column(Integer, default=0)
+    sha256: Mapped[str] = mapped_column(String(64))
+    path: Mapped[str | None] = mapped_column(Text, nullable=True)  # relative to the store root
+    metrics: Mapped[dict] = mapped_column(JSON, default=dict)
+    inputs: Mapped[list] = mapped_column(JSON, default=list)       # sensor codes trained on
+    reason: Mapped[str] = mapped_column(String(200), default="first_fit")
+    stale_reason: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    data_end: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    refit_due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True),
+                                                          nullable=True)
 
 
 class Meta(Base):

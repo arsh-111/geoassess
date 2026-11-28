@@ -1828,6 +1828,123 @@
         }
       }
     },
+    "/api/v1/assets/{asset_id}/models": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "Fitted models persisted for this asset (versions, freshness, metrics)",
+        "operationId": "list_models",
+        "parameters": [
+          {
+            "name": "asset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Asset Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelStoreSummary"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assets/{asset_id}/models/retrain": {
+      "post": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "Queue a refit of this asset's models (runs in the background)",
+        "operationId": "retrain_models",
+        "parameters": [
+          {
+            "name": "asset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Asset Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RetrainRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetrainResult"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
     "/api/v1/model-library": {
       "get": {
         "tags": [
@@ -4863,6 +4980,144 @@
         ],
         "title": "Mesh"
       },
+      "ModelArtifact": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "asset_id": {
+            "type": "string",
+            "title": "Asset Id"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "baseline",
+              "behaviour_reference",
+              "departure_reference",
+              "lag",
+              "forecast"
+            ],
+            "title": "Kind"
+          },
+          "subject": {
+            "type": "string",
+            "title": "Subject"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "superseded",
+              "stale",
+              "failed"
+            ],
+            "title": "Status"
+          },
+          "trained_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Trained At"
+          },
+          "train_start": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Train Start"
+          },
+          "train_end": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Train End"
+          },
+          "n_samples": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "N Samples"
+          },
+          "code_fingerprint": {
+            "type": "string",
+            "title": "Code Fingerprint"
+          },
+          "data_fingerprint": {
+            "type": "string",
+            "title": "Data Fingerprint"
+          },
+          "size_bytes": {
+            "type": "integer",
+            "title": "Size Bytes"
+          },
+          "sha256": {
+            "type": "string",
+            "title": "Sha256"
+          },
+          "metrics": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Metrics",
+            "default": {}
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "stale_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stale Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "asset_id",
+          "kind",
+          "subject",
+          "version",
+          "status",
+          "trained_at",
+          "code_fingerprint",
+          "data_fingerprint",
+          "size_bytes",
+          "sha256",
+          "reason"
+        ],
+        "title": "ModelArtifact",
+        "description": "A fitted model persisted in the model store (parameters only, safe formats: JSON + npz).\nReused until its code fingerprint, sensor set or training-window data change, or it is due\nfor a scheduled refit."
+      },
       "ModelHealth": {
         "properties": {
           "status": {
@@ -4917,6 +5172,66 @@
           "notes"
         ],
         "title": "ModelHealth"
+      },
+      "ModelStoreSummary": {
+        "properties": {
+          "asset_id": {
+            "type": "string",
+            "title": "Asset Id"
+          },
+          "artifacts": {
+            "items": {
+              "$ref": "#/components/schemas/ModelArtifact"
+            },
+            "type": "array",
+            "title": "Artifacts"
+          },
+          "active": {
+            "type": "integer",
+            "title": "Active"
+          },
+          "stale": {
+            "type": "integer",
+            "title": "Stale"
+          },
+          "total_bytes": {
+            "type": "integer",
+            "title": "Total Bytes"
+          },
+          "next_scheduled_refit": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Scheduled Refit"
+          },
+          "last_hit_ratio": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Hit Ratio"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "asset_id",
+          "artifacts",
+          "active",
+          "stale",
+          "total_bytes"
+        ],
+        "title": "ModelStoreSummary"
       },
       "MspcChart": {
         "properties": {
@@ -5141,6 +5456,80 @@
           "answer"
         ],
         "title": "ResearchResponse"
+      },
+      "RetrainRequest": {
+        "properties": {
+          "kinds": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "baseline",
+                    "behaviour_reference",
+                    "departure_reference",
+                    "lag",
+                    "forecast"
+                  ]
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kinds"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Reason",
+            "default": "manual"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "RetrainRequest"
+      },
+      "RetrainResult": {
+        "properties": {
+          "asset_id": {
+            "type": "string",
+            "title": "Asset Id"
+          },
+          "queued_kinds": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "baseline",
+                "behaviour_reference",
+                "departure_reference",
+                "lag",
+                "forecast"
+              ]
+            },
+            "type": "array",
+            "title": "Queued Kinds"
+          },
+          "queued_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Queued At"
+          },
+          "message": {
+            "type": "string",
+            "title": "Message"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "asset_id",
+          "queued_kinds",
+          "queued_at",
+          "message"
+        ],
+        "title": "RetrainResult"
       },
       "RootCause": {
         "properties": {

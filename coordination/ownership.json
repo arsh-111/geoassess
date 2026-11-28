@@ -47,7 +47,8 @@
     "tests/test_analytics.py",
     "tests/test_research.py",
     "eval/report.md",
-    "eval/report_heldout.md"
+    "eval/report_heldout.md",
+    "src/sensorsense/modelstore/**"
   ],
   "ml-engineer": [
     "src/sensorsense/analytics/**",

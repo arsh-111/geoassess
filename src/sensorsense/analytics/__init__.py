@@ -20,6 +20,10 @@ readings - as its first argument; there is no module-level data.
   behaviour.py    asset-wide early warning: MSPC (T2/SPE, RBC), PCA + approx. UMAP, GMM
                   clusters, coupled transitions, PCA reconstruction of faulty sensors, model health
   umap_lite.py    approximate numpy UMAP, not umap-learn (avoids its per-process numba JIT)
+  store.py        model-store protocol (get / put of fitted states as JSON meta + numeric
+                  arrays), fingerprint and training-window helpers, in-memory test store;
+                  fitted kinds: baseline (baseline.py), behaviour_reference (behaviour.py),
+                  departure_reference (explain.py)
 
 Entry points used by the backend (asset accessor in, contract-shaped JSON dict out):
   lag.analyze_lag, hysteresis.analyze_hysteresis, conformal.forecast, synthesis.synthesize,

@@ -29,6 +29,7 @@ from ...contracts.catalog import ASSET_TYPE_INFO, SENSOR_KINDS
 from ...contracts.domain import SensorDefinition
 from ...db import session_scope
 from ...db.models import Sensor
+from ...modelstore import attach as attach_store
 from ..assets import service as assets
 from ..assets import templates
 from ..common.errors import Conflict, Invalid, NotFound
@@ -101,6 +102,7 @@ def load_asset_data(asset_id: str) -> AssetData:
         events = [_truth(e) for e in assets.repo.events(session, asset_id)]
         ad = AssetData(asset_id, asset.type, [_info(r) for r in rows], frames, version,
                        events=events)
+        attach_store(ad)        # fitted models are loaded from / saved to the model store
     with _cache_lock:
         _cache[asset_id] = ad
         _cache.move_to_end(asset_id)
@@ -339,6 +341,10 @@ def delete_sensor(asset_id: str, code: str) -> None:
                                f"or delete them first")
         repo.delete_sensor(session, row)
         assets.bump_version(session, asset_id)
+        deleted = row.code
+    from ...modelstore import registry as model_registry
+
+    model_registry.on_sensor_deleted(asset_id, deleted)
 
 
 # --------------------------------------------------------------------------- readings

@@ -1,12 +1,14 @@
 import { Tabs } from '../../components/Tabs';
 import { AlertsView } from './AlertsView';
 import { BehaviourView } from './BehaviourView';
+import { ModelsView } from '../modelstore/ModelsView';
 
 import type { AssetView } from './assetView';
 
 const VIEWS = [
   { id: 'alerts' as const, label: 'Alerts timeline' },
   { id: 'behaviour' as const, label: 'Behaviour' },
+  { id: 'models' as const, label: 'Models' },
 ];
 
 /** Bottom dock under the 3D view for asset-level analytics (URL `?view=`). */
@@ -47,7 +49,13 @@ export function AssetDock({
         id="dock-panel"
         aria-labelledby={`dock-tab-${view}`}
       >
-        {view === 'alerts' ? <AlertsView {...props} /> : <BehaviourView {...props} />}
+        {view === 'alerts' ? (
+          <AlertsView {...props} />
+        ) : view === 'models' ? (
+          <ModelsView assetId={assetId} />
+        ) : (
+          <BehaviourView {...props} />
+        )}
       </div>
     </section>
   );

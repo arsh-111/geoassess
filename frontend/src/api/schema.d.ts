@@ -368,6 +368,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/assets/{asset_id}/models': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Fitted models persisted for this asset (versions, freshness, metrics) */
+    get: operations['list_models'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/assets/{asset_id}/models/retrain': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Queue a refit of this asset's models (runs in the background) */
+    post: operations['retrain_models'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/model-library': {
     parameters: {
       query?: never;
@@ -1401,6 +1435,62 @@ export interface components {
       /** Indices */
       indices: number[];
     };
+    /**
+     * ModelArtifact
+     * @description A fitted model persisted in the model store (parameters only, safe formats: JSON + npz).
+     *     Reused until its code fingerprint, sensor set or training-window data change, or it is due
+     *     for a scheduled refit.
+     */
+    ModelArtifact: {
+      /** Id */
+      id: string;
+      /** Asset Id */
+      asset_id: string;
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: 'baseline' | 'behaviour_reference' | 'departure_reference' | 'lag' | 'forecast';
+      /** Subject */
+      subject: string;
+      /** Version */
+      version: number;
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: 'active' | 'superseded' | 'stale' | 'failed';
+      /**
+       * Trained At
+       * Format: date-time
+       */
+      trained_at: string;
+      /** Train Start */
+      train_start?: string | null;
+      /** Train End */
+      train_end?: string | null;
+      /** N Samples */
+      n_samples?: number | null;
+      /** Code Fingerprint */
+      code_fingerprint: string;
+      /** Data Fingerprint */
+      data_fingerprint: string;
+      /** Size Bytes */
+      size_bytes: number;
+      /** Sha256 */
+      sha256: string;
+      /**
+       * Metrics
+       * @default {}
+       */
+      metrics?: {
+        [key: string]: number;
+      };
+      /** Reason */
+      reason: string;
+      /** Stale Reason */
+      stale_reason?: string | null;
+    };
     /** ModelHealth */
     ModelHealth: {
       /**
@@ -1429,6 +1519,23 @@ export interface components {
       last_updated: string;
       /** Notes */
       notes: string[];
+    };
+    /** ModelStoreSummary */
+    ModelStoreSummary: {
+      /** Asset Id */
+      asset_id: string;
+      /** Artifacts */
+      artifacts: components['schemas']['ModelArtifact'][];
+      /** Active */
+      active: number;
+      /** Stale */
+      stale: number;
+      /** Total Bytes */
+      total_bytes: number;
+      /** Next Scheduled Refit */
+      next_scheduled_refit?: string | null;
+      /** Last Hit Ratio */
+      last_hit_ratio?: number | null;
     };
     /**
      * MspcChart
@@ -1507,6 +1614,38 @@ export interface components {
       answer: string;
     } & {
       [key: string]: unknown;
+    };
+    /** RetrainRequest */
+    RetrainRequest: {
+      /** Kinds */
+      kinds?:
+        | ('baseline' | 'behaviour_reference' | 'departure_reference' | 'lag' | 'forecast')[]
+        | null;
+      /**
+       * Reason
+       * @default manual
+       */
+      reason?: string;
+    };
+    /** RetrainResult */
+    RetrainResult: {
+      /** Asset Id */
+      asset_id: string;
+      /** Queued Kinds */
+      queued_kinds: (
+        | 'baseline'
+        | 'behaviour_reference'
+        | 'departure_reference'
+        | 'lag'
+        | 'forecast'
+      )[];
+      /**
+       * Queued At
+       * Format: date-time
+       */
+      queued_at: string;
+      /** Message */
+      message: string;
     };
     /** RootCause */
     RootCause: {
@@ -3029,6 +3168,93 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['BehaviourAssessment'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': unknown;
+          'application/json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': unknown;
+          'application/json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  list_models: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        asset_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ModelStoreSummary'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': unknown;
+          'application/json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  retrain_models: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        asset_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RetrainRequest'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      202: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['RetrainResult'];
         };
       };
       /** @description Not Found */

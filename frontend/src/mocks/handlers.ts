@@ -12,6 +12,8 @@ import type {
   Driver,
   ExternalModel,
   ExternalModelCreate,
+  ModelArtifact,
+  RetrainRequest,
   Health,
   Problem,
   QualityReport,
@@ -43,6 +45,7 @@ import {
   buildSynthesis,
   modelLibrary,
 } from './analyticsFixtures';
+import { buildModelArtifacts, refitArtifacts, storeSummary } from './modelStoreFixtures';
 import { boxMesh, buildGlb, type GltfMesh } from '../features/viewer3d/gltf';
 
 const BASE = '*/api/v1';
@@ -65,12 +68,36 @@ let acks = new Map<
   >
 >();
 let modelSeq = 0;
+/** Model store per asset (built lazily) and pending retrain jobs. */
+let modelStore = new Map<string, ModelArtifact[]>();
+let retrainJobs = new Map<
+  string,
+  { kinds: RetrainRequest['kinds']; reason: string; polls: number }
+>();
+/** A queued retrain finishes on this many GET /models polls (deterministic for tests). */
+const RETRAIN_POLLS = 2;
 
 export function resetMockDb(options: { latencyMs?: number } = {}) {
   latencyMs = options.latencyMs ?? 0;
   db = new Map(seeds.map((s, i) => [s.id, buildAsset(s, i)]));
   acks = new Map();
   modelSeq = 0;
+  modelStore = new Map();
+  retrainJobs = new Map();
+}
+
+function storeOf(a: MockAsset) {
+  let arts = modelStore.get(a.detail.id);
+  if (!arts) {
+    arts = buildModelArtifacts(a.detail.id, a.sensors);
+    modelStore.set(a.detail.id, arts);
+  }
+  return arts;
+}
+
+/** Test hook: replace an asset's stored artifacts (e.g. `[]` for the empty state). */
+export function setMockModelStore(assetId: string, artifacts: ModelArtifact[]) {
+  modelStore.set(assetId, artifacts);
 }
 
 function alertsOf(a: MockAsset) {
@@ -388,6 +415,17 @@ export const handlers = [
       );
     }
     a.sensors = a.sensors.filter((x) => x.code !== s.code);
+    // Like the backend: the deleted instrument's models stay, stale, for history.
+    const arts = modelStore.get(a.detail.id);
+    if (arts)
+      modelStore.set(
+        a.detail.id,
+        arts.map((m) =>
+          m.subject === s.code && m.status !== 'superseded'
+            ? { ...m, status: 'stale' as const, stale_reason: 'sensor_deleted' }
+            : m,
+        ),
+      );
     return new HttpResponse(null, { status: 204 });
   }),
 
@@ -601,6 +639,68 @@ ${line}`
       e.source === 'behaviour' && e.verdict ? [e.verdict] : [],
     );
     return HttpResponse.json(buildBehaviour(a.detail.id, a.sensors, w, verdicts));
+  }),
+
+  http.get(`${BASE}/assets/:assetId/models`, async ({ params }) => {
+    await wait();
+    const a = getAsset(params.assetId);
+    if (!a) return notFoundAsset(params.assetId);
+    const id = a.detail.id;
+    let arts = storeOf(a);
+    const job = retrainJobs.get(id);
+    if (job) {
+      job.polls += 1;
+      if (job.polls >= RETRAIN_POLLS) {
+        arts = refitArtifacts(arts, job.kinds ?? null);
+        modelStore.set(id, arts);
+        retrainJobs.delete(id);
+      }
+    }
+    return HttpResponse.json(storeSummary(id, arts));
+  }),
+
+  http.post(`${BASE}/assets/:assetId/models/retrain`, async ({ params, request }) => {
+    await wait();
+    const a = getAsset(params.assetId);
+    if (!a) return notFoundAsset(params.assetId);
+    const body = (await request.json()) as RetrainRequest;
+    const reason = (body.reason ?? 'manual').trim() || 'manual';
+    if (reason.length > 200)
+      return validation([
+        { loc: ['body', 'reason'], msg: 'reason must be at most 200 characters' },
+      ]);
+    if (retrainJobs.has(a.detail.id))
+      return HttpResponse.json(
+        {
+          asset_id: a.detail.id,
+          queued_kinds: [],
+          queued_at: new Date().toISOString(),
+          message: `A retrain of ${a.detail.id} is already queued or running.`,
+        },
+        { status: 202 },
+      );
+    const all = ['baseline', 'behaviour_reference', 'departure_reference'] as const;
+    const kinds = body.kinds?.length ? body.kinds : null;
+    const arts = storeOf(a);
+    // Like the backend: a manual retrain marks the selected artifacts stale until refitted.
+    modelStore.set(
+      a.detail.id,
+      arts.map((m) =>
+        m.status === 'active' && (!kinds || kinds.includes(m.kind))
+          ? { ...m, status: 'stale' as const, stale_reason: 'manual' }
+          : m,
+      ),
+    );
+    retrainJobs.set(a.detail.id, { kinds, reason, polls: 0 });
+    return HttpResponse.json(
+      {
+        asset_id: a.detail.id,
+        queued_kinds: kinds ?? [...all],
+        queued_at: new Date().toISOString(),
+        message: `Refit queued for ${kinds ? kinds.join(', ') : 'all model kinds'}.`,
+      },
+      { status: 202 },
+    );
   }),
 
   http.get(`${BASE}/model-library`, async ({ request }) => {

@@ -5,8 +5,12 @@ Every ``SENSORSENSE_EVAL_INTERVAL_MIN`` minutes (default 15) it re-evaluates eve
 analytics caches warm (first page loads are fast) and logs newly raised ALERT episodes and
 early warnings. ``SENSORSENSE_SCHEDULER=0`` disables it (the backend tests do).
 
-Results are recomputed only when an asset's data version changed (writes invalidate the
-cached analyses), so a quiet system costs almost nothing per cycle.
+Before evaluating an asset it refits the stored models that are due (model store: refit
+cadence per kind, see ``modelstore.store.REFIT_DAYS``); a refit changes the active-models token
+and so invalidates the persisted results, which the evaluation then recomputes.
+
+Results are recomputed only when an asset's data version or its active models changed (writes
+and refits invalidate the cached analyses), so a quiet system costs almost nothing per cycle.
 """
 
 from __future__ import annotations
@@ -54,6 +58,12 @@ class Evaluator:
         for aid in ids:
             if self._stop.is_set():
                 break
+            try:
+                refitted = analytics.refit_due(aid)   # models past their refit date
+                if refitted:
+                    summary.setdefault("refitted", {})[aid] = refitted
+            except Exception:
+                log.exception("scheduled refit of %s failed", aid)
             try:
                 r = analytics.evaluate_asset(aid)
             except Exception:  # one asset must not stop the cycle

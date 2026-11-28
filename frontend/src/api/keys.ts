@@ -7,6 +7,8 @@ export const qk = {
   assets: () => ['assets'] as const,
   asset: (id: string) => ['asset', id] as const,
   assetModel: (id: string) => ['asset', id, 'model'] as const,
+  /** Model store (fitted model artifacts). Not under 'model' (the BIM geometry). */
+  modelStore: (id: string) => ['asset', id, 'model-store'] as const,
   assetStatus: (id: string) => ['asset', id, 'status'] as const,
   timeline: (id: string) => ['asset', id, 'timeline'] as const,
   alerts: (id: string) => ['asset', id, 'alerts'] as const,

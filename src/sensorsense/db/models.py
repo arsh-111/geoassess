@@ -113,6 +113,51 @@ class GroundTruthEventRow(Base):
     start: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     description: Mapped[str] = mapped_column(Text, default="")
     expected: Mapped[dict] = mapped_column(JSON, default=dict)
+    # sensor code -> ISO timestamp at which that instrument starts to deviate (precursors)
+    sensor_onsets: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+
+
+class AlertAckRow(Base):
+    """Human acknowledgement of an alert episode. Episodes are computed (analytics.alerts);
+    acknowledgements are stored here and merged by episode id."""
+
+    __tablename__ = "alert_ack"
+
+    asset_id: Mapped[str] = mapped_column(ForeignKey("asset.id", ondelete="CASCADE"),
+                                          primary_key=True)
+    alert_id: Mapped[str] = mapped_column(String(80), primary_key=True)
+    acknowledged_by: Mapped[str] = mapped_column(String(80))
+    acknowledged_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    note: Mapped[str] = mapped_column(Text, default="")
+    # analyst's judgement (contracts AlertVerdict: confirmed | false_alarm | known_cause);
+    # feeds the behaviour track record when there is no ground truth
+    verdict: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    # who gave the verdict and when; differs from acknowledged_by when a second person judges
+    # an alert someone else already acknowledged (migration 0004)
+    verdict_by: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    verdict_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class ExternalModelRow(Base):
+    """A model-library entry placed on an asset (library metadata snapshotted at placement)."""
+
+    __tablename__ = "external_model"
+
+    id: Mapped[str] = mapped_column(String(40), primary_key=True)
+    asset_id: Mapped[str] = mapped_column(ForeignKey("asset.id", ondelete="CASCADE"),
+                                          index=True)
+    library_id: Mapped[str] = mapped_column(String(80))
+    name: Mapped[str] = mapped_column(String(200))
+    format: Mapped[str] = mapped_column(String(16))
+    file_name: Mapped[str] = mapped_column(String(300))
+    east: Mapped[float] = mapped_column(Float, default=0.0)
+    north: Mapped[float] = mapped_column(Float, default=0.0)
+    up: Mapped[float] = mapped_column(Float, default=0.0)
+    heading_deg: Mapped[float] = mapped_column(Float, default=0.0)
+    scale: Mapped[float] = mapped_column(Float, default=1.0)
+    licence: Mapped[str] = mapped_column(String(40))
+    attribution: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
 class Meta(Base):

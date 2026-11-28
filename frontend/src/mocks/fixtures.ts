@@ -9,6 +9,7 @@ import type {
   Driver,
   Sensor,
   SensorKindInfo,
+  Series,
   Status,
   StatusCounts,
   Timeline,
@@ -598,4 +599,40 @@ export function buildTimeline(asset: MockAsset): Timeline {
     if (s.role === 'response') residual_z[s.code] = residualSeries(s.code, s.status);
   }
   return { freq: 'D', timestamps: timestamps(), drivers, residual_z };
+}
+
+/** Daily readings (+ expected for response sensors) of a mock sensor. */
+export function readingsSeries(a: MockAsset, s: Sensor): Series {
+  const ts = timestamps();
+  if (s.kind === 'level_gauge') {
+    const lvl = driverSeries('water_level', 7);
+    const values = lvl.map((v) =>
+      a.detail.type === 'dam' ? a.detail.datum_level + v : a.detail.datum_level + 3 + (v - 30) / 4,
+    );
+    return { sensor_code: s.code, unit: s.unit, freq: 'D', timestamps: ts, values, expected: null };
+  }
+  if (s.role === 'driver') {
+    return {
+      sensor_code: s.code,
+      unit: s.unit,
+      freq: 'D',
+      timestamps: ts,
+      values: driverSeries('rainfall', 8),
+      expected: null,
+    };
+  }
+  const z = residualSeries(s.code, s.status);
+  const expected = ts.map((_, i) => 50 + 20 * Math.sin((2 * Math.PI * (i - 20)) / 365));
+  const values = expected.map((e, i) => {
+    const zi = z[i];
+    return zi === null || zi === undefined ? null : Math.round((e + zi * 4) * 100) / 100;
+  });
+  return {
+    sensor_code: s.code,
+    unit: s.unit,
+    freq: 'D',
+    timestamps: ts,
+    values,
+    expected: expected.map((e) => Math.round(e * 100) / 100),
+  };
 }

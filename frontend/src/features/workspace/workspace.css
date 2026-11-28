@@ -1,6 +1,6 @@
 .workspace {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr);
   height: 100%;
 }
 .ws-head {
@@ -103,11 +103,6 @@ kbd {
   overflow-y: auto;
   padding: 12px;
   border-left: 1px solid var(--border);
-  background: var(--surface-1);
-}
-.ws-time {
-  padding: 8px 16px;
-  border-top: 1px solid var(--border);
   background: var(--surface-1);
 }
 .workspace-error {
@@ -266,54 +261,6 @@ kbd {
   overflow-y: auto;
 }
 
-/* ------------------------------------------------------------------ time bar */
-.timebar {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.timebar .speed {
-  min-height: 32px;
-  padding: 0 6px;
-}
-.timebar-track {
-  position: relative;
-  flex: 1;
-  height: 36px;
-  min-width: 120px;
-}
-.sparkline {
-  position: absolute;
-  inset: 2px 0 10px;
-  width: 100%;
-  height: calc(100% - 12px);
-  opacity: 0.7;
-}
-.timebar-cursor {
-  position: absolute;
-  top: 0;
-  bottom: 8px;
-  width: 2px;
-  margin-left: -1px;
-  background: var(--status-critical);
-  pointer-events: none;
-}
-.timebar-slider {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: -4px;
-  width: 100%;
-  margin: 0;
-  accent-color: var(--accent);
-}
-.timebar-readout {
-  display: flex;
-  flex-direction: column;
-  min-width: 128px;
-  font-size: 12.5px;
-}
-
 /* ------------------------------------------------------------------ small screens */
 @media (max-width: 860px) {
   .ws-body {
@@ -333,11 +280,290 @@ kbd {
     border-top: 1px solid var(--border);
     border-radius: 14px 14px 0 0;
   }
-  .timebar-readout {
-    min-width: 92px;
-  }
   .placement-banner {
     white-space: normal;
     border-radius: var(--radius);
+  }
+}
+
+/* ------------------------------------------------------------------ round 2: scene column + dock */
+.ws-main {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+.ws-main > .ws-scene {
+  flex: 1;
+}
+
+/* ------------------------------------------------------------------ round 4: departure layer legend */
+.dep-legend {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-width: 260px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-1);
+  box-shadow: var(--shadow);
+  font-size: 12.5px;
+}
+.dep-legend-ramp {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.dep-legend .btn {
+  align-self: flex-start;
+  min-height: 26px;
+  padding: 0 8px;
+}
+
+/* ------------------------------------------------------------------ round 5: modes */
+.ws-spacer {
+  flex: 1;
+}
+.mode-switch {
+  display: inline-flex;
+  padding: 2px;
+  gap: 2px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+.mode-btn {
+  min-height: 28px;
+  min-width: 88px;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-weight: 600;
+  cursor: pointer;
+}
+.mode-btn:hover {
+  color: var(--text-primary);
+}
+.mode-btn[aria-pressed='true'] {
+  background: var(--surface-1);
+  color: var(--text-primary);
+  box-shadow:
+    0 0 0 1px var(--border),
+    0 1px 2px rgba(0, 0, 0, 0.08);
+}
+.ws-tools {
+  display: flex;
+  gap: var(--space-1);
+  flex-wrap: wrap;
+}
+.ws-tools .btn[aria-pressed='true'] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.ws-body.no-panel {
+  grid-template-columns: minmax(0, 1fr);
+}
+.ws-panel {
+  gap: var(--space-2);
+  padding: var(--space-2);
+}
+
+/* Monitor: the single calm status answer over the model. */
+.status-head {
+  position: absolute;
+  top: var(--space-1);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 3;
+  width: min(560px, calc(100% - 200px));
+  padding: var(--space-1) var(--space-2) var(--space-2);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--surface-1) 94%, transparent);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow);
+}
+.status-head.is-ALERT {
+  border-left: 4px solid var(--status-critical);
+}
+.status-head.is-WATCH {
+  border-left: 4px solid var(--status-warning);
+}
+.status-head-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding-top: var(--space-1);
+}
+.status-head-title {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 650;
+}
+.status-head.is-loading .status-head-title {
+  color: var(--text-muted);
+  font-weight: 500;
+  padding-top: var(--space-1);
+}
+.status-head-detail {
+  margin: var(--space-0) 0 0;
+  color: var(--text-secondary);
+  font-size: var(--text-sm);
+}
+.attn-cards {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: var(--space-1);
+  margin: var(--space-1) 0 0;
+  padding: 0;
+}
+.attn-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-0);
+  width: 100%;
+  min-height: 56px;
+  padding: var(--space-1);
+  text-align: left;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-1);
+  cursor: pointer;
+}
+.attn-card:hover {
+  border-color: var(--accent);
+}
+.attn-card.is-ALERT {
+  border-left: 3px solid var(--status-critical);
+}
+.attn-card.is-WATCH {
+  border-left: 3px solid var(--status-warning);
+}
+.attn-card-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-0) var(--space-1);
+  flex-wrap: wrap;
+}
+.attn-kind {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+.attn-reason {
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.status-head > .btn {
+  margin-top: var(--space-1);
+}
+
+/* Outside Replay: "3D shows <date> · Back to now". */
+.time-chip {
+  position: absolute;
+  bottom: var(--space-2);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-0) var(--space-0) var(--space-0) var(--space-2);
+  border-radius: 999px;
+  background: var(--surface-1);
+  border: 1px solid var(--accent);
+  box-shadow: var(--shadow);
+  white-space: nowrap;
+  max-width: calc(100% - 24px);
+}
+
+/* Investigate: one focused panel. */
+.focus-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.focus-title {
+  flex: 1;
+  min-width: 0;
+}
+.focus-status {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1);
+  margin: 0;
+  font-size: var(--text-md);
+}
+.focus-kv {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-1);
+  margin: var(--space-1) 0 0;
+}
+.focus-kv div {
+  padding: var(--space-1);
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+}
+.focus-kv dt {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+.focus-kv dd {
+  margin: 0;
+  font-size: var(--text-md);
+}
+.focus-h {
+  margin: var(--space-2) 0 var(--space-0);
+  font-size: var(--text-sm);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+}
+.focus-list,
+.focus-check ul {
+  margin: 0;
+  padding-left: 18px;
+}
+.focus-check p {
+  margin: 0 0 var(--space-0);
+}
+.more {
+  border-top: 1px solid var(--border);
+  padding-top: var(--space-1);
+}
+.more-toggle {
+  width: 100%;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  font-weight: 600;
+  min-height: 36px;
+}
+.more-toggle .muted {
+  font-weight: 400;
+}
+.more-body {
+  margin-top: var(--space-1);
+}
+@media (max-width: 860px) {
+  .status-head {
+    top: 56px;
+    width: calc(100% - 16px);
+  }
+  .mode-btn {
+    min-width: 0;
+    padding: 0 var(--space-1);
   }
 }

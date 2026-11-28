@@ -13,6 +13,14 @@ Pipeline
                     LightGBM  most important lagged-driver feature in a gradient-boosted model
     3. consensus  the lag is accepted only if at least 3 methods agree within tolerance;
                   otherwise it is reported as inconclusive rather than guessed.
+    4. uncertainty moving-block bootstrap of the aligned pairs (block = max(2x the driver
+                  decorrelation time, 2x max lag + 1); a fixed number of resamples per method
+                  (100 for CCF / Granger, 30 for DTW / LightGBM, whose resamples use the last
+                  1200 pairs / 40 trees; ``BOOT_N``), no time budget, seeded) gives a 90 %
+                  interval per method; the consensus interval is the union of the agreeing
+                  methods' intervals clipped to the consensus lag +- tolerance; confidence
+                  high / medium / low / none
+                  (``grade``); the CCF correlogram is returned for plotting.
 """
 
 from __future__ import annotations
@@ -159,19 +167,26 @@ def dtw_path(x: np.ndarray, y: np.ndarray, max_lag: int) -> np.ndarray:
         dist[k:, k] = (y[k:] - x[: n - k]) ** 2
 
     cost[0, 0] = dist[0, 0]
+    inf = float("inf")
     for i in range(1, n):
         prev = cost[i - 1]
         diagonal = prev                                       # (i-1, j-1): same k
         vertical = np.concatenate([[np.inf], prev[:-1]])     # (i-1, j):   k-1
-        best_prev = np.minimum(diagonal, vertical)
-        choice = np.where(vertical < diagonal, 1, 0)
-        row = cost[i]
+        best_prev = np.minimum(diagonal, vertical).tolist()
+        choice = np.where(vertical < diagonal, 1, 0).tolist()
+        # the same-row recursion is sequential: run it on Python floats (identical IEEE
+        # arithmetic, ~5x faster than indexing numpy scalars)
+        drow = dist[i].tolist()
+        row = cost[i].tolist()
+        mrow = move[i].tolist()
         for k in range(min(i, max_lag), -1, -1):              # (i, j-1): k+1, same row
-            left = row[k + 1] if k + 1 < width else np.inf
+            left = row[k + 1] if k + 1 < width else inf
             if left < best_prev[k]:
-                row[k], move[i, k] = dist[i, k] + left, 2
+                row[k], mrow[k] = drow[k] + left, 2
             else:
-                row[k], move[i, k] = dist[i, k] + best_prev[k], choice[k]
+                row[k], mrow[k] = drow[k] + best_prev[k], choice[k]
+        cost[i] = row
+        move[i] = mrow
 
     i, k = n - 1, int(np.argmin(cost[n - 1]))
     path = [(i, i - k)]
@@ -202,33 +217,35 @@ def dtw_lag(x: np.ndarray, y: np.ndarray, max_lag: int, max_points: int = 2500) 
     return {"lag": lag, "path_length": int(len(path))}
 
 
-def _ols_rss(design: np.ndarray, target: np.ndarray) -> float:
-    coef, *_ = np.linalg.lstsq(design, target, rcond=None)
-    resid = target - design @ coef
-    return float(resid @ resid)
-
-
 def granger_lag(x: np.ndarray, y: np.ndarray, max_lag: int, ar_order: int = 3) -> dict:
-    """For each lag L, F-test whether adding x[t-L] to an AR(ar_order) model of y helps."""
+    """For each lag L, F-test whether adding x[t-L] to an AR(ar_order) model of y helps.
+
+    All lags at once via Frisch-Waugh-Lovell: with r_y, r_x the residuals of the target and
+    of x[t-L] on the AR design, RSS_full = RSS_restricted - (r_x . r_y)^2 / (r_x . r_x)."""
     start = max(max_lag, ar_order)
     target = y[start:]
     own = np.column_stack([np.ones(len(target))]
                           + [y[start - k : len(y) - k] for k in range(1, ar_order + 1)])
-    rss_restricted = _ols_rss(own, target)
+    q, _ = np.linalg.qr(own)
+    r_y = target - q @ (q.T @ target)
+    rss_restricted = float(r_y @ r_y)
     dof = len(target) - own.shape[1] - 1
 
-    f_stats = np.empty(max_lag + 1)
-    for lag in range(max_lag + 1):
-        lagged_x = x[start - lag : len(x) - lag]
-        rss_full = _ols_rss(np.column_stack([own, lagged_x]), target)
-        f_stats[lag] = (rss_restricted - rss_full) / (rss_full / dof)
+    lagged = np.column_stack([x[start - lag : len(x) - lag] for lag in range(max_lag + 1)])
+    r_x = lagged - q @ (q.T @ lagged)
+    sxx = np.sum(r_x ** 2, axis=0)
+    gain = np.where(sxx > 1e-12 * max(float(sxx.max()), 1e-300), (r_x.T @ r_y) ** 2
+                    / np.where(sxx > 0, sxx, 1.0), 0.0)
+    rss_full = np.maximum(rss_restricted - gain, 1e-300)
+    f_stats = (rss_restricted - rss_full) / (rss_full / dof)
     best = int(np.argmax(f_stats))
     p_value = float(stats.f.sf(f_stats[best], 1, dof)) * (max_lag + 1)  # Bonferroni
     return {"lag": best, "f_stat": round(float(f_stats[best]), 2),
             "p_value": min(1.0, p_value), "significant": p_value < 0.01}
 
 
-def ml_lag(x: np.ndarray, y: np.ndarray, max_lag: int, seed: int = 0) -> dict:
+def ml_lag(x: np.ndarray, y: np.ndarray, max_lag: int, seed: int = 0,
+           n_estimators: int = 200) -> dict:
     """Gradient-boosted model of y from lagged x; the most important lag wins."""
     start = max_lag
     features = np.column_stack([x[start - k : len(x) - k] for k in range(max_lag + 1)]
@@ -236,13 +253,81 @@ def ml_lag(x: np.ndarray, y: np.ndarray, max_lag: int, seed: int = 0) -> dict:
     target = y[start:]
     import lightgbm as lgb  # imported lazily: it is the slowest import in the package
 
-    model = lgb.LGBMRegressor(n_estimators=200, learning_rate=0.05, num_leaves=15, n_jobs=1,
+    model = lgb.LGBMRegressor(n_estimators=n_estimators, learning_rate=10.0 / n_estimators,
+                              num_leaves=15, n_jobs=1,
                               importance_type="gain", random_state=seed, verbose=-1)
     model.fit(features, target)
     importance = np.asarray(model.feature_importances_, dtype=float)[: max_lag + 1]
     share = importance / (importance.sum() or 1.0)
     best = int(np.argmax(importance))
     return {"lag": best, "importance_share": round(float(share[best]), 3)}
+
+
+# --------------------------------------------------------------------------- uncertainty
+# Fixed, load-independent resample counts (results depend only on the data and the seed).
+BOOT_N = {"ccf": 100, "granger": 100,   # cheap estimators: the skill's >= 100
+          "dtw": 30, "lightgbm": 30}    # ~0.1-1.5 s per fit: fixed smaller count
+# DTW / LightGBM resamples use the same estimator as the point estimate except: DTW on the
+# most recent BOOT_DTW_POINTS pairs of each resample (the point estimate uses 2500) and
+# LightGBM with BOOT_LGB_TREES trees (learning rate 10 / trees, so the same total shrinkage).
+BOOT_DTW_POINTS = 1200
+BOOT_LGB_TREES = 40
+BOOT_TARGET = 100                        # default for ``block_bootstrap``
+CI_LEVEL = 0.90
+
+
+def decorrelation_steps(x: np.ndarray, max_steps: int = 500) -> int:
+    """First lag where the driver autocorrelation drops below 1/e."""
+    xc = x - x.mean()
+    var = float(xc @ xc) or 1.0
+    for k in range(1, min(max_steps, len(x) // 4)):
+        if float(xc[:-k] @ xc[k:]) / var < np.exp(-1):
+            return k
+    return min(max_steps, len(x) // 4)
+
+
+def block_bootstrap(x: np.ndarray, y: np.ndarray, estimator, block: int, rng,
+                    n_target: int = BOOT_TARGET) -> np.ndarray:
+    """Lags re-estimated on ``n_target`` moving-block resamples of the aligned (x, y) pairs.
+
+    Blocks of consecutive pairs keep the lag structure inside each block (block >= 2x the
+    decorrelation time of the driver and > max lag); blocks are concatenated in random order.
+    The count is fixed (no time budget), so a seeded ``rng`` gives reproducible results; a
+    resample whose estimator fails is dropped (the returned length says how many succeeded)."""
+    n = len(x)
+    block = int(min(max(block, 2), n // 2))
+    n_blocks = int(np.ceil(n / block))
+    out = []
+    for _ in range(n_target):
+        starts = rng.integers(0, n - block + 1, n_blocks)
+        idx = (starts[:, None] + np.arange(block)[None, :]).ravel()[:n]
+        try:
+            out.append(float(estimator(x[idx], y[idx])))
+        except (ValueError, np.linalg.LinAlgError):
+            pass
+    return np.asarray(out)
+
+
+def correlogram(x: np.ndarray, y: np.ndarray, max_lag: int, step_hours: float) -> dict:
+    xw, yw = x - x.mean(), y - y.mean()
+    vals = [float(np.corrcoef(*_lagged_pairs(xw, yw, k))[0, 1]) for k in range(max_lag + 1)]
+    return {"lags_hours": [k * step_hours for k in range(max_lag + 1)],
+            "values": [round(v, 4) if np.isfinite(v) else 0.0 for v in vals],
+            "significance": round(2 / np.sqrt(len(xw)), 4)}
+
+
+def grade(verdict: dict, ci: tuple[float, float] | None, n_methods: int) -> str:
+    """high = all methods agree and CI <= 2 steps; medium = >= 3 agree and CI <= 4 steps;
+    low = accepted but wide CI; none = not accepted."""
+    if not verdict["accepted"]:
+        return "none"
+    width = (ci[1] - ci[0]) if ci else np.inf
+    n_agree = len(verdict["agreeing_methods"])
+    if n_agree == n_methods and width <= 2:
+        return "high"
+    if width <= 4:
+        return "medium"
+    return "low"
 
 
 # --------------------------------------------------------------------------- consensus
@@ -282,15 +367,50 @@ def _analyze(ad: AssetData, code: str, driver: str) -> dict:
     if len(x) < 5 * settings.max_lag or np.std(x) == 0 or np.std(y) == 0:
         raise ValueError(f"not enough data for {code} vs {driver}")
 
-    methods = {"ccf": ccf_lag(x, y, settings.max_lag),
-               "dtw": dtw_lag(x, y, settings.max_lag),
-               "granger": granger_lag(x, y, settings.max_lag),
-               "lightgbm": ml_lag(x, y, settings.max_lag)}
+    L = settings.max_lag
+    methods = {"ccf": ccf_lag(x, y, L), "dtw": dtw_lag(x, y, L),
+               "granger": granger_lag(x, y, L), "lightgbm": ml_lag(x, y, L)}
     verdict = consensus({name: m["lag"] for name, m in methods.items()})
     step = settings.step_hours
+
+    # moving-block bootstrap per method (seeded: results are reproducible)
+    rng = np.random.default_rng(0)
+    block = max(2 * decorrelation_steps(x), 2 * L + 1)
+    estimators = {"ccf": lambda a, b: ccf_lag(a, b, L)["lag"],
+                  "dtw": lambda a, b: dtw_lag(a, b, L, max_points=BOOT_DTW_POINTS)["lag"],
+                  "granger": lambda a, b: granger_lag(a, b, L)["lag"],
+                  "lightgbm": lambda a, b: ml_lag(a, b, L, n_estimators=BOOT_LGB_TREES)["lag"]}
+    lo_q, hi_q = (1 - CI_LEVEL) / 2, 1 - (1 - CI_LEVEL) / 2
+    for name, est in estimators.items():
+        boots = block_bootstrap(x, y, est, block, rng, n_target=BOOT_N[name])
+        if len(boots):
+            lo, hi = np.quantile(boots, [lo_q, hi_q])
+            # the point estimate is always inside its own interval
+            lo, hi = min(lo, methods[name]["lag"]), max(hi, methods[name]["lag"])
+            methods[name].update({"ci_low_hours": float(lo) * step,
+                                  "ci_high_hours": float(hi) * step,
+                                  "n_bootstrap": int(len(boots))})
+
+    ci_steps = None
+    if verdict["accepted"]:
+        med = verdict["lag_steps"]
+        tol = verdict["tolerance_steps"]
+        agree = verdict["agreeing_methods"]
+        lows = [methods[m].get("ci_low_hours", methods[m]["lag"] * step) / step for m in agree]
+        highs = [methods[m].get("ci_high_hours", methods[m]["lag"] * step) / step for m in agree]
+        ci_steps = (max(min(lows), med - tol), min(max(highs), med + tol))
+    confidence = grade(verdict, ci_steps, len(methods))
     lag_h = None if verdict["lag_steps"] is None else verdict["lag_steps"] * step
     return {"code": code, "sensor_id": code, "driver": driver, "resolution": settings.freq,
             "lag_hours": lag_h, "accepted": verdict["accepted"],
             "agreement": verdict["agreement"], "agreeing_methods": verdict["agreeing_methods"],
             "methods": {name: {**m, "lag_hours": m["lag"] * step} for name, m in methods.items()},
+            "consensus_ci_hours": None if ci_steps is None
+            else (ci_steps[0] * step, ci_steps[1] * step),
+            "confidence": confidence,
+            "correlogram": correlogram(x, y, L, step),
+            "ci_level": CI_LEVEL, "bootstrap_block_steps": int(block),
+            "bootstrap_note": f"moving-block bootstrap, fixed counts {BOOT_N}; DTW resamples "
+                              f"on the last {BOOT_DTW_POINTS} pairs, LightGBM resamples with "
+                              f"{BOOT_LGB_TREES} trees",
             "n_samples": int(len(x))}

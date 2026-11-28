@@ -101,7 +101,9 @@ SKIPPED_CHECKS = {"rain_gauge": {"flatline", "spikes", "step"},
                   # progress stalls on non-working days and jumps when a bench is blasted
                   "excavation_progress": {"flatline", "spikes", "step"},
                   # traffic is zero at night and bursty by nature
-                  "traffic_load": {"flatline", "spikes", "step"}}
+                  "traffic_load": {"flatline", "spikes", "step"},
+                  # vibration is impulsive by nature: bursts are the signal, not telemetry faults
+                  "vibration": {"spikes"}}
 
 
 def check_quality(ad: AssetData, code: str, recent_days: int | None = 60) -> dict:

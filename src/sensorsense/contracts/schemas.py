@@ -178,6 +178,7 @@ class BimModel(Model):
     project: BimProject
     site: BimSite
     elements: list[BimElement]
+    external_models: list[ExternalModel] = []
 
 
 # =========================================================================== sensors
@@ -319,6 +320,16 @@ class RootCause(Open):
 
 class LagMethod(Open):
     lag_hours: float
+    ci_low_hours: float | None = None     # block-bootstrap confidence interval (e.g. 90 %)
+    ci_high_hours: float | None = None
+
+
+class Correlogram(Model):
+    """Cross-correlation of the prepared (differenced / prewhitened) series, for plotting."""
+
+    lags_hours: list[float]
+    values: list[float]
+    significance: float                   # |r| above this is significant (~2/sqrt(n))
 
 
 class LagResult(Open):
@@ -330,6 +341,9 @@ class LagResult(Open):
     agreement: str
     agreeing_methods: list[str]
     methods: dict[str, LagMethod]
+    consensus_ci_hours: tuple[float, float] | None = None
+    confidence: Literal["high", "medium", "low", "none"] | None = None
+    correlogram: Correlogram | None = None
 
 
 class Changepoints(Open):
@@ -353,6 +367,15 @@ class HysteresisResult(Open):
     n_cycles: int
     loop: HysteresisLoop | None = None
     note: str | None = None
+    indices: dict[str, float | None] = {}     # e.g. lloyd_hi, zuecco_ratio, normalized_area
+    consensus: HysteresisConsensus | None = None
+
+
+class HysteresisConsensus(Model):
+    hysteretic: bool | None                   # None = indices disagree / not enough cycles
+    direction: Literal["clockwise", "anticlockwise", "none", "mixed"]
+    agreement: str                            # e.g. "3/3 indices"
+    phase_lag_hours: float | None = None      # comparable with the lag analysis
 
 
 class ForecastPoint(Model):
@@ -361,6 +384,24 @@ class ForecastPoint(Model):
     yhat: float
     lower: float
     upper: float
+    quantiles: dict[str, float] | None = None   # "0.05".."0.95" -> value, for fan charts
+
+
+class ForecastMember(Model):
+    name: str                                    # e.g. hst_baseline, lightgbm, persistence
+    description: str
+    weight: float | None = None                  # contribution in the combination, if linear
+
+
+class ForecastEvaluation(Model):
+    """Held-out evaluation of the combined probabilistic forecast."""
+
+    coverage: float                              # empirical coverage of the nominal interval
+    pinball_loss: float | None = None
+    winkler_score: float | None = None
+    crps: float | None = None
+    pit_histogram: list[float] | None = None     # PIT frequencies in equal bins (flat = calibrated)
+    reliability: list[tuple[float, float]] | None = None  # (nominal, observed) quantile levels
 
 
 class Forecast(Open):
@@ -370,6 +411,279 @@ class Forecast(Open):
     origin: datetime
     latest: float
     points: list[ForecastPoint]
+    members: list[ForecastMember] = []
+    evaluation: ForecastEvaluation | None = None
+
+
+# =========================================================================== synthesis
+class ConsistencyCheck(Model):
+    check: str                       # machine id, e.g. "lag_vs_hysteresis_phase"
+    title: str
+    passed: bool | None              # None = not applicable / not enough evidence
+    detail: str
+
+
+class AnalysisSynthesis(Open):
+    """Cross-feature consensus: do lag, hysteresis and forecast tell a consistent story?"""
+
+    code: str
+    lag: dict[str, LagResult]                  # driver -> lag result
+    hysteresis: HysteresisResult | None
+    forecast: Forecast | None
+    checks: list[ConsistencyCheck]
+    confidence: Literal["high", "medium", "low"]
+    summary: str
+
+
+# =========================================================================== alerts timeline
+AlertSource = Literal["health", "quality", "behaviour", "mspc", "self_check"]
+
+
+class AlertEpisode(Model):
+    id: str
+    sensor_code: str | None          # None = asset-level (behaviour / MSPC / self-check)
+    source: AlertSource
+    level: Literal["WATCH", "ALERT"]
+    start: datetime
+    end: datetime | None             # None = still active
+    title: str
+    reasons: list[str]
+    peak_z: float | None = None
+    acknowledged: bool = False
+    acknowledged_by: str | None = None
+    acknowledged_at: datetime | None = None
+    acknowledgement_note: str | None = None
+    verdict: AlertVerdict | None = None
+    verdict_by: str | None = None        # who gave the verdict (may differ from acknowledged_by)
+    verdict_at: datetime | None = None
+
+
+class EventMarker(Model):
+    """Ground-truth incident (synthetic demo assets only) for comparing with alerts."""
+
+    event_id: str
+    category: str
+    start: datetime
+    description: str
+    sensors: list[str]
+
+
+class AlertTimeline(Model):
+    asset_id: str
+    start: datetime
+    end: datetime
+    episodes: list[AlertEpisode]
+    events: list[EventMarker] = []
+
+
+AlertVerdict = Literal["confirmed", "false_alarm", "known_cause"]
+
+
+class AlertAck(Model):
+    acknowledged_by: str = Field(min_length=1, max_length=80)
+    note: str = Field("", max_length=500)
+    verdict: AlertVerdict | None = None  # analyst's judgement; feeds the behaviour track record
+
+
+# =========================================================================== behaviour
+class MspcChart(Model):
+    """Multivariate statistical process control on driver-corrected residuals (PCA)."""
+
+    variables: list[str]                 # sensor codes used
+    n_components: int
+    explained_variance: list[float]
+    timestamps: list[datetime]
+    t2: list[float | None]
+    spe: list[float | None]
+    t2_limit: float
+    spe_limit: float
+    contributions: dict[str, list[float | None]] = {}   # reconstruction-based contribution
+
+
+class EmbeddingPoint(Model):
+    sensor_code: str
+    window: int                          # index into BehaviourAssessment.windows
+    x: float
+    y: float
+    cluster: int | None
+
+
+class ClusterInfo(Model):
+    id: int
+    size: int
+    label: str                           # human-readable, e.g. "stable hydraulic response"
+
+
+class SensorTrack(Model):
+    sensor_code: str
+    zone: str
+    reference_cluster: int | None
+    clusters: list[int | None]           # cluster per window
+    transitioned: bool
+
+
+class ClusterTransition(Model):
+    sensor_code: str
+    zone: str
+    from_cluster: int | None
+    to_cluster: int | None
+    at: datetime
+    persistence_windows: int
+
+
+class EarlyWarning(Model):
+    id: str
+    level: Literal["WATCH", "ALERT"]
+    raised_at: datetime
+    title: str
+    detail: str
+    sensors: list[str]
+    evidence: list[str]
+
+
+class SensorCorrection(Model):
+    """Self-correction at data level: a faulty sensor's values are replaced by a PCA
+    reconstruction for analytics only (raw readings are never modified)."""
+
+    sensor_code: str
+    start: datetime
+    end: datetime | None
+    reason: str
+    method: Literal["pca_reconstruction"]
+    validity_index: float
+
+
+class ModelHealth(Model):
+    status: Literal["healthy", "degraded", "retrain_recommended"]
+    reference_start: datetime
+    reference_end: datetime
+    explained_variance_ratio: float
+    reference_false_alarm_rate: float
+    last_updated: datetime
+    notes: list[str]
+
+
+class FeatureChange(Model):
+    """One behaviour change of one sensor, in engineering terms (before = reference period,
+    after = the window where the finding is evaluated)."""
+
+    sensor_code: str
+    feature: Literal["level", "trend", "driver_sensitivity", "response_lag", "noise",
+                     "autocorrelation", "driver_correlation"]
+    driver: DriverName | None = None     # for the driver_* and response_lag features
+    label: str                           # plain language, e.g. "Response to water level"
+    before: float | None
+    after: float | None
+    unit: str                            # e.g. "kPa/m", "days", "mm/month", "" for ratios
+    z: float                             # change in units of the reference variability
+
+
+class BehaviourFinding(Model):
+    """A plain-language, evidence-backed statement about a change in asset behaviour."""
+
+    id: str
+    level: Literal["WATCH", "ALERT"]
+    zone: str
+    sensors: list[str]
+    started: datetime                    # first window where the change is significant
+    headline: str                        # e.g. "Toe: seepage rising independently of reservoir"
+    changes: list[FeatureChange]         # strongest first
+    confidence: Literal["low", "medium", "high"]
+    confidence_reasons: list[str]        # methods agree, persistence, data quality, health
+    warning_id: str | None = None        # EarlyWarning this finding explains
+    related_alert_ids: list[str] = []    # AlertEpisode ids overlapping in sensors and time
+    suggested_checks: list[str] = []     # field checks; RCA hypothesis keys where applicable
+
+
+class DepartureMatrix(Model):
+    """How far each sensor's behaviour is from its own reference, per window (robust z,
+    0 = as usual). Rows follow ``sensors``; columns follow BehaviourAssessment.windows."""
+
+    sensors: list[str]
+    zones: list[str]                     # zone per sensor (same order)
+    scores: list[list[float | None]]     # [sensor][window]
+    threshold: float                     # score above which a departure is significant
+
+
+class TrackRecord(Model):
+    """How this early-warning model performed on this asset's own history."""
+
+    basis: Literal["ground_truth", "analyst_verdicts", "none"]
+    period_start: datetime | None = None
+    period_end: datetime | None = None
+    warnings: int
+    confirmed: int                       # matched an incident (or analyst verdict confirmed)
+    false_alarms: int
+    missed: int                          # incidents with no warning (ground truth basis only)
+    median_lead_days_vs_health_alert: float | None = None   # > 0 = warned earlier
+    median_lead_days_vs_onset: float | None = None          # ground truth basis only
+    notes: list[str] = []
+
+
+class BehaviourSummary(Model):
+    status: Literal["normal", "changing", "abnormal", "unknown"]
+    since: datetime | None = None
+    headline: str                        # one sentence for the asset
+    sensors_departed: int
+    sensors_total: int
+
+
+class BehaviourAssessment(Open):
+    asset_id: str
+    method: str
+    window_days: int
+    windows: list[datetime]              # window end times
+    mspc: MspcChart
+    embeddings: dict[Literal["pca", "umap"], list[EmbeddingPoint]]
+    clusters: list[ClusterInfo]
+    tracks: list[SensorTrack]
+    transitions: list[ClusterTransition]
+    warnings: list[EarlyWarning]
+    corrections: list[SensorCorrection]
+    model_health: ModelHealth
+    summary: BehaviourSummary | None = None
+    findings: list[BehaviourFinding] = []
+    departure: DepartureMatrix | None = None
+    track_record: TrackRecord | None = None
+
+
+# =========================================================================== model library
+ModelFormat = Literal["glb", "gltf", "3dtiles"]
+
+
+class LibraryModel(Model):
+    """A freely licensed 3D model the platform can place on any asset."""
+
+    id: str
+    name: str
+    description: str
+    format: ModelFormat
+    licence: str                         # SPDX-like id, e.g. CC-BY-4.0, CC0-1.0, ODbL-1.0
+    attribution: str
+    source_url: str
+    suggested_asset_types: list[AssetType]
+    size_bytes: int | None = None
+    available: bool                      # downloaded/converted and ready to serve
+
+
+class ExternalModelCreate(Model):
+    library_id: str
+    position: LocalPosition
+    heading_deg: float = 0.0
+    scale: float = Field(1.0, gt=0)
+
+
+class ExternalModel(Model):
+    id: str
+    library_id: str
+    name: str
+    format: ModelFormat
+    url: str                             # served by the gateway (static), relative URL
+    position: LocalPosition
+    heading_deg: float
+    scale: float
+    licence: str
+    attribution: str
 
 
 # =========================================================================== agent
@@ -391,3 +705,7 @@ class AskResponse(Open):
 
 class ResearchResponse(Open):
     answer: str
+
+
+BimModel.model_rebuild()
+HysteresisResult.model_rebuild()

@@ -40,6 +40,9 @@ class GroundTruthEvent:
     start: pd.Timestamp
     description: str
     expected_cause: dict[str, str]    # sensor code -> catalog.RCA_HYPOTHESES key
+    # When each affected instrument starts to deviate (lets early warnings be scored by lead
+    # time). Optional: empty means "from ``start``".
+    sensor_onsets: dict[str, pd.Timestamp] = field(default_factory=dict)
 
 
 @dataclass
@@ -75,3 +78,28 @@ class AssetTemplate(Protocol):
         driver frame (index = timestamps, columns = driver names present on the asset).
         Returns a [timestamp, value] frame on the same timestamps."""
         ...
+
+
+# --------------------------------------------------------------------------- model library
+# scenario-engineer implements ``sensorsense.model_library.registry`` with
+#     list_entries() -> list[LibraryEntry]      get_entry(library_id) -> LibraryEntry (KeyError)
+# backend-engineer serves ``local_path`` files statically at ``/static/models/<file_name>``
+# and exposes entries through GET /api/v1/model-library (schemas.LibraryModel).
+
+
+@dataclass(frozen=True)
+class LibraryEntry:
+    library_id: str
+    name: str
+    description: str
+    format: str                       # "glb" | "gltf" | "3dtiles"
+    licence: str                      # SPDX-like id, e.g. CC-BY-4.0
+    attribution: str
+    source_url: str
+    suggested_asset_types: tuple[str, ...]
+    file_name: str                    # file (or tileset folder) inside data/external_models/
+    sha256: str | None = None
+    size_bytes: int | None = None
+
+    def local_path(self, root: str = "data/external_models") -> str:
+        return f"{root}/{self.file_name}"

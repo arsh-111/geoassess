@@ -1,64 +1,26 @@
 import './cesiumSetup';
 import 'cesium/Build/Cesium/Widgets/widgets.css';
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
-import { GridImageryProvider, HeadingPitchRange, ImageryLayer } from 'cesium';
-import { Viewer, useCesium } from 'resium';
-import type { BimModel, Sensor, Timeline } from '../../api/types';
+import { memo, useMemo, useState } from 'react';
+import { GridImageryProvider, ImageryLayer } from 'cesium';
+import { Viewer } from 'resium';
+import type { BimModel, ExternalModel, Sensor, Timeline } from '../../api/types';
 import { BimLayer } from './BimLayer';
+import { CameraRig } from './CameraRig';
+import { ExternalModelsLayer } from './ExternalModelsLayer';
+import { InspectionLayer } from './InspectionLayer';
 import { Interaction } from './Interaction';
 import { SceneSetup } from './SceneSetup';
 import { SensorLayer } from './SensorLayer';
 import { WaterLayer, type LevelSeries } from './WaterLayer';
-import { enuFrame, modelSphere } from './geometry';
-import { initialFitState, shouldFit } from './fitPolicy';
-import { useWorkspace } from '../workspace/workspaceStore';
+import { enuFrame } from './geometry';
 import './viewer.css';
+
+const NO_MODELS: ExternalModel[] = [];
 
 // Resium maps baseLayer={false} to Cesium's default (ion world imagery) and removes it only
 // after construction, which still calls api.cesium.com. A procedural local layer avoids any
 // network/ion access; the globe is hidden anyway.
 const offlineBaseLayer = () => new ImageryLayer(new GridImageryProvider({}), { show: false });
-
-function FitOnOpen({ model, sensors }: { model: BimModel; sensors: Sensor[] }) {
-  const { viewer } = useCesium();
-  const state = useRef(initialFitState<BimModel>());
-
-  // Any camera input by the user (or a fly-to request) cancels the pending refit.
-  useEffect(() => {
-    if (!viewer) return;
-    const canvas = viewer.scene.canvas;
-    const mark = () => {
-      state.current.userMoved = true;
-    };
-    canvas.addEventListener('pointerdown', mark);
-    canvas.addEventListener('wheel', mark, { passive: true });
-    const unsub = useWorkspace.subscribe((s, prev) => {
-      if (s.flyRequest !== prev.flyRequest) mark();
-    });
-    return () => {
-      unsub();
-      canvas.removeEventListener('pointerdown', mark);
-      canvas.removeEventListener('wheel', mark);
-    };
-  }, [viewer]);
-
-  // Fit when the model opens; refit once when sensors arrive later (see fitPolicy.ts).
-  useEffect(() => {
-    if (!viewer || !shouldFit(state.current, model, sensors.length > 0)) return;
-    const sphere = modelSphere(
-      model,
-      enuFrame(model),
-      sensors.map((s) => s.position),
-    );
-    viewer.camera.cancelFlight();
-    viewer.camera.flyToBoundingSphere(sphere, {
-      duration: 0,
-      offset: new HeadingPitchRange(-0.55, -0.5, sphere.radius * 2.4),
-    });
-    viewer.scene.requestRender();
-  }, [viewer, model, sensors]);
-  return null;
-}
 
 export interface AssetViewerProps {
   model: BimModel;
@@ -81,7 +43,15 @@ function AssetViewerImpl({
   selectedCode,
   onSelect,
 }: AssetViewerProps) {
-  const enu = useMemo(() => enuFrame(model), [model]);
+  // Keyed on the origin values: a refetched model (e.g. after placing a library model)
+  // keeps the same frame and the BIM geometry is not rebuilt.
+  const o = model.site.origin;
+  const enu = useMemo(
+    () => enuFrame(model),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [o.longitude, o.latitude, o.height],
+  );
+  const externals = model.external_models ?? NO_MODELS;
   // One per Viewer instance (the viewer destroys its layers on unmount).
   const [baseLayer] = useState(offlineBaseLayer);
   return (
@@ -105,11 +75,13 @@ function AssetViewerImpl({
       useBrowserRecommendedResolution
     >
       <SceneSetup />
-      <BimLayer model={model} enu={enu} />
-      <WaterLayer model={model} enu={enu} levels={levels} />
+      <InspectionLayer enu={enu} datumHeight={o.height ?? 0} />
+      <BimLayer elements={model.elements} enu={enu} />
+      <WaterLayer elements={model.elements} enu={enu} levels={levels} />
+      <ExternalModelsLayer models={externals} enu={enu} />
       <SensorLayer sensors={sensors} timeline={timeline} selectedCode={selectedCode} enu={enu} />
       <Interaction enu={enu} sensors={sensors} onSelect={onSelect} />
-      <FitOnOpen model={model} sensors={sensors} />
+      <CameraRig model={model} sensors={sensors} enu={enu} />
     </Viewer>
   );
 }

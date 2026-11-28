@@ -23,6 +23,7 @@ from ..engine import (
     add_spikes,
     make_gap,
     make_stuck,
+    staggered,
 )
 from ..physics import Response as R
 from ..physics import s_ramp
@@ -30,6 +31,8 @@ from ..physics import s_ramp
 GW_REFERENCE = 2.8            # m elevation (1.2 m below the runway surface)
 W = 9.81
 D = pd.Timedelta(days=1)
+# Precursor onsets, days after the event start (round 2).
+SUBGRADE_ONSETS = {"PZ-02": 0, "ST-03": 7, "ST-04": 14}
 
 
 def _event_times(end: pd.Timestamp) -> dict[str, pd.Timestamp]:
@@ -131,7 +134,8 @@ class AirportTemplate(BaseTemplate):
         ]
 
     def build_drivers(self, index: pd.DatetimeIndex, rng: np.random.Generator,
-                      end: pd.Timestamp) -> tuple[pd.DataFrame, dict[str, np.ndarray]]:
+                      end: pd.Timestamp, incidents: bool = True
+                      ) -> tuple[pd.DataFrame, dict[str, np.ndarray]]:
         t = _event_times(end)
         rain = loads.storm_rainfall(index, rng, t["storm"], base_rate=0.002, wet_rate=0.025,
                                     wet_peak_doy=330, wet_width_days=60, mean_peak_mm_h=6.0,
@@ -151,13 +155,17 @@ class AirportTemplate(BaseTemplate):
     def build_events(self, end: pd.Timestamp) -> list[Incident]:
         t = _event_times(end)
 
+        sub_on = staggered(t["subgrade"], SUBGRADE_ONSETS)
+
         def subgrade(ctx: EventContext) -> None:
-            on = ctx.index >= t["subgrade"]
-            loading = np.cumsum(np.where(on, ctx.drivers["traffic"].to_numpy(), 0.0))
-            grow = s_ramp(ctx.index, t["subgrade"], days=30)
-            ctx.series["ST-03"] -= 3.6e-4 * loading * grow
-            ctx.series["ST-04"] -= 2.8e-4 * loading * grow
-            ctx.series["PZ-02"] += 12.0 * s_ramp(ctx.index, t["subgrade"], days=60)
+            # excess pore pressure builds in the clay first, then the runway settles over
+            # the pocket centre, then toward its east edge
+            ctx.series["PZ-02"] += 12.0 * s_ramp(ctx.index, sub_on["PZ-02"], days=60)
+            traffic = ctx.drivers["traffic"].to_numpy()
+            for code, gain in (("ST-03", 3.6e-4), ("ST-04", 2.8e-4)):
+                on = ctx.after(sub_on[code])
+                loading = np.cumsum(np.where(on, traffic, 0.0))
+                ctx.series[code] -= gain * loading * s_ramp(ctx.index, sub_on[code], days=30)
 
         return [
             Incident(E("EV-STORM", "environmental", t["storm"],
@@ -165,10 +173,11 @@ class AirportTemplate(BaseTemplate):
                        "moisture rise and recover. Expected, not a defect.", {})),
             Incident(E("EV-SUBGRADE", "structural", t["subgrade"],
                        "Subgrade softening over the soft clay pocket after the new heavy-aircraft "
-                       "schedule: settlement at ST-03/ST-04 grows with cumulative movements and "
-                       "excess pore pressure builds in the clay.",
+                       "schedule: excess pore pressure builds in the clay first (PZ-02, day 0), "
+                       "then settlement grows with cumulative movements at ST-03 (day 7) and "
+                       "ST-04 (day 14).",
                        {"ST-03": "subgrade_settlement", "ST-04": "subgrade_settlement",
-                        "PZ-02": "subgrade_settlement"}), subgrade),
+                        "PZ-02": "subgrade_settlement"}, sub_on), subgrade),
             Incident(E("EV-OFFSET", "instrument", t["offset"],
                        "ST-01 re-levelled from a disturbed benchmark: +5 mm step on one point.",
                        {"ST-01": "calibration_offset"}),

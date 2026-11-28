@@ -300,6 +300,125 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/assets/{asset_id}/sensors/{code}/synthesis': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Cross-feature consensus of lag, hysteresis and forecast */
+    get: operations['get_synthesis'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/assets/{asset_id}/alerts': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Alert episodes over time (health, quality, behaviour, MSPC, self-check) */
+    get: operations['get_alert_timeline'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/assets/{asset_id}/alerts/{alert_id}/ack': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Acknowledge an alert episode (human in the loop) */
+    post: operations['acknowledge_alert'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/assets/{asset_id}/behaviour': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Asset-wide behavioural assessment: MSPC (PCA T2/SPE), PCA + UMAP embeddings, clusters, transitions, early warnings, self-corrections and model health */
+    get: operations['get_behaviour'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/model-library': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Freely licensed 3D models that can be placed on assets */
+    get: operations['list_model_library'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/assets/{asset_id}/external-models': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Place a library model on an asset */
+    post: operations['add_external_model'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/assets/{asset_id}/external-models/{model_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    /** Remove a placed library model */
+    delete: operations['remove_external_model'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/assets/{asset_id}/ask': {
     parameters: {
       query?: never;
@@ -338,6 +457,112 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    /** AlertAck */
+    AlertAck: {
+      /** Acknowledged By */
+      acknowledged_by: string;
+      /**
+       * Note
+       * @default
+       */
+      note?: string;
+      /** Verdict */
+      verdict?: ('confirmed' | 'false_alarm' | 'known_cause') | null;
+    };
+    /** AlertEpisode */
+    AlertEpisode: {
+      /** Id */
+      id: string;
+      /** Sensor Code */
+      sensor_code: string | null;
+      /**
+       * Source
+       * @enum {string}
+       */
+      source: 'health' | 'quality' | 'behaviour' | 'mspc' | 'self_check';
+      /**
+       * Level
+       * @enum {string}
+       */
+      level: 'WATCH' | 'ALERT';
+      /**
+       * Start
+       * Format: date-time
+       */
+      start: string;
+      /** End */
+      end: string | null;
+      /** Title */
+      title: string;
+      /** Reasons */
+      reasons: string[];
+      /** Peak Z */
+      peak_z?: number | null;
+      /**
+       * Acknowledged
+       * @default false
+       */
+      acknowledged?: boolean;
+      /** Acknowledged By */
+      acknowledged_by?: string | null;
+      /** Acknowledged At */
+      acknowledged_at?: string | null;
+      /** Acknowledgement Note */
+      acknowledgement_note?: string | null;
+      /** Verdict */
+      verdict?: ('confirmed' | 'false_alarm' | 'known_cause') | null;
+      /** Verdict By */
+      verdict_by?: string | null;
+      /** Verdict At */
+      verdict_at?: string | null;
+    };
+    /** AlertTimeline */
+    AlertTimeline: {
+      /** Asset Id */
+      asset_id: string;
+      /**
+       * Start
+       * Format: date-time
+       */
+      start: string;
+      /**
+       * End
+       * Format: date-time
+       */
+      end: string;
+      /** Episodes */
+      episodes: components['schemas']['AlertEpisode'][];
+      /**
+       * Events
+       * @default []
+       */
+      events?: components['schemas']['EventMarker'][];
+    };
+    /**
+     * AnalysisSynthesis
+     * @description Cross-feature consensus: do lag, hysteresis and forecast tell a consistent story?
+     */
+    AnalysisSynthesis: {
+      /** Code */
+      code: string;
+      /** Lag */
+      lag: {
+        [key: string]: components['schemas']['LagResult'];
+      };
+      hysteresis: components['schemas']['HysteresisResult'] | null;
+      forecast: components['schemas']['Forecast'] | null;
+      /** Checks */
+      checks: components['schemas']['ConsistencyCheck'][];
+      /**
+       * Confidence
+       * @enum {string}
+       */
+      confidence: 'high' | 'medium' | 'low';
+      /** Summary */
+      summary: string;
+    } & {
+      [key: string]: unknown;
+    };
     /** AskRequest */
     AskRequest: {
       /** Question */
@@ -498,6 +723,104 @@ export interface components {
       description?: string | null;
       location?: components['schemas']['GeoPoint'] | null;
     };
+    /** BehaviourAssessment */
+    BehaviourAssessment: {
+      /** Asset Id */
+      asset_id: string;
+      /** Method */
+      method: string;
+      /** Window Days */
+      window_days: number;
+      /** Windows */
+      windows: string[];
+      mspc: components['schemas']['MspcChart'];
+      /** Embeddings */
+      embeddings: {
+        [key: string]: components['schemas']['EmbeddingPoint'][];
+      };
+      /** Clusters */
+      clusters: components['schemas']['ClusterInfo'][];
+      /** Tracks */
+      tracks: components['schemas']['SensorTrack'][];
+      /** Transitions */
+      transitions: components['schemas']['ClusterTransition'][];
+      /** Warnings */
+      warnings: components['schemas']['EarlyWarning'][];
+      /** Corrections */
+      corrections: components['schemas']['SensorCorrection'][];
+      model_health: components['schemas']['ModelHealth'];
+      summary?: components['schemas']['BehaviourSummary'] | null;
+      /**
+       * Findings
+       * @default []
+       */
+      findings?: components['schemas']['BehaviourFinding'][];
+      departure?: components['schemas']['DepartureMatrix'] | null;
+      track_record?: components['schemas']['TrackRecord'] | null;
+    } & {
+      [key: string]: unknown;
+    };
+    /**
+     * BehaviourFinding
+     * @description A plain-language, evidence-backed statement about a change in asset behaviour.
+     */
+    BehaviourFinding: {
+      /** Id */
+      id: string;
+      /**
+       * Level
+       * @enum {string}
+       */
+      level: 'WATCH' | 'ALERT';
+      /** Zone */
+      zone: string;
+      /** Sensors */
+      sensors: string[];
+      /**
+       * Started
+       * Format: date-time
+       */
+      started: string;
+      /** Headline */
+      headline: string;
+      /** Changes */
+      changes: components['schemas']['FeatureChange'][];
+      /**
+       * Confidence
+       * @enum {string}
+       */
+      confidence: 'low' | 'medium' | 'high';
+      /** Confidence Reasons */
+      confidence_reasons: string[];
+      /** Warning Id */
+      warning_id?: string | null;
+      /**
+       * Related Alert Ids
+       * @default []
+       */
+      related_alert_ids?: string[];
+      /**
+       * Suggested Checks
+       * @default []
+       */
+      suggested_checks?: string[];
+    };
+    /** BehaviourSummary */
+    BehaviourSummary: {
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: 'normal' | 'changing' | 'abnormal' | 'unknown';
+      /** Since */
+      since?: string | null;
+      /** Headline */
+      headline: string;
+      /** Sensors Departed */
+      sensors_departed: number;
+      /** Sensors Total */
+      sensors_total: number;
+    };
     /** BimElement */
     BimElement: {
       /** Id */
@@ -530,6 +853,11 @@ export interface components {
       site: components['schemas']['BimSite'];
       /** Elements */
       elements: components['schemas']['BimElement'][];
+      /**
+       * External Models
+       * @default []
+       */
+      external_models?: components['schemas']['ExternalModel'][];
     };
     /** BimProject */
     BimProject: {
@@ -582,6 +910,126 @@ export interface components {
     } & {
       [key: string]: unknown;
     };
+    /** ClusterInfo */
+    ClusterInfo: {
+      /** Id */
+      id: number;
+      /** Size */
+      size: number;
+      /** Label */
+      label: string;
+    };
+    /** ClusterTransition */
+    ClusterTransition: {
+      /** Sensor Code */
+      sensor_code: string;
+      /** Zone */
+      zone: string;
+      /** From Cluster */
+      from_cluster: number | null;
+      /** To Cluster */
+      to_cluster: number | null;
+      /**
+       * At
+       * Format: date-time
+       */
+      at: string;
+      /** Persistence Windows */
+      persistence_windows: number;
+    };
+    /** ConsistencyCheck */
+    ConsistencyCheck: {
+      /** Check */
+      check: string;
+      /** Title */
+      title: string;
+      /** Passed */
+      passed: boolean | null;
+      /** Detail */
+      detail: string;
+    };
+    /**
+     * Correlogram
+     * @description Cross-correlation of the prepared (differenced / prewhitened) series, for plotting.
+     */
+    Correlogram: {
+      /** Lags Hours */
+      lags_hours: number[];
+      /** Values */
+      values: number[];
+      /** Significance */
+      significance: number;
+    };
+    /**
+     * DepartureMatrix
+     * @description How far each sensor's behaviour is from its own reference, per window (robust z,
+     *     0 = as usual). Rows follow ``sensors``; columns follow BehaviourAssessment.windows.
+     */
+    DepartureMatrix: {
+      /** Sensors */
+      sensors: string[];
+      /** Zones */
+      zones: string[];
+      /** Scores */
+      scores: (number | null)[][];
+      /** Threshold */
+      threshold: number;
+    };
+    /** EarlyWarning */
+    EarlyWarning: {
+      /** Id */
+      id: string;
+      /**
+       * Level
+       * @enum {string}
+       */
+      level: 'WATCH' | 'ALERT';
+      /**
+       * Raised At
+       * Format: date-time
+       */
+      raised_at: string;
+      /** Title */
+      title: string;
+      /** Detail */
+      detail: string;
+      /** Sensors */
+      sensors: string[];
+      /** Evidence */
+      evidence: string[];
+    };
+    /** EmbeddingPoint */
+    EmbeddingPoint: {
+      /** Sensor Code */
+      sensor_code: string;
+      /** Window */
+      window: number;
+      /** X */
+      x: number;
+      /** Y */
+      y: number;
+      /** Cluster */
+      cluster: number | null;
+    };
+    /**
+     * EventMarker
+     * @description Ground-truth incident (synthetic demo assets only) for comparing with alerts.
+     */
+    EventMarker: {
+      /** Event Id */
+      event_id: string;
+      /** Category */
+      category: string;
+      /**
+       * Start
+       * Format: date-time
+       */
+      start: string;
+      /** Description */
+      description: string;
+      /** Sensors */
+      sensors: string[];
+    };
     /** Extent */
     Extent: {
       /** East */
@@ -590,6 +1038,80 @@ export interface components {
       north: [number, number];
       /** Up */
       up: [number, number];
+    };
+    /** ExternalModel */
+    ExternalModel: {
+      /** Id */
+      id: string;
+      /** Library Id */
+      library_id: string;
+      /** Name */
+      name: string;
+      /**
+       * Format
+       * @enum {string}
+       */
+      format: 'glb' | 'gltf' | '3dtiles';
+      /** Url */
+      url: string;
+      position: components['schemas']['LocalPosition'];
+      /** Heading Deg */
+      heading_deg: number;
+      /** Scale */
+      scale: number;
+      /** Licence */
+      licence: string;
+      /** Attribution */
+      attribution: string;
+    };
+    /** ExternalModelCreate */
+    ExternalModelCreate: {
+      /** Library Id */
+      library_id: string;
+      position: components['schemas']['LocalPosition'];
+      /**
+       * Heading Deg
+       * @default 0
+       */
+      heading_deg?: number;
+      /**
+       * Scale
+       * @default 1
+       */
+      scale?: number;
+    };
+    /**
+     * FeatureChange
+     * @description One behaviour change of one sensor, in engineering terms (before = reference period,
+     *     after = the window where the finding is evaluated).
+     */
+    FeatureChange: {
+      /** Sensor Code */
+      sensor_code: string;
+      /**
+       * Feature
+       * @enum {string}
+       */
+      feature:
+        | 'level'
+        | 'trend'
+        | 'driver_sensitivity'
+        | 'response_lag'
+        | 'noise'
+        | 'autocorrelation'
+        | 'driver_correlation';
+      /** Driver */
+      driver?: ('rainfall' | 'water_level' | 'temperature' | 'excavation' | 'traffic') | null;
+      /** Label */
+      label: string;
+      /** Before */
+      before: number | null;
+      /** After */
+      after: number | null;
+      /** Unit */
+      unit: string;
+      /** Z */
+      z: number;
     };
     /** Forecast */
     Forecast: {
@@ -608,8 +1130,41 @@ export interface components {
       latest: number;
       /** Points */
       points: components['schemas']['ForecastPoint'][];
+      /**
+       * Members
+       * @default []
+       */
+      members?: components['schemas']['ForecastMember'][];
+      evaluation?: components['schemas']['ForecastEvaluation'] | null;
     } & {
       [key: string]: unknown;
+    };
+    /**
+     * ForecastEvaluation
+     * @description Held-out evaluation of the combined probabilistic forecast.
+     */
+    ForecastEvaluation: {
+      /** Coverage */
+      coverage: number;
+      /** Pinball Loss */
+      pinball_loss?: number | null;
+      /** Winkler Score */
+      winkler_score?: number | null;
+      /** Crps */
+      crps?: number | null;
+      /** Pit Histogram */
+      pit_histogram?: number[] | null;
+      /** Reliability */
+      reliability?: [number, number][] | null;
+    };
+    /** ForecastMember */
+    ForecastMember: {
+      /** Name */
+      name: string;
+      /** Description */
+      description: string;
+      /** Weight */
+      weight?: number | null;
     };
     /** ForecastPoint */
     ForecastPoint: {
@@ -626,6 +1181,10 @@ export interface components {
       lower: number;
       /** Upper */
       upper: number;
+      /** Quantiles */
+      quantiles?: {
+        [key: string]: number;
+      } | null;
     };
     /** GeoPoint */
     GeoPoint: {
@@ -689,6 +1248,20 @@ export interface components {
     } & {
       [key: string]: unknown;
     };
+    /** HysteresisConsensus */
+    HysteresisConsensus: {
+      /** Hysteretic */
+      hysteretic: boolean | null;
+      /**
+       * Direction
+       * @enum {string}
+       */
+      direction: 'clockwise' | 'anticlockwise' | 'none' | 'mixed';
+      /** Agreement */
+      agreement: string;
+      /** Phase Lag Hours */
+      phase_lag_hours?: number | null;
+    };
     /** HysteresisLoop */
     HysteresisLoop: {
       /** Load */
@@ -723,6 +1296,14 @@ export interface components {
       loop?: components['schemas']['HysteresisLoop'] | null;
       /** Note */
       note?: string | null;
+      /**
+       * Indices
+       * @default {}
+       */
+      indices?: {
+        [key: string]: number | null;
+      };
+      consensus?: components['schemas']['HysteresisConsensus'] | null;
     } & {
       [key: string]: unknown;
     };
@@ -737,6 +1318,10 @@ export interface components {
     LagMethod: {
       /** Lag Hours */
       lag_hours: number;
+      /** Ci Low Hours */
+      ci_low_hours?: number | null;
+      /** Ci High Hours */
+      ci_high_hours?: number | null;
     } & {
       [key: string]: unknown;
     };
@@ -763,8 +1348,42 @@ export interface components {
       methods: {
         [key: string]: components['schemas']['LagMethod'];
       };
+      /** Consensus Ci Hours */
+      consensus_ci_hours?: [number, number] | null;
+      /** Confidence */
+      confidence?: ('high' | 'medium' | 'low' | 'none') | null;
+      correlogram?: components['schemas']['Correlogram'] | null;
     } & {
       [key: string]: unknown;
+    };
+    /**
+     * LibraryModel
+     * @description A freely licensed 3D model the platform can place on any asset.
+     */
+    LibraryModel: {
+      /** Id */
+      id: string;
+      /** Name */
+      name: string;
+      /** Description */
+      description: string;
+      /**
+       * Format
+       * @enum {string}
+       */
+      format: 'glb' | 'gltf' | '3dtiles';
+      /** Licence */
+      licence: string;
+      /** Attribution */
+      attribution: string;
+      /** Source Url */
+      source_url: string;
+      /** Suggested Asset Types */
+      suggested_asset_types: ('dam' | 'mine' | 'lake' | 'metro_station' | 'airport')[];
+      /** Size Bytes */
+      size_bytes?: number | null;
+      /** Available */
+      available: boolean;
     };
     /** LocalPosition */
     LocalPosition: {
@@ -781,6 +1400,64 @@ export interface components {
       positions: number[];
       /** Indices */
       indices: number[];
+    };
+    /** ModelHealth */
+    ModelHealth: {
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: 'healthy' | 'degraded' | 'retrain_recommended';
+      /**
+       * Reference Start
+       * Format: date-time
+       */
+      reference_start: string;
+      /**
+       * Reference End
+       * Format: date-time
+       */
+      reference_end: string;
+      /** Explained Variance Ratio */
+      explained_variance_ratio: number;
+      /** Reference False Alarm Rate */
+      reference_false_alarm_rate: number;
+      /**
+       * Last Updated
+       * Format: date-time
+       */
+      last_updated: string;
+      /** Notes */
+      notes: string[];
+    };
+    /**
+     * MspcChart
+     * @description Multivariate statistical process control on driver-corrected residuals (PCA).
+     */
+    MspcChart: {
+      /** Variables */
+      variables: string[];
+      /** N Components */
+      n_components: number;
+      /** Explained Variance */
+      explained_variance: number[];
+      /** Timestamps */
+      timestamps: string[];
+      /** T2 */
+      t2: (number | null)[];
+      /** Spe */
+      spe: (number | null)[];
+      /** T2 Limit */
+      t2_limit: number;
+      /** Spe Limit */
+      spe_limit: number;
+      /**
+       * Contributions
+       * @default {}
+       */
+      contributions?: {
+        [key: string]: (number | null)[];
+      };
     };
     /** Problem */
     Problem: {
@@ -902,6 +1579,31 @@ export interface components {
        */
       created_at: string;
     };
+    /**
+     * SensorCorrection
+     * @description Self-correction at data level: a faulty sensor's values are replaced by a PCA
+     *     reconstruction for analytics only (raw readings are never modified).
+     */
+    SensorCorrection: {
+      /** Sensor Code */
+      sensor_code: string;
+      /**
+       * Start
+       * Format: date-time
+       */
+      start: string;
+      /** End */
+      end: string | null;
+      /** Reason */
+      reason: string;
+      /**
+       * Method
+       * @constant
+       */
+      method: 'pca_reconstruction';
+      /** Validity Index */
+      validity_index: number;
+    };
     /** SensorCreate */
     SensorCreate: {
       /** Code */
@@ -970,6 +1672,19 @@ export interface components {
       reasons: string[];
       /** Residual Z 30D */
       residual_z_30d: number | null;
+    };
+    /** SensorTrack */
+    SensorTrack: {
+      /** Sensor Code */
+      sensor_code: string;
+      /** Zone */
+      zone: string;
+      /** Reference Cluster */
+      reference_cluster: number | null;
+      /** Clusters */
+      clusters: (number | null)[];
+      /** Transitioned */
+      transitioned: boolean;
     };
     /** SensorUpdate */
     SensorUpdate: {
@@ -1059,6 +1774,38 @@ export interface components {
       };
     } & {
       [key: string]: unknown;
+    };
+    /**
+     * TrackRecord
+     * @description How this early-warning model performed on this asset's own history.
+     */
+    TrackRecord: {
+      /**
+       * Basis
+       * @enum {string}
+       */
+      basis: 'ground_truth' | 'analyst_verdicts' | 'none';
+      /** Period Start */
+      period_start?: string | null;
+      /** Period End */
+      period_end?: string | null;
+      /** Warnings */
+      warnings: number;
+      /** Confirmed */
+      confirmed: number;
+      /** False Alarms */
+      false_alarms: number;
+      /** Missed */
+      missed: number;
+      /** Median Lead Days Vs Health Alert */
+      median_lead_days_vs_health_alert?: number | null;
+      /** Median Lead Days Vs Onset */
+      median_lead_days_vs_onset?: number | null;
+      /**
+       * Notes
+       * @default []
+       */
+      notes?: string[];
     };
     /** ValidationError */
     ValidationError: {
@@ -2123,6 +2870,313 @@ export interface operations {
         content: {
           'application/problem+json': unknown;
           'application/json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  get_synthesis: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        asset_id: string;
+        code: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AnalysisSynthesis'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': unknown;
+          'application/json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': unknown;
+          'application/json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  get_alert_timeline: {
+    parameters: {
+      query?: {
+        since?: string | null;
+        until?: string | null;
+      };
+      header?: never;
+      path: {
+        asset_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AlertTimeline'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': unknown;
+          'application/json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': unknown;
+          'application/json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  acknowledge_alert: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        asset_id: string;
+        alert_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['AlertAck'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AlertEpisode'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': unknown;
+          'application/json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': unknown;
+          'application/json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  get_behaviour: {
+    parameters: {
+      query?: {
+        window_days?: number;
+      };
+      header?: never;
+      path: {
+        asset_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['BehaviourAssessment'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': unknown;
+          'application/json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': unknown;
+          'application/json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  list_model_library: {
+    parameters: {
+      query?: {
+        asset_type?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['LibraryModel'][];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': unknown;
+          'application/json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  add_external_model: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        asset_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ExternalModelCreate'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ExternalModel'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': unknown;
+          'application/json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': unknown;
+          'application/json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': unknown;
+          'application/json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  remove_external_model: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        asset_id: string;
+        model_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': unknown;
+          'application/json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
         };
       };
     };

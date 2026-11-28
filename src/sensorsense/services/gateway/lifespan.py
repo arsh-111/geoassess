@@ -1,6 +1,8 @@
 """Startup: migrate the database and seed the demo assets (in a background thread, so the
 API answers immediately; assets appear as they are created). SENSORSENSE_SEED_DEMO=0 disables
-seeding, SENSORSENSE_SEED_SYNC=1 seeds before the app starts serving."""
+seeding, SENSORSENSE_SEED_SYNC=1 seeds before the app starts serving. After seeding the
+background evaluator (scheduler.py) re-evaluates every asset periodically
+(SENSORSENSE_SCHEDULER=0 disables it)."""
 
 from __future__ import annotations
 
@@ -10,6 +12,7 @@ import threading
 from contextlib import asynccontextmanager
 
 from ...db import init_db
+from . import scheduler
 
 log = logging.getLogger("sensorsense.gateway")
 _seed_thread: threading.Thread | None = None
@@ -46,5 +49,9 @@ def start_seeding(sync: bool = False) -> threading.Thread | None:
 @asynccontextmanager
 async def lifespan(app):
     init_db()
-    start_seeding(sync=os.getenv("SENSORSENSE_SEED_SYNC", "0") == "1")
-    yield
+    seeding = start_seeding(sync=os.getenv("SENSORSENSE_SEED_SYNC", "0") == "1")
+    scheduler.start(wait_for=seeding)
+    try:
+        yield
+    finally:
+        scheduler.stop()

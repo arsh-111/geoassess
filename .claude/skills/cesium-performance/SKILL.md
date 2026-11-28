@@ -77,3 +77,33 @@ The old viewer (src/sensorsense/web/app.js) stuttered. Root causes, all to be av
 - In dev tools Performance panel, idle scene must show ~0 frames/s (request render mode).
 - Hover over 20 sensors quickly: no frame > 50 ms. Dragging the time slider: ≥ 30 fps.
 - Report measured numbers in coordination/STATUS.md.
+
+## 3D inspection controls (round 2: inspect along x, y and z)
+Users found globe-style panning poor for inspecting an asset. Provide, all smooth under the
+rules above:
+- **Orbit mode (default in the asset workspace)**: rotate / tilt / zoom around the asset centre
+  like a CAD viewer. Use `camera.lookAtTransform(Transforms.eastNorthUpToFixedFrame(target),
+  offset)` with the target at the asset (or selected sensor) centre; left-drag rotates (heading),
+  right/ctrl-drag tilts (pitch), wheel zooms toward the target, middle/shift-drag pans the target
+  in the local E-N plane. Release with `camera.lookAtTransform(Matrix4.IDENTITY)` when switching
+  to free mode. Allow pitch below the horizon so users can look up from underground.
+- **View cube / axis gizmo + presets**: an HTML overlay showing E (x, red), N (y, green), U (z,
+  blue) synced to the camera heading/pitch on `camera.changed` (set
+  `camera.percentageChanged = 0.01`); click faces for top / front (from south) / side (from
+  east) / isometric; "reset view" fits the asset. Animate with `flyTo` ≤ 0.8 s.
+- **Axis section planes**: `ClippingPlaneCollection` with up to 3 planes (normals ±E, ±N, ±U) in
+  the asset's local frame (`modelMatrix` = ENU frame), sliders per axis with the asset extent as
+  range, "flip side" toggle, and an edge highlight (`edgeWidth`, `edgeColor`). Apply to the BIM
+  primitives and the globe (`globe.clippingPlanes`). Update `plane.distance` in place (no
+  rebuild) and `requestRender()`.
+- **Underground view**: `scene.screenSpaceCameraController.enableCollisionDetection = false` when
+  underground mode is on; `globe.translucency.enabled = true`, `frontFaceAlphaByDistance` for a
+  see-through ground; `globe.undergroundColor` dark. Instruments stay visible (points with
+  `disableDepthTestDistance`).
+- **Vertical exaggeration** (flat sites such as airports): `scene.verticalExaggeration` (Cesium ≥
+  1.116) with the BIM meshes scaled by the same factor about the datum (scale the modelMatrix in
+  U), sensors' positions transformed identically; slider 1–10×.
+- **External library models**: glTF/GLB via `Model.fromGltfAsync({url, modelMatrix})` placed with
+  ENU frame × translation(position) × rotation(heading) × scale; 3D Tiles via
+  `Cesium3DTileset.fromUrl`. Show licence/attribution in the viewer credits. Models obey the same
+  clipping planes and requestRender rules.

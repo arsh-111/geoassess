@@ -23,18 +23,19 @@
     "src/sensorsense/bim/**",
     "tests/scenario/**",
     "knowledge/**",
-    "eval/baseline.json"
+    "eval/baseline.json",
+    "src/sensorsense/model_library/**",
+    "scripts/fetch_model_library.py",
+    "tests/model_library/**"
   ],
   "backend-engineer": [
     "src/sensorsense/services/**",
     "src/sensorsense/db/**",
-    "src/sensorsense/analytics/**",
     "src/sensorsense/data.py",
     "src/sensorsense/tools.py",
     "src/sensorsense/agent.py",
     "src/sensorsense/mcp_server.py",
     "src/sensorsense/api.py",
-    "src/sensorsense/validation.py",
     "src/sensorsense/web/**",
     "src/sensorsense/rag.py",
     "src/sensorsense/research/**",
@@ -45,9 +46,14 @@
     "tests/test_core.py",
     "tests/test_analytics.py",
     "tests/test_research.py",
-    "eval/analytics_report.md",
     "eval/report.md",
     "eval/report_heldout.md"
+  ],
+  "ml-engineer": [
+    "src/sensorsense/analytics/**",
+    "src/sensorsense/validation.py",
+    "eval/analytics_report.md",
+    "tests/ml/**"
   ],
   "frontend-engineer": [
     "frontend/**"

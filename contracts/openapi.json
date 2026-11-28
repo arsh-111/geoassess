@@ -1542,6 +1542,476 @@
         }
       }
     },
+    "/api/v1/assets/{asset_id}/sensors/{code}/synthesis": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "Cross-feature consensus of lag, hysteresis and forecast",
+        "operationId": "get_synthesis",
+        "parameters": [
+          {
+            "name": "asset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Asset Id"
+            }
+          },
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Code"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalysisSynthesis"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/api/v1/assets/{asset_id}/alerts": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "Alert episodes over time (health, quality, behaviour, MSPC, self-check)",
+        "operationId": "get_alert_timeline",
+        "parameters": [
+          {
+            "name": "asset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Asset Id"
+            }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Since"
+            }
+          },
+          {
+            "name": "until",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Until"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertTimeline"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/api/v1/assets/{asset_id}/alerts/{alert_id}/ack": {
+      "post": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "Acknowledge an alert episode (human in the loop)",
+        "operationId": "acknowledge_alert",
+        "parameters": [
+          {
+            "name": "asset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Asset Id"
+            }
+          },
+          {
+            "name": "alert_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Alert Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlertAck"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertEpisode"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/api/v1/assets/{asset_id}/behaviour": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "Asset-wide behavioural assessment: MSPC (PCA T2/SPE), PCA + UMAP embeddings, clusters, transitions, early warnings, self-corrections and model health",
+        "operationId": "get_behaviour",
+        "parameters": [
+          {
+            "name": "asset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Asset Id"
+            }
+          },
+          {
+            "name": "window_days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 14,
+              "title": "Window Days"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BehaviourAssessment"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/api/v1/model-library": {
+      "get": {
+        "tags": [
+          "assets"
+        ],
+        "summary": "Freely licensed 3D models that can be placed on assets",
+        "operationId": "list_model_library",
+        "parameters": [
+          {
+            "name": "asset_type",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Asset Type"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LibraryModel"
+                  },
+                  "title": "Response List Model Library"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/api/v1/assets/{asset_id}/external-models": {
+      "post": {
+        "tags": [
+          "assets"
+        ],
+        "summary": "Place a library model on an asset",
+        "operationId": "add_external_model",
+        "parameters": [
+          {
+            "name": "asset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Asset Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExternalModelCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExternalModel"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/api/v1/assets/{asset_id}/external-models/{model_id}": {
+      "delete": {
+        "tags": [
+          "assets"
+        ],
+        "summary": "Remove a placed library model",
+        "operationId": "remove_external_model",
+        "parameters": [
+          {
+            "name": "asset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Asset Id"
+            }
+          },
+          {
+            "name": "model_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Model Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/assets/{asset_id}/ask": {
       "post": {
         "tags": [
@@ -1651,6 +2121,322 @@
   },
   "components": {
     "schemas": {
+      "AlertAck": {
+        "properties": {
+          "acknowledged_by": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Acknowledged By"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Note",
+            "default": ""
+          },
+          "verdict": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "confirmed",
+                  "false_alarm",
+                  "known_cause"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verdict"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "acknowledged_by"
+        ],
+        "title": "AlertAck"
+      },
+      "AlertEpisode": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "sensor_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sensor Code"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "health",
+              "quality",
+              "behaviour",
+              "mspc",
+              "self_check"
+            ],
+            "title": "Source"
+          },
+          "level": {
+            "type": "string",
+            "enum": [
+              "WATCH",
+              "ALERT"
+            ],
+            "title": "Level"
+          },
+          "start": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Start"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "reasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Reasons"
+          },
+          "peak_z": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Peak Z"
+          },
+          "acknowledged": {
+            "type": "boolean",
+            "title": "Acknowledged",
+            "default": false
+          },
+          "acknowledged_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acknowledged By"
+          },
+          "acknowledged_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acknowledged At"
+          },
+          "acknowledgement_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Acknowledgement Note"
+          },
+          "verdict": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "confirmed",
+                  "false_alarm",
+                  "known_cause"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verdict"
+          },
+          "verdict_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verdict By"
+          },
+          "verdict_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verdict At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "sensor_code",
+          "source",
+          "level",
+          "start",
+          "end",
+          "title",
+          "reasons"
+        ],
+        "title": "AlertEpisode"
+      },
+      "AlertTimeline": {
+        "properties": {
+          "asset_id": {
+            "type": "string",
+            "title": "Asset Id"
+          },
+          "start": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Start"
+          },
+          "end": {
+            "type": "string",
+            "format": "date-time",
+            "title": "End"
+          },
+          "episodes": {
+            "items": {
+              "$ref": "#/components/schemas/AlertEpisode"
+            },
+            "type": "array",
+            "title": "Episodes"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/EventMarker"
+            },
+            "type": "array",
+            "title": "Events",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "asset_id",
+          "start",
+          "end",
+          "episodes"
+        ],
+        "title": "AlertTimeline"
+      },
+      "AnalysisSynthesis": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "lag": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/LagResult"
+            },
+            "type": "object",
+            "title": "Lag"
+          },
+          "hysteresis": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HysteresisResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "forecast": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Forecast"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/ConsistencyCheck"
+            },
+            "type": "array",
+            "title": "Checks"
+          },
+          "confidence": {
+            "type": "string",
+            "enum": [
+              "high",
+              "medium",
+              "low"
+            ],
+            "title": "Confidence"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary"
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "code",
+          "lag",
+          "hysteresis",
+          "forecast",
+          "checks",
+          "confidence",
+          "summary"
+        ],
+        "title": "AnalysisSynthesis",
+        "description": "Cross-feature consensus: do lag, hysteresis and forecast tell a consistent story?"
+      },
       "AskRequest": {
         "properties": {
           "question": {
@@ -2100,6 +2886,290 @@
         "type": "object",
         "title": "AssetUpdate"
       },
+      "BehaviourAssessment": {
+        "properties": {
+          "asset_id": {
+            "type": "string",
+            "title": "Asset Id"
+          },
+          "method": {
+            "type": "string",
+            "title": "Method"
+          },
+          "window_days": {
+            "type": "integer",
+            "title": "Window Days"
+          },
+          "windows": {
+            "items": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "type": "array",
+            "title": "Windows"
+          },
+          "mspc": {
+            "$ref": "#/components/schemas/MspcChart"
+          },
+          "embeddings": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/EmbeddingPoint"
+              },
+              "type": "array"
+            },
+            "propertyNames": {
+              "enum": [
+                "pca",
+                "umap"
+              ]
+            },
+            "type": "object",
+            "title": "Embeddings"
+          },
+          "clusters": {
+            "items": {
+              "$ref": "#/components/schemas/ClusterInfo"
+            },
+            "type": "array",
+            "title": "Clusters"
+          },
+          "tracks": {
+            "items": {
+              "$ref": "#/components/schemas/SensorTrack"
+            },
+            "type": "array",
+            "title": "Tracks"
+          },
+          "transitions": {
+            "items": {
+              "$ref": "#/components/schemas/ClusterTransition"
+            },
+            "type": "array",
+            "title": "Transitions"
+          },
+          "warnings": {
+            "items": {
+              "$ref": "#/components/schemas/EarlyWarning"
+            },
+            "type": "array",
+            "title": "Warnings"
+          },
+          "corrections": {
+            "items": {
+              "$ref": "#/components/schemas/SensorCorrection"
+            },
+            "type": "array",
+            "title": "Corrections"
+          },
+          "model_health": {
+            "$ref": "#/components/schemas/ModelHealth"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BehaviourSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "findings": {
+            "items": {
+              "$ref": "#/components/schemas/BehaviourFinding"
+            },
+            "type": "array",
+            "title": "Findings",
+            "default": []
+          },
+          "departure": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DepartureMatrix"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "track_record": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TrackRecord"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": true,
+        "type": "object",
+        "required": [
+          "asset_id",
+          "method",
+          "window_days",
+          "windows",
+          "mspc",
+          "embeddings",
+          "clusters",
+          "tracks",
+          "transitions",
+          "warnings",
+          "corrections",
+          "model_health"
+        ],
+        "title": "BehaviourAssessment"
+      },
+      "BehaviourFinding": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "level": {
+            "type": "string",
+            "enum": [
+              "WATCH",
+              "ALERT"
+            ],
+            "title": "Level"
+          },
+          "zone": {
+            "type": "string",
+            "title": "Zone"
+          },
+          "sensors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Sensors"
+          },
+          "started": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Started"
+          },
+          "headline": {
+            "type": "string",
+            "title": "Headline"
+          },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/FeatureChange"
+            },
+            "type": "array",
+            "title": "Changes"
+          },
+          "confidence": {
+            "type": "string",
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "title": "Confidence"
+          },
+          "confidence_reasons": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Confidence Reasons"
+          },
+          "warning_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Warning Id"
+          },
+          "related_alert_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Related Alert Ids",
+            "default": []
+          },
+          "suggested_checks": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Suggested Checks",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "level",
+          "zone",
+          "sensors",
+          "started",
+          "headline",
+          "changes",
+          "confidence",
+          "confidence_reasons"
+        ],
+        "title": "BehaviourFinding",
+        "description": "A plain-language, evidence-backed statement about a change in asset behaviour."
+      },
+      "BehaviourSummary": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "normal",
+              "changing",
+              "abnormal",
+              "unknown"
+            ],
+            "title": "Status"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Since"
+          },
+          "headline": {
+            "type": "string",
+            "title": "Headline"
+          },
+          "sensors_departed": {
+            "type": "integer",
+            "title": "Sensors Departed"
+          },
+          "sensors_total": {
+            "type": "integer",
+            "title": "Sensors Total"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "status",
+          "headline",
+          "sensors_departed",
+          "sensors_total"
+        ],
+        "title": "BehaviourSummary"
+      },
       "BimElement": {
         "properties": {
           "id": {
@@ -2207,6 +3277,14 @@
             },
             "type": "array",
             "title": "Elements"
+          },
+          "external_models": {
+            "items": {
+              "$ref": "#/components/schemas/ExternalModel"
+            },
+            "type": "array",
+            "title": "External Models",
+            "default": []
           }
         },
         "additionalProperties": false,
@@ -2331,6 +3409,335 @@
         ],
         "title": "Citation"
       },
+      "ClusterInfo": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "size": {
+            "type": "integer",
+            "title": "Size"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "size",
+          "label"
+        ],
+        "title": "ClusterInfo"
+      },
+      "ClusterTransition": {
+        "properties": {
+          "sensor_code": {
+            "type": "string",
+            "title": "Sensor Code"
+          },
+          "zone": {
+            "type": "string",
+            "title": "Zone"
+          },
+          "from_cluster": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Cluster"
+          },
+          "to_cluster": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To Cluster"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          },
+          "persistence_windows": {
+            "type": "integer",
+            "title": "Persistence Windows"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "sensor_code",
+          "zone",
+          "from_cluster",
+          "to_cluster",
+          "at",
+          "persistence_windows"
+        ],
+        "title": "ClusterTransition"
+      },
+      "ConsistencyCheck": {
+        "properties": {
+          "check": {
+            "type": "string",
+            "title": "Check"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "passed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Passed"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "check",
+          "title",
+          "passed",
+          "detail"
+        ],
+        "title": "ConsistencyCheck"
+      },
+      "Correlogram": {
+        "properties": {
+          "lags_hours": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Lags Hours"
+          },
+          "values": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Values"
+          },
+          "significance": {
+            "type": "number",
+            "title": "Significance"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "lags_hours",
+          "values",
+          "significance"
+        ],
+        "title": "Correlogram",
+        "description": "Cross-correlation of the prepared (differenced / prewhitened) series, for plotting."
+      },
+      "DepartureMatrix": {
+        "properties": {
+          "sensors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Sensors"
+          },
+          "zones": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Zones"
+          },
+          "scores": {
+            "items": {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            "type": "array",
+            "title": "Scores"
+          },
+          "threshold": {
+            "type": "number",
+            "title": "Threshold"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "sensors",
+          "zones",
+          "scores",
+          "threshold"
+        ],
+        "title": "DepartureMatrix",
+        "description": "How far each sensor's behaviour is from its own reference, per window (robust z,\n0 = as usual). Rows follow ``sensors``; columns follow BehaviourAssessment.windows."
+      },
+      "EarlyWarning": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "level": {
+            "type": "string",
+            "enum": [
+              "WATCH",
+              "ALERT"
+            ],
+            "title": "Level"
+          },
+          "raised_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Raised At"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          },
+          "sensors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Sensors"
+          },
+          "evidence": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Evidence"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "level",
+          "raised_at",
+          "title",
+          "detail",
+          "sensors",
+          "evidence"
+        ],
+        "title": "EarlyWarning"
+      },
+      "EmbeddingPoint": {
+        "properties": {
+          "sensor_code": {
+            "type": "string",
+            "title": "Sensor Code"
+          },
+          "window": {
+            "type": "integer",
+            "title": "Window"
+          },
+          "x": {
+            "type": "number",
+            "title": "X"
+          },
+          "y": {
+            "type": "number",
+            "title": "Y"
+          },
+          "cluster": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cluster"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "sensor_code",
+          "window",
+          "x",
+          "y",
+          "cluster"
+        ],
+        "title": "EmbeddingPoint"
+      },
+      "EventMarker": {
+        "properties": {
+          "event_id": {
+            "type": "string",
+            "title": "Event Id"
+          },
+          "category": {
+            "type": "string",
+            "title": "Category"
+          },
+          "start": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Start"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "sensors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Sensors"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "event_id",
+          "category",
+          "start",
+          "description",
+          "sensors"
+        ],
+        "title": "EventMarker",
+        "description": "Ground-truth incident (synthetic demo assets only) for comparing with alerts."
+      },
       "Extent": {
         "properties": {
           "east": {
@@ -2385,6 +3792,184 @@
         ],
         "title": "Extent"
       },
+      "ExternalModel": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "library_id": {
+            "type": "string",
+            "title": "Library Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "glb",
+              "gltf",
+              "3dtiles"
+            ],
+            "title": "Format"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "position": {
+            "$ref": "#/components/schemas/LocalPosition"
+          },
+          "heading_deg": {
+            "type": "number",
+            "title": "Heading Deg"
+          },
+          "scale": {
+            "type": "number",
+            "title": "Scale"
+          },
+          "licence": {
+            "type": "string",
+            "title": "Licence"
+          },
+          "attribution": {
+            "type": "string",
+            "title": "Attribution"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "library_id",
+          "name",
+          "format",
+          "url",
+          "position",
+          "heading_deg",
+          "scale",
+          "licence",
+          "attribution"
+        ],
+        "title": "ExternalModel"
+      },
+      "ExternalModelCreate": {
+        "properties": {
+          "library_id": {
+            "type": "string",
+            "title": "Library Id"
+          },
+          "position": {
+            "$ref": "#/components/schemas/LocalPosition"
+          },
+          "heading_deg": {
+            "type": "number",
+            "title": "Heading Deg",
+            "default": 0.0
+          },
+          "scale": {
+            "type": "number",
+            "exclusiveMinimum": 0.0,
+            "title": "Scale",
+            "default": 1.0
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "library_id",
+          "position"
+        ],
+        "title": "ExternalModelCreate"
+      },
+      "FeatureChange": {
+        "properties": {
+          "sensor_code": {
+            "type": "string",
+            "title": "Sensor Code"
+          },
+          "feature": {
+            "type": "string",
+            "enum": [
+              "level",
+              "trend",
+              "driver_sensitivity",
+              "response_lag",
+              "noise",
+              "autocorrelation",
+              "driver_correlation"
+            ],
+            "title": "Feature"
+          },
+          "driver": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "rainfall",
+                  "water_level",
+                  "temperature",
+                  "excavation",
+                  "traffic"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Driver"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before"
+          },
+          "after": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After"
+          },
+          "unit": {
+            "type": "string",
+            "title": "Unit"
+          },
+          "z": {
+            "type": "number",
+            "title": "Z"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "sensor_code",
+          "feature",
+          "label",
+          "before",
+          "after",
+          "unit",
+          "z"
+        ],
+        "title": "FeatureChange",
+        "description": "One behaviour change of one sensor, in engineering terms (before = reference period,\nafter = the window where the finding is evaluated)."
+      },
       "Forecast": {
         "properties": {
           "code": {
@@ -2414,6 +3999,24 @@
             },
             "type": "array",
             "title": "Points"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/ForecastMember"
+            },
+            "type": "array",
+            "title": "Members",
+            "default": []
+          },
+          "evaluation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ForecastEvaluation"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": true,
@@ -2427,6 +4030,122 @@
           "points"
         ],
         "title": "Forecast"
+      },
+      "ForecastEvaluation": {
+        "properties": {
+          "coverage": {
+            "type": "number",
+            "title": "Coverage"
+          },
+          "pinball_loss": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pinball Loss"
+          },
+          "winkler_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Winkler Score"
+          },
+          "crps": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Crps"
+          },
+          "pit_histogram": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "number"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pit Histogram"
+          },
+          "reliability": {
+            "anyOf": [
+              {
+                "items": {
+                  "prefixItems": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "type": "array",
+                  "maxItems": 2,
+                  "minItems": 2
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reliability"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "coverage"
+        ],
+        "title": "ForecastEvaluation",
+        "description": "Held-out evaluation of the combined probabilistic forecast."
+      },
+      "ForecastMember": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "weight": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weight"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "description"
+        ],
+        "title": "ForecastMember"
       },
       "ForecastPoint": {
         "properties": {
@@ -2450,6 +4169,20 @@
           "upper": {
             "type": "number",
             "title": "Upper"
+          },
+          "quantiles": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "number"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantiles"
           }
         },
         "additionalProperties": false,
@@ -2646,6 +4379,54 @@
         ],
         "title": "Hypothesis"
       },
+      "HysteresisConsensus": {
+        "properties": {
+          "hysteretic": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hysteretic"
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "clockwise",
+              "anticlockwise",
+              "none",
+              "mixed"
+            ],
+            "title": "Direction"
+          },
+          "agreement": {
+            "type": "string",
+            "title": "Agreement"
+          },
+          "phase_lag_hours": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phase Lag Hours"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "hysteretic",
+          "direction",
+          "agreement"
+        ],
+        "title": "HysteresisConsensus"
+      },
       "HysteresisLoop": {
         "properties": {
           "load": {
@@ -2743,6 +4524,31 @@
               }
             ],
             "title": "Note"
+          },
+          "indices": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Indices",
+            "default": {}
+          },
+          "consensus": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/HysteresisConsensus"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": true,
@@ -2779,6 +4585,28 @@
           "lag_hours": {
             "type": "number",
             "title": "Lag Hours"
+          },
+          "ci_low_hours": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ci Low Hours"
+          },
+          "ci_high_hours": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ci High Hours"
           }
         },
         "additionalProperties": true,
@@ -2841,6 +4669,54 @@
             },
             "type": "object",
             "title": "Methods"
+          },
+          "consensus_ci_hours": {
+            "anyOf": [
+              {
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array",
+                "maxItems": 2,
+                "minItems": 2
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Consensus Ci Hours"
+          },
+          "confidence": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "high",
+                  "medium",
+                  "low",
+                  "none"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence"
+          },
+          "correlogram": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Correlogram"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "additionalProperties": true,
@@ -2856,6 +4732,87 @@
           "methods"
         ],
         "title": "LagResult"
+      },
+      "LibraryModel": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "glb",
+              "gltf",
+              "3dtiles"
+            ],
+            "title": "Format"
+          },
+          "licence": {
+            "type": "string",
+            "title": "Licence"
+          },
+          "attribution": {
+            "type": "string",
+            "title": "Attribution"
+          },
+          "source_url": {
+            "type": "string",
+            "title": "Source Url"
+          },
+          "suggested_asset_types": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "dam",
+                "mine",
+                "lake",
+                "metro_station",
+                "airport"
+              ]
+            },
+            "type": "array",
+            "title": "Suggested Asset Types"
+          },
+          "size_bytes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size Bytes"
+          },
+          "available": {
+            "type": "boolean",
+            "title": "Available"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "description",
+          "format",
+          "licence",
+          "attribution",
+          "source_url",
+          "suggested_asset_types",
+          "available"
+        ],
+        "title": "LibraryModel",
+        "description": "A freely licensed 3D model the platform can place on any asset."
       },
       "LocalPosition": {
         "properties": {
@@ -2905,6 +4862,159 @@
           "indices"
         ],
         "title": "Mesh"
+      },
+      "ModelHealth": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "healthy",
+              "degraded",
+              "retrain_recommended"
+            ],
+            "title": "Status"
+          },
+          "reference_start": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Reference Start"
+          },
+          "reference_end": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Reference End"
+          },
+          "explained_variance_ratio": {
+            "type": "number",
+            "title": "Explained Variance Ratio"
+          },
+          "reference_false_alarm_rate": {
+            "type": "number",
+            "title": "Reference False Alarm Rate"
+          },
+          "last_updated": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last Updated"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Notes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "status",
+          "reference_start",
+          "reference_end",
+          "explained_variance_ratio",
+          "reference_false_alarm_rate",
+          "last_updated",
+          "notes"
+        ],
+        "title": "ModelHealth"
+      },
+      "MspcChart": {
+        "properties": {
+          "variables": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Variables"
+          },
+          "n_components": {
+            "type": "integer",
+            "title": "N Components"
+          },
+          "explained_variance": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Explained Variance"
+          },
+          "timestamps": {
+            "items": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "type": "array",
+            "title": "Timestamps"
+          },
+          "t2": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "T2"
+          },
+          "spe": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Spe"
+          },
+          "t2_limit": {
+            "type": "number",
+            "title": "T2 Limit"
+          },
+          "spe_limit": {
+            "type": "number",
+            "title": "Spe Limit"
+          },
+          "contributions": {
+            "additionalProperties": {
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            "type": "object",
+            "title": "Contributions",
+            "default": {}
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "variables",
+          "n_components",
+          "explained_variance",
+          "timestamps",
+          "t2",
+          "spe",
+          "t2_limit",
+          "spe_limit"
+        ],
+        "title": "MspcChart",
+        "description": "Multivariate statistical process control on driver-corrected residuals (PCA)."
       },
       "Problem": {
         "properties": {
@@ -3238,6 +5348,56 @@
         ],
         "title": "Sensor"
       },
+      "SensorCorrection": {
+        "properties": {
+          "sensor_code": {
+            "type": "string",
+            "title": "Sensor Code"
+          },
+          "start": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Start"
+          },
+          "end": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "method": {
+            "type": "string",
+            "const": "pca_reconstruction",
+            "title": "Method"
+          },
+          "validity_index": {
+            "type": "number",
+            "title": "Validity Index"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "sensor_code",
+          "start",
+          "end",
+          "reason",
+          "method",
+          "validity_index"
+        ],
+        "title": "SensorCorrection",
+        "description": "Self-correction at data level: a faulty sensor's values are replaced by a PCA\nreconstruction for analytics only (raw readings are never modified)."
+      },
       "SensorCreate": {
         "properties": {
           "code": {
@@ -3446,6 +5606,57 @@
           "residual_z_30d"
         ],
         "title": "SensorStatusRow"
+      },
+      "SensorTrack": {
+        "properties": {
+          "sensor_code": {
+            "type": "string",
+            "title": "Sensor Code"
+          },
+          "zone": {
+            "type": "string",
+            "title": "Zone"
+          },
+          "reference_cluster": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Cluster"
+          },
+          "clusters": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Clusters"
+          },
+          "transitioned": {
+            "type": "boolean",
+            "title": "Transitioned"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "sensor_code",
+          "zone",
+          "reference_cluster",
+          "clusters",
+          "transitioned"
+        ],
+        "title": "SensorTrack"
       },
       "SensorUpdate": {
         "properties": {
@@ -3721,6 +5932,100 @@
           "args"
         ],
         "title": "ToolCall"
+      },
+      "TrackRecord": {
+        "properties": {
+          "basis": {
+            "type": "string",
+            "enum": [
+              "ground_truth",
+              "analyst_verdicts",
+              "none"
+            ],
+            "title": "Basis"
+          },
+          "period_start": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period Start"
+          },
+          "period_end": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period End"
+          },
+          "warnings": {
+            "type": "integer",
+            "title": "Warnings"
+          },
+          "confirmed": {
+            "type": "integer",
+            "title": "Confirmed"
+          },
+          "false_alarms": {
+            "type": "integer",
+            "title": "False Alarms"
+          },
+          "missed": {
+            "type": "integer",
+            "title": "Missed"
+          },
+          "median_lead_days_vs_health_alert": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Lead Days Vs Health Alert"
+          },
+          "median_lead_days_vs_onset": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Lead Days Vs Onset"
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Notes",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "basis",
+          "warnings",
+          "confirmed",
+          "false_alarms",
+          "missed"
+        ],
+        "title": "TrackRecord",
+        "description": "How this early-warning model performed on this asset's own history."
       },
       "ValidationError": {
         "properties": {

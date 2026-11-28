@@ -7,6 +7,7 @@ service), which invalidates the accessor and every analysis memoised on it.
 
 from __future__ import annotations
 
+import dataclasses
 import threading
 import zlib
 from collections import OrderedDict
@@ -19,6 +20,7 @@ from ...analytics.accessor import (
     DRIVER_KINDS,
     AssetData,
     SensorInfo,
+    TruthEvent,
     clean_frame,
     frame_from_arrays,
 )
@@ -64,6 +66,23 @@ def _info(row: Sensor) -> SensorInfo:
                       limits=tuple(row.limits) if row.limits else None)
 
 
+_TRUTH_FIELDS = {f.name for f in dataclasses.fields(TruthEvent)}
+
+
+def _truth(row) -> TruthEvent:
+    """Ground-truth event row -> analytics TruthEvent (UTC-naive timestamps like the data);
+    sensor_onsets is passed when the analytics' TruthEvent has that field."""
+    def naive(t) -> pd.Timestamp:
+        t = pd.Timestamp(t)
+        return t.tz_convert("UTC").tz_localize(None) if t.tzinfo else t
+
+    kw = {"event_id": row.event_id, "category": row.category, "start": naive(row.start),
+          "description": row.description, "expected_cause": dict(row.expected or {})}
+    if "sensor_onsets" in _TRUTH_FIELDS:
+        kw["sensor_onsets"] = {k: naive(v) for k, v in (row.sensor_onsets or {}).items()}
+    return TruthEvent(**kw)
+
+
 # --------------------------------------------------------------------------- accessor cache
 def load_asset_data(asset_id: str) -> AssetData:
     with _cache_lock:
@@ -79,7 +98,9 @@ def load_asset_data(asset_id: str) -> AssetData:
         rows = repo.list_sensors(session, asset_id)
         data = repo.load(session, [r.id for r in rows])
         frames = {r.code: frame_from_arrays(*data[r.id]) for r in rows}
-        ad = AssetData(asset_id, asset.type, [_info(r) for r in rows], frames, version)
+        events = [_truth(e) for e in assets.repo.events(session, asset_id)]
+        ad = AssetData(asset_id, asset.type, [_info(r) for r in rows], frames, version,
+                       events=events)
     with _cache_lock:
         _cache[asset_id] = ad
         _cache.move_to_end(asset_id)

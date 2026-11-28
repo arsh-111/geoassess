@@ -15,8 +15,10 @@ import {
 } from 'cesium';
 import { useCesium } from 'resium';
 import type { Sensor, Status, Timeline } from '../../api/types';
+import { departureColor, windowIndexAt } from '../../components/viz/departure';
 import { useWorkspace } from '../workspace/workspaceStore';
 import { DRIVER_HEX, STATUS_HEX, dayStatus } from './colors';
+import { bindFrame, insideSection } from './inspection';
 
 export interface SensorPickId {
   kind: 'sensor';
@@ -43,6 +45,16 @@ const FAR_LABELS = new DistanceDisplayCondition(0, 6000);
 const LABEL_SCALE = new NearFarScalar(100, 1.0, 3000, 0.65);
 const LABEL_OFFSET = new Cartesian2(0, -14);
 const LABEL_BG = Color.fromCssColorString('#16181b').withAlpha(0.78);
+/** Departure colours are a small fixed ramp: cache the Cesium Color per CSS string. */
+const DEP_COLORS = new Map<string, Color>();
+function depColor(css: string) {
+  let c = DEP_COLORS.get(css);
+  if (!c) {
+    c = Color.fromCssColorString(css);
+    DEP_COLORS.set(css, c);
+  }
+  return c;
+}
 
 /**
  * Instruments as a PointPrimitiveCollection + LabelCollection in local ENU (collection
@@ -84,18 +96,41 @@ export function SensorLayer({
     ) as LabelCollection;
     collections.current = { points, labels };
     const map = entries.current;
+    const offFrame = bindFrame(enu, (frame) => {
+      points.modelMatrix = frame;
+      labels.modelMatrix = frame;
+      scene.requestRender();
+    });
 
     const style = () => {
-      const { dayIndex, hover } = useWorkspace.getState();
+      const { dayIndex, hover, section, colorBy, departure } = useWorkspace.getState();
       const residual = timelineRef.current?.residual_z ?? {};
+      const dep = colorBy === 'departure' ? departure : null;
+      const depCol = dep
+        ? windowIndexAt(dep.windowEnds, Date.parse(timelineRef.current?.timestamps[dayIndex] ?? ''))
+        : -1;
       for (const [code, e] of map) {
         const status = dayStatus(e.sensor, residual[code], dayIndex);
+        const base =
+          dep && status !== 'DRIVER'
+            ? depColor(
+                departureColor(
+                  depCol >= 0 ? dep.scores[code]?.[depCol] : null,
+                  dep.threshold,
+                  true,
+                ),
+              )
+            : COLORS[status];
         const hovered = hover?.code === code;
         const selected = selectedRef.current === code;
-        e.point.color = COLORS[status];
+        // Instruments cut away by a section plane stay visible but faded.
+        const inside = insideSection(section, e.sensor.position);
+        e.point.color = inside ? base : base.withAlpha(0.25);
+        e.label.show = inside || hovered || selected;
         e.point.pixelSize = hovered ? 17 : selected ? 15 : 11;
         e.point.outlineColor = selected ? SELECTED_OUTLINE : OUTLINE;
-        e.point.outlineWidth = selected ? 3 : 1.5;
+        // Drivers: same neutral family, marked by a thick ring instead of a colour.
+        e.point.outlineWidth = selected ? 3 : status === 'DRIVER' ? 3.5 : 1.5;
         // Zoomed out: only hovered / selected / alerting sensors keep their label.
         const prominent = hovered || selected || status === 'ALERT' || e.sensor.status === 'ALERT';
         e.label.distanceDisplayCondition = prominent ? FAR_LABELS : NEAR_LABELS;
@@ -106,7 +141,15 @@ export function SensorLayer({
 
     let raf = 0;
     const unsub = useWorkspace.subscribe((s, prev) => {
-      if ((s.dayIndex === prev.dayIndex && s.hover?.code === prev.hover?.code) || raf) return;
+      if (
+        (s.dayIndex === prev.dayIndex &&
+          s.hover?.code === prev.hover?.code &&
+          s.section === prev.section &&
+          s.colorBy === prev.colorBy &&
+          s.departure === prev.departure) ||
+        raf
+      )
+        return;
       raf = requestAnimationFrame(() => {
         raf = 0;
         style();
@@ -115,6 +158,7 @@ export function SensorLayer({
 
     return () => {
       unsub();
+      offFrame();
       if (raf) cancelAnimationFrame(raf);
       styleRef.current = () => undefined;
       map.clear();

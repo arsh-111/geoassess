@@ -41,3 +41,19 @@ def delete_asset(asset_id: str = AssetId):
 @contract_route(router, "get_asset_model")
 def get_asset_model(asset_id: str = AssetId):
     return service.get_model(asset_id)
+
+
+@contract_route(router, "list_model_library")
+def list_model_library(asset_type: str | None = Query(None)):
+    return service.list_model_library(asset_type)
+
+
+@contract_route(router, "add_external_model")
+def add_external_model(body: s.ExternalModelCreate, asset_id: str = AssetId):
+    return service.add_external_model(asset_id, body)
+
+
+@contract_route(router, "remove_external_model")
+def remove_external_model(asset_id: str = AssetId, model_id: str = Path(...)):
+    service.remove_external_model(asset_id, model_id)
+    return Response(status_code=204)

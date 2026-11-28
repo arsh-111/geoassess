@@ -43,8 +43,14 @@ Append `?perf=1` to a workspace URL (e.g. `/assets/alpine-dam?perf=1`) to show a
 * `src/mocks/handlers.ts` is a stateful in-memory API (CRUD with 404/409/422 problem+json).
   Used by the browser worker in `npm run dev:mock` (`public/mockServiceWorker.js`) and by
   `msw/node` in tests (`src/test/setup.ts`, reset after every test).
-* Real backend: `npm run dev` proxies `/api/*` to `:8000` (see `vite.config.ts`). In
-  production the gateway serves `dist/` and the API from the same origin.
+* `src/mocks/analyticsFixtures.ts` (round 2) builds `/synthesis`, `/alerts` (+ ack state),
+  `/behaviour`, `/model-library` fixtures; the same fixtures feed the `/dev/components`
+  catalogue and the tests. Placed mock library models are generated GLBs served by MSW at
+  `/mock-models/<id>.glb` (built with `features/viewer3d/gltf.ts`).
+* Real backend: `npm run dev` proxies `/api/*` and `/static/*` (library model files) to
+  `:8000`; override with `SENSORSENSE_API=http://localhost:8010 npm run dev`. The proxy has a
+  10-minute timeout because a cold `/behaviour` takes ~2 min. In production the gateway serves
+  `dist/` and the API from the same origin.
 
 ## `src/` layout
 
@@ -53,17 +59,59 @@ api/         schema.d.ts (generated), types.ts, client.ts, keys.ts, hooks/<resou
 app/         App (router, lazy workspace route), providers, queryClient, theme.css, ThemeToggle
 components/  Dialog/ConfirmDialog (focus trap, Esc), Toast, Tabs, StatusPill, Feedback (Skeleton,
              EmptyState, ErrorBox, Pending), TypeIcon
+  viz/       reusable charts (D3 scales + SVG): ForestPlot, Correlogram, HysteresisLoop,
+             IndexTable/ConsensusChip/ConsistencyPanel, FanChart, PitHistogram,
+             ReliabilityDiagram, ControlChart, ContributionBars, EmbeddingScatter,
+             ClusterSwimlane, AlertTimeline, TimeSeriesChart (+ timeseries.ts: zoom/pan maths,
+             min/max decimation), DepartureHeatmap (+ departure.ts colour scale), FindingCard,
+             TrackRecordCard (+ findingText.ts labels); core.tsx (ChartFrame: title, caption,
+             loading/empty/error, "Show data" table; axes; tooltip; TimeCursor), utils.ts
+             (format, palette, TimeDomainContext with optional shared zoom channel).
+             Pure + typed: data in via props, no fetching.
 features/
   gallery/    tile gallery: type chips + search (URL state), create dialog, delete confirm
-  workspace/  WorkspacePage (route /assets/:id?sensor=PZ-03&tab=rca), TimeBar, HoverTooltip,
-              workspaceStore (Zustand: day, hover, placement, x-ray, fly requests)
-  viewer3d/   Resium Viewer + imperative layers: BimLayer, WaterLayer, SensorLayer,
-              Interaction, SceneSetup; geometry/triangulate helpers
-  sensors/    SensorList (listbox), SensorDetail tabs, SensorForm + validation, AddSensorSheet,
+  workspace/  WorkspacePage (route /assets/:id?mode=monitor|investigate|replay&sensor=PZ-03
+              &tab=rca&finding=..&view=alerts&at=YYYY-MM-DD), modes.ts (modes, per-asset prefs in
+              localStorage, URL dates), attention.ts (calm status answer + tile reason),
+              StatusHeader (Monitor: "All normal" / "N need attention" + top 3 cards), TimeChip
+              ("3D shows <date> · Back to now" outside Replay), timebarModel.ts (driver labels,
+              remembered driver), HoverTooltip, DepartureLegend, workspaceStore (Zustand: day,
+              replay range + loop, goNow, hover, placement, x-ray, fly requests, nav mode, view
+              presets, section planes, underground, exaggeration, colorBy + departure layer)
+  replay/     ReplayPanel (simulation: play/pause, step, prev/next event, speed, loop / stop at
+              end, period presets + dates, event jump list, synced mini chart, Back to now;
+              painted imperatively), replayModel.ts (advance/loop maths, event list), TrackCanvas
+  investigate/ InvestigateHome (needs attention, active alerts, on-demand behaviour findings,
+              "More analysis" -> alert history / behaviour statistics dock), FindingFocus
+  viewer3d/   Resium Viewer + imperative layers: BimLayer + WaterLayer (in-memory glTF Models),
+              ExternalModelsLayer (GLB / 3D Tiles), SensorLayer, InspectionLayer (globe,
+              underground, section, exaggeration), CameraRig (orbit controller, presets,
+              fit, fly-to), Interaction; HTML overlays ViewCube + InspectPanel; helpers gltf.ts,
+              localModel.ts, inspection.ts, orbitMath.ts, geometry.ts
+  asset/      AssetDock (?view=alerts|behaviour) with AlertsView (timeline, filters, ack dialog)
+              and BehaviourView ordered by the engineer's questions: Status (summary + model
+              health), Findings (FindingCards, sensor chips select + fly to, evidence chart,
+              verdicts -> POST AlertAck{verdict} for every related alert), Where and when
+              (DepartureHeatmap; optional 3D colouring by departure), Track record, Advanced
+              (MSPC, embedding, swimlane, warnings, self-corrections); "How to read this" help.
+              timeDomain.ts binds charts to the time slider (+ shared zoom); ackName.ts
+  models/     ModelsDialog (library: licence/attribution/source; placed models + remove),
+              PlaceModelSheet, CreditsOverlay
+  dev/        ComponentCatalogue at /dev/components (every chart with fixtures)
+  sensors/    SensorList (listbox), SensorDetail (focused panel: summary -> chart -> "More
+              analysis" tabs), SensorForm + validation, AddSensorSheet,
               SettingsTab (edit + delete)
-  analytics/  Overview / Root cause / Lag / Hysteresis / Forecast / Data quality tabs (Chart.js)
+  analytics/  Overview (reading vs expected TimeSeriesChart: ±2σ band, days outside it, alert
+              episodes, incidents, changepoints; zoom shared via TimeDomainContext) / Root cause /
+              Data quality (raw readings chart) tabs, charts.ts (readingChartProps), AnalysisTab
+              (GET /synthesis: consistency panel, lag forest + correlogram, hysteresis loop +
+              indices, forecast fan chart + calibration; drill-down to other drivers / loads /
+              horizons). Legacy ?tab=lag|hysteresis|forecast open the matching section.
   assistant/  AssistantBox (POST /assets/{id}/ask)
-mocks/       fixtures, handlers, browser worker, node server
+mocks/       fixtures (+ readingsSeries), analyticsFixtures, behaviourFixtures (summary, findings,
+             departure matrix, track record shaped like analytics/explain.py), handlers (ack stores
+             the verdict; /behaviour turns stored verdicts into an "analyst_verdicts" track
+             record), browser worker, node server
 test/        setup + render helpers
 ```
 
@@ -72,11 +120,27 @@ test/        setup + render helpers
 * Viewer: `requestRenderMode` + `maximumRenderTimeChange: Infinity`; every imperative change
   calls `scene.requestRender()`. No imagery/terrain/ion (`baseLayer: false`, globe hidden),
   FXAA on, MSAA x4 when supported, browser-recommended resolution.
-* BIM: geometry built once per model into batched `Primitive`s (`asynchronous: false`,
-  normals computed once, bounding spheres passed). Opaque and translucent batches are
-  separate; the x-ray batch is built lazily on first use and toggled with `show`.
-* Water: a small Primitive per surface built once at `up = 0`; the selected day only
-  changes its `modelMatrix` translation - no CallbackProperty, no re-tessellation.
+* BIM (round 2): built once per model into two in-memory GLBs ("structure" and "ground" =
+  `IfcGeographicElement`) loaded as `Model`s with `upAxis Z / forwardAxis X`, so node
+  coordinates are local ENU. Model (unlike Primitive) supports `ClippingPlaneCollection`
+  with edge highlight. X-ray / underground change only `model.color` alpha; exaggeration
+  changes only `modelMatrix`. In-memory GLBs get unique virtual base paths (Cesium's
+  ResourceCache keys loaders by URL).
+* Water: a small glTF Model per surface built once at `up = 0`; the selected day only
+  changes its `modelMatrix` translation - no CallbackProperty, no re-tessellation; it obeys
+  the section planes.
+* 3D inspection: orbit mode (default) is a custom controller (`CameraRig`) applying
+  `camera.lookAtTransform(ENU(target), HeadingPitchRange)` once per animation frame: drag
+  orbits, right/Ctrl-drag tilts, wheel/pinch zooms to the target (smoothed), middle/Shift-drag
+  pans in the E-N plane, rotation inertia 0.9, pitch allowed below the horizon. Free mode
+  restores Cesium's controls. View cube: E/N/U gizmo updated imperatively from `cameraBus`
+  (`camera.percentageChanged = 0.01`), presets Top/Front/Side/Iso/Below/Reset animated in
+  0.8 s. Section planes: one 3-plane `ClippingPlaneCollection` per consumer (BIM, water,
+  external models, globe), `unionClippingRegions`, orange edge; slider drags update
+  `plane.distance` in place, one update per frame. Underground: globe translucency +
+  dark underground colour + collision off + ground model alpha 0.25. Vertical exaggeration:
+  display frame = ENU x scale(1,1,k) applied to every layer's modelMatrix (sensors too) and
+  `scene.verticalExaggeration` for the globe; picking uses the inverse frame.
 * Instruments: one `PointPrimitiveCollection` + `LabelCollection` (local ENU via
   `modelMatrix`), diffed by code, colours/sizes mutated in place. Labels use
   `distanceDisplayCondition` + `scaleByDistance`; zoomed out only hovered/selected/alerting
@@ -113,10 +177,76 @@ together with the lazily loaded workspace route.
 * `scene3DOnly`: geometry is in local ENU with a modelMatrix, which Cesium cannot project to
   2D/Columbus view (`Could not project point (0, 0, 0) to 2D`); 3D-only also skips that work.
 
-## Measured smoothness (real backend, headless Chrome 158, Intel Iris Xe / D3D11, 1440x900)
+## Measured smoothness, round 1 (real backend, headless Chrome 158, Intel Iris Xe / D3D11, 1440x900)
 
 | check | result |
 |---|---|
 | idle scene, all 5 assets (rendered frames/s over 3 s) | 0 / 0 / 0 (metro: a few frames in the first second while settling) |
 | hover across 15 dam sensors x2 (one pick per rAF) | tooltip on 30/30 moves, ~30-40 ms incl. CDP round-trip; max rAF gap 33 ms, 0 frames > 50 ms |
 | time slider dragged across 731 days (3 days / frame) | 60 fps, max frame gap 17 ms, 0 frames > 50 ms, ~60 rendered frames/s while dragging |
+
+## Measured, round 2 (v0.4) - real gateway (production bundle), headless Chrome, Intel Iris Xe / D3D11, 1440x900
+
+* Idle (requestRenderMode): **0 rendered frames/s on all 5 assets**. Two fixes were needed:
+  Cesium >= 1.121 gives each Model a dynamic atmosphere environment map that keeps requesting
+  renders (disabled: `environmentMapOptions.enabled = false`), and a non-identity
+  `camera.transform` makes Cesium re-orthonormalise the camera every frame (1e-15 changes >
+  its change epsilon -> endless renders); the orbit rig releases the transform after each apply.
+* Hover: 36/36 tooltips (18 instruments x 2), ~2 frames latency; hit test is screen-space
+  (a `scene.pick` pass cost 54-88 ms with the glTF models and is no longer used for hover).
+* CPU per rendered frame: `scene.render` 1.5-4.7 ms, slider input handlers ~1.8 ms.
+  Throughput is GPU/compositor-bound and varied with machine load across runs:
+  orbit drag 23-61 rendered fps (in-page drags 37-61, CDP drags 23-30), pan 59-60,
+  tilt 57-60, slider sweep 731 days 16-41 fps, section-plane sweep 13-28 fps,
+  exaggeration 1->10x max frame gap 117-267 ms. Hiding all models did not change slider fps
+  (28 vs 26), i.e. the BIM models are not the bottleneck.
+
+## Round 5 - UI/UX overhaul (modes, Replay as a feature)
+
+Design note with research, audit, before/after IA and decisions: [`docs/UX_ROUND5.md`](docs/UX_ROUND5.md).
+The round-4 footer TimeBar is gone; its logic (driver line remembered per asset, sensor
+reading/residual line, alert + incident jumps with one tab stop, imperative cursor) lives on in
+`features/replay/ReplayPanel.tsx`, opened explicitly from the mode switch.
+
+### Measured (headless Chrome 158, hardware GPU, 1440x900, mock dev server on a free port)
+
+| interaction | result |
+|---|---|
+| idle Monitor scene (3 x 3 s windows after load) | 0 WebGL draw calls/s (requestRenderMode) |
+| idle after "Back to now" | 0 draw calls/s |
+| hover sweep over the model (90 moves) | 60.3 fps, p95 frame 16.9 ms, max 17 ms |
+| Replay playback at 16x, 4 s | 60.3 fps, p95 16.9 ms, max 17.1 ms, 0 long tasks |
+| DOM mutations in the replay panel during that playback | 3 from React (Play/Pause label) vs 963 imperative paints: no React render per frame |
+
+## Round 4 - charts, time bar, behaviour view
+
+* **TimeSeriesChart** (`components/viz/TimeSeriesChart.tsx`, replaces Chart.js, which is no longer
+  a dependency): drag = zoom to the span, shift+drag / overview strip / shift+wheel = pan,
+  ctrl(cmd)+wheel = zoom at the cursor, double-click / "Reset zoom" / key `0` = everything,
+  `+`/`-`/arrows on the focused plot, presets 30 d / 90 d / 1 y / All, legend toggles, hover
+  crosshair with every value + residual (+ in sigma) + band, amber columns where the reading
+  leaves the band, alert-episode lane, event markers. `linkZoom` shares zoom through
+  `TimeDomainContext` (`createZoomChannel()`); wheel/pan updates are coalesced to one render per
+  animation frame, the crosshair is a separate layer (hover never re-renders the lines), lines are
+  min/max decimated above 2 samples per pixel, the "Show data" table is built only on demand.
+* **Reading vs expected band** is frontend-derived: expected +/- 2 x robust sigma (1.4826 MAD) of
+  the residuals of the series shown, because `Series` carries no interval.
+* **TimeBar** ("Date shown in 3D"): driver selector with units (unit of the asset's driver
+  sensor, else a default), remembered per asset in localStorage
+  (`sensorsense:timebar-driver:<asset>`); the selected sensor's reading or residual as a lighter
+  line; alert episodes (ALERT red / WATCH amber, others dimmed when a sensor is selected) and
+  ground-truth incidents as buttons that jump the 3D date; month ticks. Day changes update the
+  cursor, slider and readouts imperatively (no React render per frame).
+* **Behaviour view** order: Status, Findings, Where and when (+ optional 3D colouring by
+  departure: `workspaceStore.colorBy`, legend overlay with a way back), Track record, Advanced.
+
+### Measured (headless Chrome 158, 1440x900, production mock bundle, CPU at 100 % from other jobs)
+
+| interaction | result |
+|---|---|
+| hover across reading-vs-expected (150 moves, 1 per frame) | 59.8 fps, p95 frame gap 20 ms, max 30 ms, handler p50 1.6 ms |
+| ctrl+wheel zoom (60 steps) | 49 fps, p95 32 ms, max 35 ms, 0 frames > 50 ms |
+| shift+wheel pan (60 steps) | 59 fps, p95 17 ms |
+| drag-zoom: mouseup -> next frame | 18.5 ms |
+| time bar sweep, 240 days (status colours / departure colours) | 30 / 31 fps, input handler p50 0.8 ms, max frame gap 61 / 63 ms (Cesium render bound, as in round 2) |
+| dev-mode bundle for comparison | hover 32 fps, ctrl+wheel 13 fps (React development build) |

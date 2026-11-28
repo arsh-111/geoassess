@@ -254,3 +254,11 @@ def _forecast(ad: AssetData, code: str, horizon_hours: int, alpha: float) -> dic
             "method": "CQR (LightGBM quantiles) + adaptive conformal calibration",
             "coverage_target": 1 - alpha, "origin": t0.isoformat(), "latest": round(now, 3),
             "points": points}
+
+
+def forecast(ad: AssetData, code: str, horizon_hours: int = 72) -> dict:
+    """schemas.Forecast entry point (round 2): quantile regression averaging of four members
+    with conformal calibration (see ``qra``). ``forecast_cqr`` stays available."""
+    from .qra import forecast as qra_forecast
+
+    return qra_forecast(ad, code, horizon_hours)

@@ -44,6 +44,8 @@ SLOPE_KINDS = {"prism", "inclinometer", "gnss", "extensometer"}
 STRUCTURAL_BY_KIND: dict[str, tuple[str, ...]] = {
     **{k: ("drain_blockage", "internal_erosion", "dewatering_failure") for k in PIEZOMETRIC_KINDS},
     **{k: ("drain_blockage", "internal_erosion") for k in SEEPAGE_KINDS},
+    # wetting of the downstream face / contact where a seepage path develops (R7)
+    "soil_moisture": ("internal_erosion",),
     **{k: ("pore_pressure_driven_movement", "progressive_slope_failure",
            "excavation_induced_movement", "groundwater_drawdown_settlement",
            "subgrade_settlement") for k in DEFORMATION_KINDS},
@@ -219,6 +221,31 @@ def _acceleration(ad: AssetData, code: str) -> dict | None:
 
 
 # --------------------------------------------------------------------------- evidence
+def _inverse_velocity(ad: AssetData, code: str, days: int = 30) -> dict | None:
+    """Linear fit of 1 / velocity over the last ``days`` (Fukuzono 1985). Velocity is the
+    7-day change of the 7-day mean, taken in the direction of the recent movement."""
+    s = ad.as_series(code, "D").dropna()
+    if len(s) < days + 20:
+        return None
+    v = (s.rolling(7, min_periods=4).mean().diff(7) / 7).tail(days).dropna()
+    if len(v) < days // 2:
+        return None
+    v = v * np.sign(v.mean())
+    if (v > 0).mean() < 0.8:
+        return None
+    v = v.clip(lower=float(v[v > 0].min()))
+    inv = 1.0 / v.to_numpy()
+    t = np.arange(len(inv), dtype=float)
+    slope, icpt = np.polyfit(t, inv, 1)
+    pred = slope * t + icpt
+    ss = float(((inv - inv.mean()) ** 2).sum())
+    r2 = 1 - float(((inv - pred) ** 2).sum()) / ss if ss else 0.0
+    if slope >= 0 or r2 < 0.5:
+        return None
+    return {"slope": round(float(slope), 4), "r2": round(r2, 3),
+            "days_to_zero": round(float(max(pred[-1], 0.0) / -slope), 1)}
+
+
 def gather_evidence(ad: AssetData, code: str) -> tuple[list[Evidence], dict]:
     sp = ad.spec(code)
     health = assess(ad, code)
@@ -414,9 +441,23 @@ def _physical_signatures(ad: AssetData, code: str, z: float, neighbours: list[di
         cands = [n for k in kinds for n in by_kind.get(k, [])]
         return max(cands, key=lambda n: abs(n["residual_z_30d"])) if cands else None
 
+    me = ad.spec(code)
+
+    def nearest(kinds: set[str], same_zone_only: bool = False) -> dict | None:
+        """Same-zone instrument first, then the closest one (a weir collects the seepage of
+        its own section, not of the whole asset)."""
+        cands = [n for k in kinds for n in by_kind.get(k, [])]
+        if same_zone_only:
+            cands = [n for n in cands if me.zone and ad.spec(n["code"]).zone == me.zone]
+        if not cands:
+            return None
+        return min(cands, key=lambda n: (ad.spec(n["code"]).zone != me.zone or not me.zone,
+                                          float(np.linalg.norm(np.subtract(
+                                              me.position, ad.spec(n["code"]).position)))))
+
     # ---- seepage vs pore pressure (dams, lake embankments)
     if kind in PIEZOMETRIC_KINDS and z > 0:
-        weir = strongest(SEEPAGE_KINDS)
+        weir = nearest(SEEPAGE_KINDS)
         if weir and weir["residual_z_30d"] <= -WATCH_SIGMAS:
             out.append(Evidence("pressure_up_seepage_down",
                                 f"Pore pressure rising while seepage at {weir['code']} is "
@@ -440,6 +481,17 @@ def _physical_signatures(ad: AssetData, code: str, z: float, neighbours: list[di
             out.append(Evidence("seepage_up_pressure_up",
                                 f"Seepage and pore pressure at {pz['code']} both rising.",
                                 {"internal_erosion": 4.0}, pz))
+
+    # ---- wetting with rising seepage in the same zone (internal erosion precursor, R7)
+    if kind == "soil_moisture" and z >= WATCH_SIGMAS:
+        weir = nearest(SEEPAGE_KINDS, same_zone_only=True)
+        if weir and weir["residual_z_30d"] >= WATCH_SIGMAS:
+            out.append(Evidence("wetting_with_seepage_up",
+                                f"Soil moisture {z:+.1f} sigma above expectation while seepage at "
+                                f"{weir['code']} in the same zone rises "
+                                f"({weir['residual_z_30d']:+.1f} sigma): water is finding a new "
+                                f"path through the fill.",
+                                {"internal_erosion": 4.0, "instrument_drift": -2.0}, weir))
 
     # ---- groundwater falling locally while the ground settles (metro, airport)
     if kind in PIEZOMETRIC_KINDS and z <= -WATCH_SIGMAS:
@@ -532,6 +584,17 @@ def _physical_signatures(ad: AssetData, code: str, z: float, neighbours: list[di
                                 f"Movement rate {acc['rate_recent_per_day']:+.3f}/day over the "
                                 f"last 30 days, {acc['ratio']:.1f}x the rate before, and still "
                                 f"increasing.", weights, acc))
+        # ---- inverse velocity (excavated slopes; R10)
+        # Fukuzono / Voight: 1/velocity falling linearly towards zero is the signature of
+        # tertiary creep before a slope failure, not of a pore-pressure response.
+        inv = None if stepped else _inverse_velocity(ad, code)
+        if inv and abs(z) >= WATCH_SIGMAS and kind in SLOPE_KINDS \
+                and "excavation" in ad.driver_sensors:
+            out.append(Evidence("inverse_velocity_trend",
+                                f"Inverse velocity falls linearly (R2 {inv['r2']:.2f}); "
+                                f"extrapolated to zero in about {inv['days_to_zero']:.0f} days.",
+                                {"progressive_slope_failure": 2.0,
+                                 "pore_pressure_driven_movement": -1.0}, inv))
         # ---- settlement with traffic and wet periods (pavements)
         if kind in SETTLEMENT_KINDS and "traffic" in ad.driver_sensors:
             res = _recent_residual(ad, code, 180)

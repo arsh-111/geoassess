@@ -234,3 +234,774 @@ Interfaces other agents wait for (tick when published):
 - changed: src/sensorsense/analytics/{baseline,health,rca,quality}.py, src/sensorsense/validation.py,
   src/sensorsense/services/common/{errors,problem}.py, eval/analytics_report.md, eval/report.md (regenerated).
 - R3 refresh (after R2 doc fix): eval/report.md agentic context_precision 0.9643 / mrr 0.9643 (= baseline, `--check` no regression), dense_qdrant 0.869, tfidf 0.7917; eval/report_heldout.md (heldout.jsonl) agentic 1.0 / mrr 1.0, dense 1.0, tfidf 0.8667.
+
+## integrator | started | round 2 (v0.4): 3D inspection, consensus analytics, alerts, behaviour, model library
+- baseline commit `1a4042c` (v0.3). New contract: 26 paths / 68 schemas in `contracts/API.md`.
+  New endpoints: `/sensors/{code}/synthesis`, `/assets/{id}/alerts` (+ `/alerts/{alert_id}/ack`),
+  `/assets/{id}/behaviour`, `/model-library`, `/assets/{id}/external-models` (POST, DELETE).
+  Additive fields on LagResult, HysteresisResult, Forecast(+Point), BimModel.external_models.
+- `contracts/domain.py`: `GroundTruthEvent.sensor_onsets`, `LibraryEntry` (model library interface).
+- NEW agent **ml-engineer** owns `src/sensorsense/analytics/**`, `validation.py`,
+  `eval/analytics_report.md`, `tests/ml/**` (moved from backend-engineer). scenario-engineer also
+  owns `src/sensorsense/model_library/**`, `scripts/fetch_model_library.py`, `tests/model_library/**`.
+- New skills: `analytics-methods`, `viz-components`; extended `cesium-performance` (3D inspection
+  controls) and `geo-asset-modeling` (precursors, model library).
+- User decisions: downloads of OPEN licences only (CC0 / CC BY / ODbL), self-correction at DATA
+  level only (never actuation), all four 3D navigation features.
+- `tests/contract` now fails on the 7 new endpoints until backend implements them (expected).
+
+## scenario-engineer | started | round 2 (v0.4): precursor incidents (sensor_onsets) + free model library
+- scope: staggered precursor onsets on every structural incident (5 templates), dam internal-erosion
+  sequence (SM -> seepage -> PZ -> displacement), `sensorsense.model_library.registry` + manifest,
+  `scripts/fetch_model_library.py`, tests in tests/scenario + tests/model_library.
+
+## ml-engineer | started | round 2 (v0.4): consensus analytics, alert history, behaviour early warning
+- plan: publish the six entry points as contract-valid stubs first (interface-ready), then fill in
+  behaviour (MSPC/UMAP/GMM/transitions/self-correction/model health), alert history, lag CIs,
+  hysteresis indices, QRA forecast, synthesis, validation scoring + report, tests/ml.
+
+## frontend-engineer | started | round 2 (v0.4): 3D inspection, model library, viz library, Analysis/Alerts/Behaviour
+- regenerating `frontend/src/api/schema.d.ts`; developing against MSW mocks typed from it until backend posts
+  `interface-ready`. Scope: orbit mode + view cube + section planes + underground + vertical exaggeration,
+  external models (library -> placement -> POST), `src/components/viz/*` + `/dev/components`, sensor "Analysis"
+  tab on `/synthesis`, asset-level Alerts timeline and Behaviour view.
+
+## backend-engineer | started | round 2 (v0.4): 7 new endpoints, acks/external models/onsets persistence, scheduler
+- plan: migration 0002 (alert_ack, external_model, ground_truth_event.sensor_onsets), service layer with
+  contract-valid placeholders until ml-engineer / scenario-engineer post interface-ready, static
+  `/static/models/`, background re-evaluation scheduler (off in tests), tests in tests/backend.
+- I will call: `analytics.synthesis.synthesize(ad, code)`, `analytics.behaviour.assess(ad, window_days=...)`,
+  `analytics.alerts.alert_history(ad, since=None, until=None)` (ad = `analytics.accessor.AssetData`;
+  dict or pydantic results both accepted), `model_library.registry.list_entries()/get_entry(id)`.
+
+## ml-engineer | interface-ready | six analytics entry points (contract-valid; stubs being filled in)
+All take an `analytics.accessor.AssetData` and return plain-JSON dicts (timestamps ISO strings,
+NaN -> None) that validate with `Model.model_validate(result)`; ValueError = unusable input (422).
+```
+from sensorsense.analytics import lag, hysteresis, conformal, synthesis, alerts, behaviour
+lag.analyze_lag(ad, code, driver)                 -> dict  schemas.LagResult          (live; CI/correlogram coming)
+hysteresis.analyze_hysteresis(ad, code, load)     -> dict  schemas.HysteresisResult   (live; indices/consensus coming)
+conformal.forecast(ad, code, horizon_hours=72)    -> dict  schemas.Forecast           (now = CQR; QRA coming)
+synthesis.synthesize(ad, code)                    -> dict  schemas.AnalysisSynthesis  (stub: empty checks)
+alerts.alert_history(ad)                          -> list[dict] schemas.AlertEpisode, no ack fields (stub: [])
+behaviour.assess(ad, window_days=14)              -> dict  schemas.BehaviourAssessment (stub: empty, valid)
+```
+- Existing signatures unchanged (`conformal.forecast_cqr`, `health.assess`, `rca.analyze_root_cause`, ...).
+- Ground-truth events for `AlertTimeline.events`: `ad.events` (TruthEvent: event_id, category, start,
+  description, expected_cause; `sensor_onsets` will be added with a default).
+- Results are memoised on the AssetData instance; behaviour/alerts are the slow ones (target < 30 s per asset).
+
+## backend-engineer | interface-ready | all 7 v0.4 endpoints answer (gateway)
+- run: `PYTHONUTF8=1 PYTHONPATH=src .venv/Scripts/python.exe -m uvicorn sensorsense.services.gateway.app:app --port 8000`
+  (DB migrates to Alembic 0002 automatically; `pytest tests/contract` 35 passed).
+- live: `GET .../sensors/{code}/synthesis`, `GET /assets/{id}/alerts?since&until`, `POST /assets/{id}/alerts/{alert_id}/ack`,
+  `GET /assets/{id}/behaviour?window_days` (7..90, else 422), `GET /model-library?asset_type`,
+  `POST /assets/{id}/external-models` (201; unknown library_id -> 422, model not downloaded -> 409, > 50 placed -> 409),
+  `DELETE /assets/{id}/external-models/{model_id}` (204/404); `GET /assets/{id}/model` now has `external_models`.
+- `ExternalModel.url` is relative, e.g. `/static/models/<file>.glb`, 3D Tiles -> `/static/models/<folder>/tileset.json`
+  (served by the gateway; proxy `/static` in Vite like `/api`).
+- analytics come from ml-engineer's entry points (`synthesis.synthesize`, `behaviour.assess`, `alerts.alert_history`,
+  `conformal.forecast`) — currently partly stubs on their side (e.g. alerts = [] until filled in), so content grows
+  without API changes. `AlertTimeline.events` = ground-truth EventMarkers for demo assets.
+- self-alerting: background evaluator in the gateway lifespan re-evaluates every asset every 15 min
+  (`SENSORSENSE_EVAL_INTERVAL_MIN`, `SENSORSENSE_SCHEDULER=0` disables) and warms the caches.
+
+## scenario-engineer | interface-ready | model library registry (round 2)
+- `from sensorsense.model_library.registry import list_entries, get_entry` exactly per
+  `contracts/domain.py` (`list_entries() -> list[LibraryEntry]`, `get_entry(id)` -> KeyError if
+  unknown). Manifest = `src/sensorsense/model_library/manifest.py` (open licences only, quoted).
+- Files: `data/external_models/<file_name>` (all `format="glb"`), produced by
+  `PYTHONPATH=src .venv/Scripts/python.exe scripts/fetch_model_library.py` (coming next). The
+  registry honours `SENSORSENSE_MODELS_DIR` like the backend; sha256/size come from
+  `<models_dir>/library.lock.json` when present, else the pinned manifest values.
+- Currently 5 CC0 entries (Poly Haven); GNI BIM (CC BY 4.0) buildings follow. Ids are stable.
+
+## scenario-engineer | interface-ready | precursor onsets in all five templates (round 2)
+- every structural `GroundTruthEvent` now has `sensor_onsets` (>= 3 instruments, >= 2 kinds,
+  staggered days-weeks; keys == expected_cause keys). Dam: new `EV-EROSION` (SM-03 -> SW-02 ->
+  PZ-06 -> GN-01, start end-56 d, ongoing at the end) + staggered `EV-DRAIN`; dam now 18
+  instruments (3 new, appended last so the 15 old series are bit-identical). Mine: new PZ-03
+  (north-wall pore pressure precursor), staggered slope + west/east dewatering cascade.
+- clean reference run for scoring: `get_template(t).simulate_series(seed, with_incidents=False)`
+  -> (index, {code: hourly ndarray}) with the same random draws as `generate`.
+- RCA side effects filed: R7 (dam SM-03/PZ-06), R8 (dam counts in backend tests), R10 (mine tie).
+
+## backend-engineer | done | round 2 (v0.4): 7 endpoints, persistence, self-alerting, static models
+- endpoints (all per contract, problem+json errors): synthesis, alerts (since/until; 422 bad/inverted times),
+  alert ack (404 unknown alert/asset, 422 body), behaviour (window_days 7..90 else 422), model-library
+  (asset_type 422), external-models POST (201; 404 asset, 422 unknown library_id, 409 not downloaded or > 50 placed)
+  and DELETE (204/404); `BimModel.external_models` merged from DB; new optional fields on lag/hysteresis/forecast
+  pass through (forecast now via `conformal.forecast`).
+- persistence: Alembic `0002` (`alert_ack`, `external_model`, `ground_truth_event.sensor_onsets`); acks merged by
+  episode id; external models cascade with the asset; `AssetData.events` now carries ground truth (+ onsets when the
+  analytics TruthEvent has the field); `AlertTimeline.events` = EventMarkers for demo assets.
+- analytics are ml-engineer's entry points (live now: dam alerts 38 episodes / 6 events, behaviour 104 windows,
+  6 warnings); placeholders in `services/analytics/service.py` are used only if a module is missing.
+- caching: single-flight memo per (asset, data version); behaviour + alert history also persisted per data version
+  in `meta` (restart -> 1-2 s instead of recompute); all invalidated by any sensor/reading write; removed on asset delete.
+- self-alerting: `services/gateway/scheduler.py` evaluator in the lifespan (every 15 min, `SENSORSENSE_EVAL_INTERVAL_MIN`,
+  off with `SENSORSENSE_SCHEDULER=0`, off in tests) — first cycle 260 s for 5 assets on a loaded machine, logs new
+  ALERT episodes / warnings, summary in meta `evaluator_last_run`.
+- static: `/static/models/<path>` from `SENSORSENSE_MODELS_DIR` (default data/external_models), traversal-safe.
+- agent/MCP tools: `analysis_synthesis`, `alert_history`, `behaviour_assessment`.
+- latency (gateway :8031, fresh DB, cold / warm): behaviour 86-128 s / 0.1 s (1.3-1.9 s after restart from the persisted
+  cache) -> R9 to ml-engineer; alerts 2.5 s / 0.03 s; synthesis 0.8 s / 0.01 s (forecast 25 s cold dominates when not
+  yet cached); model-library 0.02 s; model 0.03 s.
+- R8 done (dam 18 instruments). RCA test tolerates the 4 EV-EROSION instruments pending R7 (ml-engineer).
+- checks: `pytest tests/backend tests/contract` 122 passed; `ruff` clean on my files; check_ownership OK.
+- files: db/{__init__,models}.py, migrations/versions/0002_alerts_external_models.py,
+  services/analytics/{ml,repository,router,service}.py, services/assets/{app,library,repository,router,service,static}.py,
+  services/gateway/{app,lifespan,scheduler}.py, services/sensors/service.py, tools.py, mcp_server.py,
+  tests/backend/{conftest,fakes,test_dam_ground_truth,test_round2}.py.
+
+## backend-engineer | done | integrator follow-ups (ack note, RCA test guard)
+- `AlertEpisode.acknowledgement_note` is now filled from the stored ack note (empty note -> null); tested in
+  `tests/backend/test_round2.py::test_alert_timeline_and_ack`. Contract tests pass.
+- `test_rca_identifies_ground_truth_cause_for_every_instrument`: SW-02 and GN-01 are checked again; only SM-03
+  and PZ-06 are still excluded while R7 (ml-engineer) is open. I will remove that exclusion when R7 is marked done.
+
+## scenario-engineer | done | round 2 (v0.4): precursor incidents + free model library
+- precursors: every structural incident on all 5 types has `sensor_onsets` (>= 3 instruments,
+  >= 2 kinds, staggered 3-35 days); dam `EV-EROSION` SM-03 +0 d -> SW-02 +12 -> PZ-06 +24 ->
+  GN-01 +35 (ongoing at the end, SW-02 above alert); `simulate_series(seed,
+  with_incidents=False)` gives the clean reference run. RCA seed 7 (after ml-engineer R7/R10):
+  dam 15/15 0 FA, mine 13/14 0 FA, lake 11/13, metro 10/13, airport 10/12 (last three identical
+  to eval/analytics_report.md).
+- model library: `sensorsense.model_library.registry` (`list_entries`, `get_entry`), manifest
+  with quoted/verified licences, 8 entries (5 Poly Haven CC0, 3 GNI BIM CC BY 4.0 converted
+  IFC -> GLB with web-ifc 0.0.77 in Node). Fetch: `PYTHONPATH=src .venv/Scripts/python.exe
+  scripts/fetch_model_library.py` (`--list`, `--only ID`, `--verify`, `--force`); all 8 are
+  downloaded here, sha256 pinned, conversion reproducible.
+- checks: `pytest tests/scenario tests/model_library tests/backend/test_dam_ground_truth.py` 128
+  passed; ruff clean on my areas + scripts/fetch_model_library.py; `check_ownership.py --since
+  INDEX` OK. BimModel validates for all 5 types.
+- changed: scenario/{engine,events,layout,sensors,simulate}.py, scenario/templates/{dam,mine,lake,
+  metro_station,airport}.py, model_library/{__init__,registry,manifest,glb}.py,
+  scripts/fetch_model_library.py, tests/scenario/{test_precursors.py,scenario_helpers.py},
+  tests/model_library/test_model_library.py.
+- known gaps: mine GN-01 still `pore_pressure_driven_movement` (velocity flat in last 30 d);
+  GNI models are student coursework (no engineering warranty).
+
+## backend-engineer | done | R7 landed: dam RCA test guards all 18 instruments
+- removed the `pending_r7` exclusion; `test_rca_identifies_ground_truth_cause_for_every_instrument` passes with every
+  dam instrument checked (incl. SM-03, PZ-06). `pytest tests/backend tests/contract -q` -> 122 passed. R8 header set to done.
+
+## ml-engineer | done | round 2 (v0.4): consensus analytics, alert history, behavioural early warning
+- entry points (all contract-valid, plain JSON, memoised per data version; see interface-ready above):
+  `lag.analyze_lag` (+ block-bootstrap 90 % CI per method, consensus CI, confidence, correlogram),
+  `hysteresis.analyze_hysteresis` (+ Lloyd HI, Zuecco area ratio, signed normalised area, consensus),
+  `conformal.forecast` (now QRA of persistence / seasonal-naive / HST / LightGBM via HiGHS LP, conformal
+  90 % adaptive + 50 % split, held-out evaluation; `forecast_cqr` unchanged), `synthesis.synthesize`
+  (5 consistency checks), `alerts.alert_history` (causal daily replay -> health/quality episodes + behaviour,
+  mspc, self_check asset episodes), `behaviour.assess` (MSPC T2/SPE + RBC, PCA + UMAP, GMM + CV novelty,
+  coupled transitions, PCA reconstruction of faulty sensors, model health). Extra fields: `mspc_ewma`,
+  `reference_end`, forecast `evaluation_detail` (member MAE per horizon, PIT p) and `history`.
+- cold times (seed 7, single process): behaviour 12-24 s per asset (was 86-128 s: umap-learn numba JIT
+  replaced by `analytics/umap_lite.py`), lag 10-25 s daily / up to ~60 s hourly drivers under load, QRA
+  forecast ~12 s, synthesis ~40 s (runs lag + hysteresis + forecast), alert history ~10 s after behaviour.
+- early warning (validation, lead = first health ALERT on an affected instrument - warning, days):
+  dam EV-DRAIN seeds 7/11/23: -29 / +10 / -1; EV-EROSION -6 / -1 / -9; dam false warnings 2 / 0 / 0.
+  Dev-seed dam: the drain warning names only PZ-03 + SW-01 and comes 1 day BEFORE their own health ALERT
+  (06-08 vs 06-09); the -29 d is vs IN-02, whose ALERT on 05-10 is driven by baseline drift that predates
+  the onset (z ~4.4 already on 03-31). Acceptance "before or with the first ALERT" is therefore only met
+  for the drain pair, not for the event as scored. Other types (dev): mine -30/-13 (4 FW), lake +2/+8
+  (2 FW), metro EV-LEAK missed (EV-OVERDIG is inside the reference year), airport -1 (2 FW). Held-out
+  seeds: every structural event detected; false warnings held out: mine 5/2, lake 2/0, airport 0/2.
+  Self-correction: every injected step/flatline fault reconstructed on all types; none raised a warning.
+- forecast (held-out 15 %, target 90 %): coverage 0.875-0.914 over 10 sensors (raw QRA 0.67-0.93 before
+  conformal); old CQR+adaptive 0.882-0.909 for comparison; PIT not uniform by chi-square (autocorrelated rows).
+- lag (dev seed, unaffected): dam 6/7, mine 1/4, lake 1/5, metro 3/8, airport 5/8 correct; truth inside the
+  consensus CI 20/22 where a lag was accepted; high-confidence lags 7/8 correct.
+- RCA (R7/R10 + vibration spikes): dev seed dam 15/15, mine 13/14, lake 11/13, metro 10/13, airport 10/12;
+  held-out dam 15/15, 14/15; mine 13/14, 13/14.
+- checks: `pytest tests/ml` 22 passed (~100 s); `pytest tests/backend` 87 passed; ruff clean on
+  analytics, validation.py, tests/ml; `check_ownership.py --since INDEX` OK; `python -m sensorsense.validation
+  --quick` 3 min 53 s; full run 9 min 25 s (eval/analytics_report.md is from the full run).
+- known gaps: behaviour lead times are mostly negative vs the 30-day health check on this data, because
+  post-reference HST residuals drift (out-of-sample) as much as early incident signals; MSPC SPE is out of
+  control from January on all assets (reported, model health `retrain_recommended` on dev seeds);
+  synthesis `residual_whiteness` fails on most instruments (daily residual lag-1 autocorrelation ~0.9).
+- changed: src/sensorsense/analytics/{__init__,accessor,conformal,hysteresis,lag,quality,rca}.py,
+  new src/sensorsense/analytics/{_json,alerts,behaviour,faults,qra,synthesis,umap_lite}.py,
+  src/sensorsense/validation.py, eval/analytics_report.md, tests/ml/*, coordination/{STATUS,REQUESTS}.md.
+- requests: R7, R9, R10 done (answered inline). None filed.
+
+## frontend-engineer | done | round 2 (v0.4): 3D inspection, model library, viz library, Analysis / Alerts / Behaviour
+- types: `npm run gen:api` regenerated (7 new endpoints, optional fields, `AlertEpisode.acknowledgement_note`).
+- 3D inspection (`frontend/src/features/viewer3d/`): BIM + water now in-memory glTF Models (clippable);
+  orbit mode default (`CameraRig.tsx`: drag orbit, right/Ctrl tilt, wheel/pinch zoom to target, middle/Shift pan
+  in E-N, inertia, pitch below horizon), free mode; `ViewCube.tsx` (E/N/U gizmo + Top/Front/Side/Iso/Below/Reset,
+  0.8 s); `InspectPanel.tsx` section planes E/N/U (flip, orange edge, applied to BIM, water, external models, globe),
+  underground see-through, globe surface, vertical exaggeration 1-10x (all layers + scene.verticalExaggeration).
+- external models (`features/models/`): library dialog (licence, attribution, source; not-available disabled) ->
+  placement click on the model -> sheet (position/heading/scale) -> POST; GLB/3D Tiles render; remove with confirm;
+  credits overlay. Vite proxy now also forwards `/static/*` (model files) and has a 10 min timeout.
+- viz library `frontend/src/components/viz/` (13 components per viz-components skill, ChartFrame with
+  loading/empty/error + "Show data", captions, TimeDomainContext cursor synced to the time slider) + `/dev/components`.
+- sensor "Analysis" tab on `GET /synthesis` (consensus panel, lag forest + correlogram, hysteresis loop + indices,
+  fan chart + PIT + reliability, drill-down driver/load/horizon); legacy `?tab=lag|hysteresis|forecast` still open it.
+- asset dock `?view=alerts|behaviour`: Alerts timeline (filters, ground-truth markers, episode -> select sensor + move
+  slider, acknowledge dialog with note, 422 inline); Behaviour (T2/SPE control charts -> contributions, PCA/UMAP with
+  trajectory, cluster swimlane, early warnings, data-level self-corrections, model-health badge, long "computing"
+  state with elapsed time, no client timeout / no retry).
+- commands (all exit 0): `npm run typecheck`, `npm run lint` (0 warnings), `npm test -- --run` (7 files, 65 tests),
+  `npm run build`.
+- verified against the REAL backend (own gateway :8010, private SQLite, production bundle, headless Chrome): gallery 5
+  assets; all 5 types render (structure + ground models, water on dam/lake); presets, section, underground,
+  exaggeration, free/orbit; library place -> Model rendered from `/static/models/...glb` + credits -> remove;
+  Analysis for GN-01; Alerts 53 episodes / 7 events, click -> sensor + slider, ack with note; Behaviour rendered;
+  0 console errors, 0 failed requests. Test data cleaned up (model removed; ack only in my private DB). Gateway stopped.
+- measured: idle 0 frames/s on all 5 assets; hover 36/36 tooltips (~2 frames); CPU per render 1.5-4.7 ms; GPU-bound
+  throughput under machine load: orbit 23-61 fps, pan ~60, slider 16-41, section sweep 13-28 (details in
+  `frontend/README.md`). Fixed during measurement: per-Model dynamic environment maps (continuous renders),
+  camera.transform jitter (endless renders), hover scene.pick (54-88 ms).
+- known gaps: slider/section throughput below 30 fps in some loaded runs (GPU-bound, not CPU); TimeDomainContext syncs
+  cursor + click-to-select, no shared zoom/brush; 3D Tiles path untested against a real tileset (library has none);
+  no human visual review. Open requests: none.
+
+## integration-reviewer | review | round 2 (v0.4) after the four `done` entries
+- 1 Ownership: PASS. `check_ownership.py --since INDEX` -> "OK: 135 changed file(s)"; per-owner grouping (ml 21,
+  frontend 71, backend 23, scenario 18, shared 2) matches each agent's `done` file list; analytics/** now ml-engineer.
+- 2 Contract: PASS. `export_contract.py --check` up to date; `pytest tests/contract` 35 passed; `schema.d.ts` identical
+  to a fresh `openapi-typescript` (project flags + prettier); all 26 frontend paths are contract paths via openapi-fetch.
+- 3 Backend: PASS. `pytest tests -q` 263 passed, 1 xfailed (pre-existing test_research), 0 skipped (53 min under load);
+  `ruff check .` clean. Gateway :8020 on temp SQLite (scheduler off): 5 assets seeded; create asset 201; auto code PZ-07;
+  dup code 409; delete RL-01 (in use) 409; delete 204 then 404; unknown asset/route 404 problem+json.
+- 3b New endpoints: PASS (functional). synthesis 200 (cold 84.6 s loaded / warm 1.2 s), unknown sensor 404; alerts 53
+  episodes / 7 events, inverted since/until 422; ack with note 200 -> GET shows acknowledged_by + acknowledgement_note
+  "checked on site"; unknown alert 404, missing acknowledged_by 422; model-library 8 entries, bad asset_type 422;
+  external-models POST 201 (unknown library_id 422, scale 0 422, unknown asset 404), GET /model lists it, DELETE 204
+  then 404; /static/models/<glb> 200 model/gltf-binary (magic "glTF"); 5 traversal variants all 404.
+  behaviour cold: **FAIL vs target** -> R-review-1 (41 s in-process / 54-57 s gateway on an idle machine; 155-159 s
+  under load; warm 2.7 s).
+- 4 Frontend: PASS. typecheck, lint (0 warnings), `npm test -- --run` 7 files / 65 tests, build all exit 0; gateway
+  serves `/`, `/assets/demo-dam`, `?view=behaviour`, `/dev/components` as SPA with new bundle. Cesium: requestRenderMode +
+  maximumRenderTimeChange Infinity kept; no CallbackProperty; section planes updated in place (`applySection`, rAF
+  coalesced) on BIM, water, external models and globe; underground = translucency + collision off + undergroundColor;
+  verticalExaggeration with datum; orbit via lookAtTransform, symmetric pitch limit, cancelFlight + 0.8 s flights;
+  view cube on camera.changed (percentageChanged 0.01); external models via Model.fromGltfAsync / Cesium3DTileset,
+  diffed by id, credits overlay. BIM is now Model (not Primitive) for clipping (justified). Self-reported slider/section
+  fps below 30 under load is not verified here. Viz: 13 D3/SVG components, used by AnalysisTab, AlertsView,
+  BehaviourView and ComponentCatalogue. Fixture nit -> R-review-7.
+- 5 Licences: PASS. 8 manifest entries: 5 Poly Haven CC0-1.0, 3 GNI BIM CC-BY-4.0, each with licence_url, quoted
+  licence, attribution, source_url; ALLOWED_LICENCES = CC0 / CC BY 3.0, 4.0 / ODbL; `fetch_model_library.py --verify`
+  8/8 ok and independent sha256sum matches all 8 pinned hashes (licence pages not re-fetched by me).
+- 6 umap_lite: PARTIAL / FAIL (labelling). Core UMAP pieces present (kNN, rho/sigma, fuzzy union, a/b fit, negative
+  sampling SGD, transform); simplified: PCA init, batched per-epoch averaged updates, 200 epochs, global sigma floor,
+  rho kept in transform, no comparison test. Called "the same algorithm" / plain "UMAP" -> R-review-4; unused
+  umap-learn in requirements -> R-review-8.
+- 7 Methods vs skill: mostly PASS. Lloyd HI (5 % grid), Zuecco ratio (documented scale), signed area, 3-index
+  consensus; QRA via linprog HiGHS + sorted quantiles + split/adaptive conformal + pinball/Winkler/CRPS/PIT/reliability;
+  5 synthesis checks (whiteness + calibration criteria relaxed but documented); MSPC T2/SPE with empirical 99 % limits,
+  EWMA 0.2, RBC (correct Alcala-Qin form), Dunia-Qin reconstruction with limits recomputed, raw readings untouched
+  (test + code); GMM by BIC 2-8. FAIL: lag bootstrap 10-39 resamples, wall-clock dependent -> R-review-3.
+- 8 Test integrity: PASS with one weak assertion. No new skip/xfail/only; model-library skip only when files are
+  missing (none skipped here); test_dam_ground_truth changes are justified count updates (R8) and the RCA test checks
+  all 18 instruments again. Weak: tests/ml/test_ground_truth.py:46-49 `detected >= 1` -> R-review-5; backend round-2
+  endpoint tests run on placeholder analytics -> R-review-6.
+- 9 Early-warning honesty: STATUS numbers match eval/analytics_report.md exactly, and `validation --quick` (to a
+  scratch file) reproduces RCA, EW and forecast numbers. Real picture: the warning comes before the first health ALERT in
+  only 4 of 26 detected event/seed cases (dam drain s11 +10, mine dewater s11 +3, lake s7 +2/+8); the median is about
+  -7 d; metro EV-OVERDIG -219/-186/-201, EV-LEAK missed on dev. Not in the report: MSPC SPE is beyond its limit on 98.5 %
+  (dam) / 94.5 % (metro) of post-reference days, every WATCH escalates to ALERT the same day, and demo-metro model
+  health says "healthy" -> R-review-2.
+- 10 Code quality: FAIL (minor). Dead placeholder analytics in services/analytics/service.py:284-500 -> R-review-6.
+  No TODO/FIXME, no secrets, legacy web/ gone.
+- requests filed: R-review-1..5 (ml-engineer), R-review-6 (backend-engineer), R-review-7 (frontend-engineer),
+  R-review-8 (integrator). Server on :8020 stopped, temp DB deleted; port 8000 not touched.
+
+## ml-engineer | started | round 2 follow-up: R-review-1..5
+- fixing behaviour cold latency (profile first), MSPC model health / ALERT escalation / report rows, fixed lag bootstrap
+  counts, umap_lite labelling + umap-learn comparison test, stronger dam EW assertion; then regenerate the report.
+
+## frontend-engineer | done | round 2 follow-up: R-review-7 (behaviour method text, UMAP (approx.) label)
+- fixture: `frontend/src/mocks/analyticsFixtures.ts` behaviour `method` now uses the backend wording from
+  `src/sensorsense/analytics/behaviour.py`, plus details from its docstring: "PCA + UMAP embeddings of window features
+  (UMAP: approximate numpy implementation umap_lite); Gaussian-mixture clusters (components by BIC, 2-8) ...". No k-means.
+- UI: the projection toggle and the scatter title read "UMAP (approx.)" (shared `PROJECTION_LABEL` / `PROJECTION_NOTE` in
+  `frontend/src/components/viz/utils.ts`, used by BehaviourView and /dev/components). When UMAP is selected, a tooltip
+  and a note under the scatter explain that it is an approximate numpy implementation of UMAP (umap_lite) and is for
+  display only (clusters and transitions come from PCA). The API `method` string is shown as-is under the scatter
+  (BehaviourView "Method" disclosure; catalogue line) instead of only in a title tooltip. The UI does not copy any
+  method text that the API already provides.
+- checks (frontend/): `npm run typecheck` OK, `npm run lint` OK (0 warnings), `prettier --check src` OK, `vite build` OK.
+  `npm test -- --run`: 57/65 passed. The 8 failures were 5 s timeouts in gallery, sensors and AlertsView tests that this
+  change does not touch. The machine was heavily loaded (setup 92 s, build 5 m 26 s). Rerunning those 3 files with
+  `--testTimeout=30000` passed 29/29, including the updated BehaviourView test. Known gap: under heavy load the default
+  5 s test timeout is tight.
+- ownership: `python scripts/check_ownership.py --since INDEX` -> OK. Ports 8000/5173 not touched.
+- files changed: frontend/src/mocks/analyticsFixtures.ts, frontend/src/components/viz/utils.ts,
+  frontend/src/components/viz/EmbeddingScatter.tsx (doc comment), frontend/src/features/asset/BehaviourView.tsx,
+  frontend/src/features/asset/asset.css, frontend/src/features/dev/ComponentCatalogue.tsx,
+  frontend/src/features/asset/flows.test.tsx; coordination/REQUESTS.md (R-review-7 answer), coordination/STATUS.md.
+
+## backend-engineer | done | R-review-6: placeholder analytics moved out of production
+- `services/analytics/service.py`: synthesis / behaviour / alert history call ml-engineer's entry points via
+  `ml.require(...)` only; there is no fallback any more. A missing module gives a 503 problem+json (`Unavailable`,
+  new in `services/common/errors.py`). The background evaluator logs and skips behaviour when it is unavailable.
+- `services/analytics/ml.py`: `SENSORSENSE_ML_PLACEHOLDERS` removed, `available()` replaced by `require()`.
+- `tests/backend/fakes.py`: the former placeholders as test doubles + `fake_ml_entry`; `tests/backend/test_round2.py`
+  fixture `placeholders` monkeypatches `ml.entry`. New real-path tests: `test_real_alert_history_and_ack` (15 s),
+  `test_missing_analytics_module_is_503`; `test_synthesis_with_installed_analytics` asserts real output.
+- run: `PYTHONUTF8=1 PYTHONPATH=src .venv/Scripts/python.exe -m pytest tests/backend tests/contract -q`
+  -> 124 passed (13 min). ruff on services/ + tests/backend clean; `ruff check .` has 1 E501 in
+  `src/sensorsense/analytics/behaviour.py:43` (ml-engineer's file, in progress). check_ownership: OK.
+- known gap: synthesis endpoint tests are slow (real ~55-70 s per sensor on a cold cache).
+- files: src/sensorsense/services/analytics/service.py, src/sensorsense/services/analytics/ml.py,
+  src/sensorsense/services/common/errors.py, tests/backend/fakes.py, tests/backend/test_round2.py,
+  coordination/REQUESTS.md, coordination/STATUS.md.
+
+## ml-engineer | done | round 2 follow-up: R-review-1..5 (answers inline in REQUESTS.md)
+- R-review-1 behaviour latency: profiled (cProfile); exact speed-ups only: vectorised `window_features` (A/B lake
+  4.41 -> 0.30 s, dam 3.77 -> 0.11 s, max diff 2e-14), reconstructed share via cumsum, memoised
+  `baseline.design_matrix`, one power per edge in umap_lite. Outputs identical before/after on dam/lake/metro seed 7.
+  Fresh process, machine at 100 % load: dam 61.5 -> 27.0 s wall (34.4 -> 17.7 s CPU), lake 56.7 -> 15.8, metro
+  45.1 -> 19.2. Near-idle after: assess lake 3.6-4.3 s, dam 6.5-7.7 s; whole process lake 6-7 s, dam 10-12 s.
+- R-review-2 MSPC honesty (no rolling reference, no retuning): model health notes + `mspc_exceedance` shares,
+  > 20 % post-reference exceedance -> degraded; ALERT only on an EWMA exceedance starting within 14 d of the WATCH;
+  report: MSPC share + model-health columns, false warnings per episode, unaffected named (n/N).
+  Numbers (dev seed, T2/SPE/EWMA beyond limit after reference): dam 57/99/100 %, mine 87/93/96, lake 81/93/100,
+  metro 99/96/100, airport 83/89/91. Consequence: no ALERT anywhere; got worse: dam dev 2/2 -> 1/2 (EV-EROSION
+  missed), dam s23 1/2, all seeds 24/27 detected (was 26/27), warning before first health ALERT in 3/24 cases.
+- R-review-3 lag bootstrap: fixed counts CCF 100 / Granger 100 / DTW 30 (last 1200 pairs) / LightGBM 30 (40 trees),
+  no time budget, reproducible; Granger via Frisch-Waugh-Lovell, DTW inner loop on floats (exact). Cold lag up to
+  27 s (hourly rainfall), cold synthesis GN-01 27 s near-idle, warm 0.01 ms (memo).
+- R-review-4 umap_lite labelled approximate (docstring lists differences; behaviour `method` string);
+  tests/ml/test_umap_lite.py vs umap-learn (importorskip): trustworthiness 0.969 vs 0.973, kNN overlap 0.602 vs 0.610.
+- R-review-5 dam EW test asserts n_events == 2, detected == 1, EV-DRAIN clean, <= 1 false episode.
+- checks: `pytest tests/ml tests/backend/test_analytics_api.py tests/backend/test_dam_ground_truth.py
+  tests/backend/test_round2.py` 100 passed (15 min, loaded machine); ruff clean; check_ownership OK;
+  `validation` full run 333 s (4 workers), `--quick` 245 s; eval/analytics_report.md regenerated (full run).
+- files: src/sensorsense/analytics/{behaviour,baseline,lag,umap_lite,__init__}.py, src/sensorsense/validation.py,
+  tests/ml/{test_ground_truth,test_methods,test_umap_lite(new)}.py, eval/analytics_report.md.
+- for frontend (R-review-7): method text now "PCA + UMAP (approximate numpy implementation, umap_lite) embeddings";
+  new optional response fields `mspc_exceedance` (behaviour) and `bootstrap_note` (lag) are extras (Open models).
+
+## ml-engineer | started | round 3: rolling guarded behaviour/MSPC reference (analytics-methods 6.9)
+- diagnosing the frozen-reference MSPC drift first, then moving-window PCA with refits, guard band, exclusion guard,
+  slow_drift vs the frozen model, self-monitoring extras, dev-seed W/U/G choice, frozen vs rolling report.
+
+## ml-engineer | done | round 3: rolling guarded behaviour/MSPC reference (analytics-methods 6.9)
+- diagnosis (dev seed 7, days between the end of the first-year reference and the first structural onset; table in
+  eval/analytics_report.md "Why the frozen MSPC drifted"). Two input/limit causes, both fixed at the source:
+  (1) the MSPC reference used in-sample HST residuals; live residuals of unaffected instruments are 1.58-2.39x larger
+  (RMS); vs cross-validated residuals 0.78-1.24x. (2) in-sample PCA limits: with residual time constants of ~40 d a
+  year holds few independent samples, so the small principal directions are underestimated and the SPE limit is far
+  too tight. Frozen-model exceedance on those days: (a) round-2 inputs + limits 75-98 %, (b) CV residuals + in-sample
+  limits 10-92 %, (c) CV residuals + CV limits 0-13 %. Seasonal terms: annual harmonics explain only 0.24-0.33 of the
+  live residual (minor). Correlation change |d corr| 0.06-0.65 (mostly sampling noise of the wander). Metro is a
+  third case: excavation stops at the end of the baseline year, the HST excavation terms extrapolate, and CV-01 /
+  PZ-01 / IN-02 / TM-01 residuals drift to 3-7 sigma (open issue, HST refit; the guard keeps it out of the reference).
+- design: `baseline.cv_residuals` (6 blocks, 15 d buffers; `fit_baseline` output unchanged, verified identical);
+  `behaviour.residual_matrix` uses them, standardised by the out-of-sample sigma. `fit_mspc` limits (and EWMA limits,
+  reconstructed-set limits) from cross-validated statistics. `rolling_reference`: moving-window PCA, refit every U d
+  on [t-G-W, t-G). Guard (never MSPC): days inside an early warning known by the refit (from departure start, causal);
+  sensor-days at health ALERT, quality fault, correction or missing (cell level, pairwise covariance; < 60 clean days
+  -> that instrument's covariance kept from the previous model); < 120 usable days -> previous model kept and
+  `retrain_recommended`. Day-level ALERT exclusion would freeze the reference for good: 96-100 % of post-reference
+  days carry some ALERT on lake/metro/airport. Frozen first-year model kept: features/RBC, clusters and `slow_drift`
+  (30-day mean vs frozen reference >= 4 sigma, moving away over 3 refits). Embeddings + GMM stay frozen (they define a
+  transition, and their warnings feed the guard; a rolling cluster reference would relabel a persistent change).
+  `assess(ad, window_days=14, reference="rolling"|"frozen")` (default rolling, signature compatible).
+- parameters (dev seed only): W 365, U 30, G 60, MIN 120, DRIFT_SIGMAS 4 (3 gave 8 unexplained flags vs 4);
+  tried W/U/G 365/30/60, 365/14/60, 365/60/60, 365/30/30, 365/30/90, 270/30/60, 180/30/60, 180/14/30 (grid table in
+  the report). Also retuned on dev because the residual scale changed: SIGNIFICANT_Z 4.0 -> 3.0 (out-of-sample sigma;
+  2.5 and health-sigma variants worse), escalation: MSPC run may start from 14 d before the members' departure.
+- results (report "Early warning totals"): frozen vs rolling, dev | held-out: detected 9/9 vs 9/9 | 17/18 vs 17/18
+  (round 2: 24/27 overall); false-warning episodes 2 vs 2 | 3 vs 3; ALERT rows 8 vs 9 | 16 vs 19 (round 2: 0);
+  pre-onset exceedance T2/SPE 1/3 % vs 8/8 % | 0/0 % vs 2/4 % (round 2: 89-100 % post-reference); warning before
+  the first health ALERT 1/9 vs 1/9 | 0/17 vs 0/17, median lead -15 d (round 2: 3/24). Dam dev: drain WATCH
+  2026-06-15 (+ALERT), 36 d after the first IN-02 ALERT and 6 d after the PZ-03/SW-01 ALERT (was 1 d before);
+  erosion +1 d; 0 false episodes (was 1).
+- regressions, plainly: (1) the rolling reference is NOT better than the frozen one once inputs and limits are fixed;
+  pre-onset exceedance is higher on mine dev (SPE 6 %), lake (7-8 %), metro (29-39 %: the guard keeps the HST drift out,
+  so it stays flagged). (2) Warnings come later relative to the health ALERT (1/26 first vs 3/24): departures are now
+  measured in out-of-sample sigma, while the health check still uses the in-sample sigma (and so also raises false
+  ALERTs on unaffected instruments, e.g. lake IN-01, metro IN-02/PZ-01/TM-01 from day 1 after the reference).
+  (3) metro held-out s23 misses EV-OVERDIG (incident inside the reference year).
+- timing: cold `behaviour.assess` 4.4-5.2 s (machine ~20 % load); 17.8-25.5 s wall with 10 concurrent assessments +
+  backend tests (100 % CPU). `validation` full 290 s (4 workers), `--quick` 135 s.
+- extras (Open model, no contract change): `reference_policy` (window dates, refits, kept, excluded days by reason,
+  sensor-days, history), `slow_drift`, `mspc_exceedance.clean_*` + `.frozen`. ModelHealth (strict) carries the active
+  window in reference_start/end and notes. Backend: persisted `behaviour/14` caches from before this change are stale.
+- checks: `pytest tests/ml` 36 passed; backend test_analytics_api + test_dam_ground_truth + test_round2 71 passed;
+  ruff clean; check_ownership OK.
+- tests: new tests/ml/test_reference.py (CV limits vs in-sample, CV residuals, guard excludes injected alert period
+  day- and cell-level and causally, guard band vs slow ramp 0.77 vs 0.23 + slow_drift flags it, determinism, dam
+  self-monitoring, frozen contract). Updated test_ground_truth.py: dam detects 2/2, 0 false episodes, 2 ALERTs
+  (stronger); drain warning bound weakened to <= 7 d after the PZ-03/SW-01 ALERT (reason in the test docstring).
+- files: src/sensorsense/analytics/behaviour.py, src/sensorsense/analytics/baseline.py, src/sensorsense/validation.py,
+  tests/ml/test_reference.py (new), tests/ml/test_ground_truth.py, eval/analytics_report.md, coordination/STATUS.md.
+- open: HST baseline uses in-sample sigma (health) and cannot follow regime changes (metro excavation end); a
+  guarded HST refit would affect health/RCA and lead scoring, so not done this round.
+
+## 2026-11-25 backend-engineer - done: analytics code fingerprint on persisted caches
+- problem: persisted analytics results (`meta` rows `cache:<asset>:<name>`) and the persisted asset status
+  (`asset.status_cache`) were keyed only by data version, so after the round-3 analytics changes existing
+  databases kept serving stale status/behaviour/alert results across restarts.
+- fix (no schema migration): new `sensorsense.services.common.fingerprint.analytics_fingerprint()` = first 16
+  hex of sha256 over `sensorsense/analytics/*.py` (sorted, CRLF-normalised) + `sensorsense.__version__`,
+  computed once per process (`set_fingerprint()` override for tests). It is stored in the cached JSON
+  (`"code"` field of meta cache rows; `status_cache` is now `{"__analytics_fingerprint__": fp, "rows": {...}}`).
+  A row with another or no fingerprint (all rows written before this change) is a miss and gets overwritten
+  on the next computation. Function signatures of `load_cached_result`/`save_cached_result`/`cached_status`/
+  `save_status` unchanged.
+- test: `tests/backend/test_round2.py::test_persisted_caches_keyed_by_analytics_fingerprint` (result, behaviour
+  endpoint and status cached under fingerprint A are not served under B; recomputed and rewritten with B).
+- checks: `pytest tests/backend/test_round2.py tests/backend/test_analytics_api.py tests/contract` 79 passed;
+  ruff clean (services, tests/backend); check_ownership OK.
+- files: src/sensorsense/services/common/fingerprint.py (new), src/sensorsense/services/assets/service.py,
+  tests/backend/test_round2.py, coordination/STATUS.md.
+
+## ml-engineer | started | round 4: explainable, trustworthy behaviour output (analytics-methods 7)
+- DepartureMatrix, FeatureChange (physics terms), BehaviourFinding, BehaviourSummary, TrackRecord (verdicts arg) from
+  `behaviour.assess`; validation rows + example headlines in eval/analytics_report.md; tests in tests/ml.
+
+## 2026-11-25 backend-engineer - started: alert verdicts (round 4)
+- migration 0003 (`alert_ack.verdict`), ack endpoint stores/returns verdict, behaviour gets the asset's
+  verdicts (only when `assess` accepts `verdicts`), cache key includes a verdict hash; fakes + tests.
+
+## 2026-11-25 frontend-engineer - started: round 4 (TimeBar redesign, TimeSeriesChart, Behaviour view)
+- regenerated `frontend/src/api/schema.d.ts` (BehaviourSummary/Finding, FeatureChange, DepartureMatrix,
+  TrackRecord, AlertAck.verdict, AlertEpisode.verdict); building against MSW fixtures first.
+
+## ml-engineer | interface-ready | round 4: explainable behaviour output
+- `sensorsense.analytics.behaviour.assess(ad, window_days=14, reference="rolling", verdicts=None)` now also
+  returns the contract fields `summary` (BehaviourSummary), `findings` (BehaviourFinding + FeatureChange),
+  `departure` (DepartureMatrix) and `track_record` (TrackRecord), plus the extra `departure_policy` (Open model).
+- `verdicts`: {alert_id: "confirmed" | "false_alarm" | "known_cause"}; alert_id = the behaviour AlertEpisode id
+  (`alerts._hid("asset", "behaviour", warning_id)`, i.e. the `al-...` id from alert_history) or the EarlyWarning
+  id. Used only when the asset has no ground-truth events (basis `analyst_verdicts`); applied to the memoised result,
+  so passing verdicts costs no recomputation. Without verdicts and events -> basis `none`.
+- `BehaviourFinding.related_alert_ids` are real AlertEpisode ids (health episodes of the finding's instruments,
+  the linked behaviour episode, overlapping MSPC episodes); `warning_id` = linked EarlyWarning id or null.
+- implementation: new `src/sensorsense/analytics/explain.py` (numbers in the `done` entry). Persisted
+  `behaviour/14` caches are stale again (the backend fingerprint covers analytics/*.py, so they refresh).
+
+## 2026-11-25 backend-engineer - done: alert verdicts feed the behaviour track record (round 4)
+- db: migration `migrations/versions/0003_alert_ack_verdict.py` adds nullable `alert_ack.verdict` (String(16));
+  `AlertAckRow.verdict`. Applies on a fresh SQLite DB and on an existing 0002 schema (existing acks kept,
+  verdict NULL); downgrade to 0002 works. Startup (`init_db`) applies it automatically.
+- API: `POST /assets/{id}/alerts/{alert_id}/ack` stores `verdict`; episodes in `GET /alerts` and the ack response
+  carry it. Re-ack: an explicit verdict (incl. `null`) replaces the stored one, an omitted `verdict` keeps it.
+  Invalid verdict -> 422 problem+json (contract Literal).
+- behaviour: `behaviour_of` reads the asset's stored verdicts (`analytics.service.asset_verdicts`) and passes
+  `verdicts={alert_id: verdict}` to `analytics.behaviour.assess` only when its signature accepts it
+  (`ml.accepts`, inspect.signature). With verdicts the cache key (memo + persisted `cache:<asset>:behaviour/<w>/v<hash>`)
+  includes a 12-hex sha256 of the sorted verdicts, so a new/changed verdict recomputes behaviour without a
+  data-version bump. With no verdicts, or an `assess` without the parameter, the key is unchanged (`behaviour/<w>`).
+  ml-engineer's `assess` does not take `verdicts` yet -> nothing changes until it does; no backend change needed then.
+- fakes: `fake_assess(ad, window_days, verdicts=None)` returns contract-valid `summary`, `findings`, `departure`,
+  `track_record` (basis `analyst_verdicts` from the verdicts) and records calls in `FAKE_ASSESS_CALLS`.
+- tests: new tests/backend/test_verdicts.py (round trip incl. change/keep/clear, 422 for 4 invalid values,
+  cache invalidation on changed verdict + persisted across restart + no version bump, old-signature assess
+  called without verdicts and not recomputed, hash order-independence, migration fresh + from 0002).
+- checks: `pytest tests/backend tests/contract` 135 passed; ruff clean; check_ownership OK.
+- known gap: persisted behaviour rows per verdict hash accumulate in `meta` until the asset's data version
+  changes or it is deleted (small; one row per distinct verdict set).
+- files: migrations/versions/0003_alert_ack_verdict.py (new), src/sensorsense/db/models.py,
+  src/sensorsense/services/analytics/{repository.py,service.py,ml.py}, tests/backend/fakes.py,
+  tests/backend/test_verdicts.py (new), coordination/STATUS.md.
+
+## 2026-11-25 frontend-engineer - done: round 4 (TimeBar redesign, TimeSeriesChart, Behaviour view)
+- contract: `frontend/src/api/schema.d.ts` regenerated (`npm run gen:api` + prettier) with BehaviourSummary,
+  BehaviourFinding, FeatureChange, DepartureMatrix, TrackRecord, AlertAck.verdict, AlertEpisode.verdict;
+  aliases in `api/types.ts` (+ `Verdict`); hook `useFindingVerdict` (one POST AlertAck{verdict} per
+  related alert id, patches the alerts cache, marks /behaviour stale without refetch).
+- 1. TimeBar (`features/workspace/TimeBar.tsx` + `timebarModel.ts`): labelled "Date shown in 3D"; driver
+  selector with units (unit of the asset's driver sensor, else default) remembered per asset
+  (localStorage `sensorsense:timebar-driver:<asset>`); selected sensor's reading or residual (toggle) as a
+  lighter second line; alert-episode lane (ALERT red / WATCH amber, other sensors dimmed when one is selected)
+  and ground-truth incident diamonds, all buttons that jump the 3D date; month ticks; play/speed kept.
+  Cursor, slider value and readouts are updated imperatively from the store subscription (rAF-coalesced),
+  so dragging/playback does not re-render the bar.
+- 2. `components/viz/TimeSeriesChart.tsx` (+ `timeseries.ts` helpers): d3/SVG lines + band, drag = zoom,
+  shift+drag / overview strip / shift+wheel = pan, ctrl(cmd)+wheel = zoom at cursor, double-click / "Reset
+  zoom" / key 0 = full range, + / - / arrows, presets 30 d / 90 d / 1 y / All, crosshair tooltip (every series,
+  residual + sigma, band, active alerts, nearby events), amber shading where the reading leaves the band,
+  alert-episode lane, event markers, legend toggles, optional `linkZoom` through TimeDomainContext
+  (`createZoomChannel`), min/max decimation above 2 samples/px. Used for reading vs expected (Overview tab;
+  band = expected +/- 2 robust sigma of residuals, alert episodes, incidents, changepoints), the Data quality
+  tab (raw readings, opens on the checked window) and the finding evidence. Chart.js and react-chartjs-2 removed.
+- 3. `features/asset/BehaviourView.tsx` restructured: Status (summary card: status, since, headline,
+  departed/total meter, model-health badge with notes on hover/click) -> Findings (`FindingCard`: headline,
+  level, since, confidence + reasons, FeatureChange rows "before -> after unit" with z bar, sensor chips select
+  + fly to in 3D, suggested checks, "Show evidence" opens the sensor's TimeSeriesChart from 90 d before to
+  60 d after the finding start, verdict buttons posting AlertAck{verdict} for every related alert id, name
+  remembered, 409/422 shown inline) -> Where and when (`DepartureHeatmap`: sensor x window grouped by zone,
+  threshold outlined, hover tooltip, keyboard arrows/Enter, click selects the sensor and moves the 3D date;
+  checkbox "Colour sensors in 3D by departure on the date shown" = new SensorLayer mode + legend overlay with
+  "Back to status colours") -> Track record (`TrackRecordCard`, basis label "Validated against simulated
+  incidents" / "Based on your verdicts" / "No history yet") -> Advanced (collapsed: warnings, self-corrections,
+  T2/SPE control charts + contributions, PCA/UMAP map, cluster swimlane, each with a one-line caption).
+  "How to read this" popover; computing state shows elapsed time and the typical step (~30 s budget).
+- /dev/components: TimeSeriesChart (two charts sharing zoom), FindingCard (with evidence + verdict),
+  DepartureHeatmap, TrackRecordCard (3 bases).
+- mocks: `mocks/behaviourFixtures.ts` (dam example "Downstream toe: seepage and PZ-03 rising, no longer
+  following reservoir level since 27 Aug 2026", related alert ids from `buildAlerts`), ack handler stores the
+  verdict, /behaviour turns stored verdicts into an `analyst_verdicts` track record on assets without
+  ground truth; `readingsSeries` moved to `mocks/fixtures.ts`.
+- tests (+9, 76 total): `components/viz/timeseries.test.tsx` (drag zoom then Reset zoom restores the domain;
+  presets, keyboard, double-click; legend toggle; decimation keeps extremes; clamp/zoom/outside runs),
+  `features/asset/round4.test.tsx` (FindingCard renders changes + reports verdict; no verdict buttons without
+  related alerts; BehaviourView posts AlertAck{verdict:'confirmed'} for all 3 related alerts, needs a name,
+  shows the verdict, chips fly to the sensor, evidence chart opens; 409 inline; TimeBar driver selector with
+  units remembered per asset; episode/incident markers jump the date; month ticks). Vitest `testTimeout`
+  raised to 15000 (a slow-but-correct flow timed out at 5 s while the machine was at 100 % CPU).
+- commands: `cd frontend && npm run typecheck && npm run lint && npm test -- --run && npm run build`
+  (all pass; build -> frontend/dist). Mocks: `npm run dev:mock`.
+- measured (headless Chrome 158, 1440x900, production mock bundle, CPU 100 % from other jobs): chart hover
+  59.8 fps (p95 frame gap 20 ms, handler p50 1.6 ms); ctrl+wheel zoom 49 fps (max gap 35 ms, 0 frames > 50 ms);
+  shift+wheel pan 59 fps; drag-zoom mouseup -> next frame 18.5 ms; time-bar sweep 240 days 30 fps (status
+  colours) / 31 fps (departure colours), input handler p50 0.8 ms, max gap 61-63 ms (Cesium render bound, as
+  in round 2). Idle 3D: requestRenderMode unchanged; the departure layer only restyles on day/toggle change.
+- open / mock-only: summary, findings, departure, track_record and AlertEpisode.verdict are exercised against
+  MSW fixtures only (backend/ML in progress); the UI tolerates them missing (null/[]) with explicit notes.
+  The reading band is frontend-derived (contract `Series` has no interval). Verdict note text is fixed
+  ("Verdict on finding: ..."). Findings without `related_alert_ids` cannot take a verdict (shown as such).
+  Departure colouring in 3D needs the Behaviour view to have loaded once for the asset.
+- files: frontend/src/api/{schema.d.ts,types.ts,hooks/analytics.ts}; frontend/src/components/viz/
+  {TimeSeriesChart.tsx,timeseries.ts,DepartureHeatmap.tsx,departure.ts,FindingCard.tsx,TrackRecordCard.tsx,
+  findingText.ts,core.tsx,utils.ts,index.ts,viz.css,timeseries.test.tsx}; frontend/src/features/analytics/
+  {AnalyticsTabs.tsx,charts.ts}; frontend/src/features/asset/{BehaviourView.tsx,AlertsView.tsx,ackName.ts,
+  timeDomain.ts,asset.css,flows.test.tsx,round4.test.tsx}; frontend/src/features/workspace/{TimeBar.tsx,
+  timebarModel.ts,DepartureLegend.tsx,WorkspacePage.tsx,workspaceStore.ts,workspace.css};
+  frontend/src/features/viewer3d/SensorLayer.tsx; frontend/src/features/dev/ComponentCatalogue.tsx;
+  frontend/src/mocks/{behaviourFixtures.ts,analyticsFixtures.ts,fixtures.ts,handlers.ts};
+  frontend/src/test/setup.ts; frontend/vite.config.ts; frontend/package.json; frontend/package-lock.json;
+  frontend/README.md; coordination/STATUS.md.
+
+## ml-engineer | done | round 4: explainable, trustworthy behaviour output (analytics-methods 7)
+- `behaviour.assess(ad, window_days=14, reference="rolling", verdicts=None)` returns `summary`, `findings`,
+  `departure`, `track_record` (+ extra `departure_policy`); validates against `BehaviourAssessment` (tested).
+  New module `analytics/explain.py`.
+- departure: 7 physics features per (instrument, window) in engineering units (level, trend unit/month,
+  driver_sensitivity e.g. kPa/m on the main driver, response_lag days (vectorised daily CCF, not the hourly lag
+  module, for cold time), noise, autocorrelation, driver_correlation); robust z vs the instrument's own reference;
+  score = geometric mean of the two largest |z|; rolling guarded reference (W 365 / G 60 / refit 30 d, guard = health
+  ALERT, fault, reconstruction, missing, known warning); first-year windows scored out-of-sample (16 blocks);
+  threshold = pooled 99th pct of those (dam 4.84, mine 5.64, lake 4.36, metro 7.66, airport 4.67). Score and
+  threshold chosen on dev seed 7 only (RMS-top-2, 2nd-largest, level-weighted, 97.5 % compared).
+- findings: coupled departures (behaviour.coupled; within 45 d of the finding start; a renewed departure continues
+  within 90 d); storm-only scatter departures after rainfall beyond the reference max are kept apart (WATCH/low,
+  "likely storm response"). Headline from the strongest changes; confidence + reasons (instrument count/kinds,
+  persistence, MSPC top contributors, health ALERT, cluster transition, data quality, model health); warning_id;
+  related_alert_ids = real AlertEpisode ids (health, behaviour, MSPC); suggested checks = fitting RCA hypotheses +
+  field checks.
+- track record: ground_truth (synthetic events) / analyst_verdicts (verdicts arg, alert id or warning id) / none;
+  counts identical to the early-warning table on all 15 asset-seeds.
+- validation (eval/analytics_report.md "Behaviour findings totals" + per type + example headlines): dev 8/9 events
+  have a finding, 8/9 right zone, affected named 22/34, physics terms 12/19, headline fits 7/9, 3/19 findings match no
+  event; held-out 16/18, 16/18, 44/68, 25/38, 14/18, 6/29. Misses: metro EV-OVERDIG (inside the reference year) on all
+  seeds. Late: dam EV-DRAIN finding 62-69 d after the first onset (warning 2026-06-15, finding 06-22); metro EV-LEAK
+  54-68 d (19 on s11).
+- timing: cold assess dam 9.5 s, lake 6.5 s (quiet machine); 17-30 s under heavy load (other agents running; the
+  round-3 pipeline alone took 27 s under the same load). validation full (no grid) 332 s, 4 workers.
+- checks: pytest tests/ml 45 passed, tests/backend 100 passed; ruff clean; check_ownership OK.
+- files: src/sensorsense/analytics/explain.py (new), src/sensorsense/analytics/behaviour.py,
+  src/sensorsense/validation.py, tests/ml/test_explain.py (new), eval/analytics_report.md, coordination/STATUS.md.
+- limitations: the report was regenerated with --no-grid (the round-3 W/U/G grid table is not in it this time);
+  finding match window in the scorer is 90 d after onset (delay column shows lateness).
+
+## integration-reviewer | review | round 4 (TimeBar, TimeSeriesChart, explainable behaviour, verdicts)
+- Ownership: PASS. `check_ownership.py --since INDEX` -> "OK: 161 changed file(s)". Round-4 files claimed in the three `done`
+  entries (ml: explain.py, behaviour.py, validation.py, test_explain.py, report; backend: 0003, db/models.py,
+  services/analytics/*, fakes, test_verdicts; frontend: viz/*, asset/*, workspace/*, SensorLayer, mocks) all map to the claimer.
+- Contract: PASS. `export_contract.py --check` up to date; tests/contract in the 180 below; frontend calls only typed
+  openapi-fetch paths; the UI uses no undeclared (extra) behaviour field.
+- Python: PASS. `pytest tests/ml tests/backend tests/contract -q` 180 passed (15 min under load); `ruff check .` clean.
+- Frontend: PASS with a flaky test. typecheck, lint (0 warnings) and build all exit 0; `npm test -- --run` 75/76: round4.test.tsx:117
+  `findByRole` timed out at the default 1 s under load, and passes alone (6/6) -> R-review-13.
+- E2E (gateway :8021, temp SQLite, scheduler off, no MSW): PASS. 5 assets seeded; GET demo-dam/behaviour cold 49.0 s
+  (machine loaded: pytest and validation running), warm 0.15 s; validates as BehaviourAssessment; summary, 5 findings,
+  departure 15 x 104 (= windows), threshold 4.845, track_record ground_truth 2/2 confirmed, 0 false, 0 missed. Ack with
+  verdict "confirmed" on al-40b5d5ff397d (a related id of the drain finding) 200 -> GET /alerts shows verdict + by + note;
+  "maybe" 422 problem+json; unknown id 404 problem+json; re-ack without verdict keeps it. Re-GET behaviour 0.77 s, basis
+  still ground_truth (correct, demo asset); analyst_verdicts path unit-tested (tests/ml/test_explain.py:108,
+  tests/backend/test_verdicts.py:121). SPA `/`, `/assets/demo-dam`, deep link with query -> index.html; bundle 200.
+- Mock vs real: shapes match (same generated types); semantic mismatches -> R-review-14b; verdict fan-out -> R-review-12.
+- ML scoring honesty: PARTIAL. 30 d vs 90 d match window: dev 6/9 vs 8/9 found (zone 6 vs 8), held-out 14/18 vs 16/18.
+  The gap is dam EV-DRAIN (62-69 d late, all seeds) and airport s7 (31 d). Per-type tables show the delay, but the totals do not.
+  The delay is taken from the highest-ranked finding, not the earliest. Sensor-overlap requirement: no change. Thresholds
+  and score choices: dev seed 7 only (documented; no held-out use found) -> R-review-10.
+- Method text: FAIL. departure_policy says RMS but the code uses a geometric mean -> R-review-9.
+- Headlines: PARTIAL. The physics and zones are right for every matched event, and confidence fits the evidence (no "high"
+  single-instrument finding). Problems: the metro summary leads with a telemetry-fault WATCH/low and says "1 of 13" while an
+  ALERT/high finding exists; the dam summary's since and headline dates disagree; IN-01 telemetry noise counts as evidence; the
+  first instrument of an event is split off as "instrument fault as likely"; two dam findings share one verdict
+  target -> R-review-11.
+- Frontend review: PASS. TimeSeriesChart: drag box-zoom, shift-drag / overview / shift-wheel pan, ctrl-wheel zoom at the cursor (rAF-coalesced,
+  passive:false), double-click / Reset / key 0, presets 30 d / 90 d / 1 y / All with aria-pressed, crosshair tooltip with
+  residual, min/max decimation, tested. TimeBar: "Date shown in 3D" label, driver select with units, episode lane + incident
+  diamonds jump the date, rAF imperative cursor. 3D departure colouring: PointPrimitiveCollection mutated in place,
+  cached Color ramp, rAF-coalesced store subscription, requestRender only on change. Chart.js / react-chartjs-2 gone
+  (no imports, not in package.json or the lock). A11y gaps (56 tab stops before the slider; heatmap cell not announced) -> R-review-14a.
+- Backend: PASS. 0003 on 0002 with an existing ack -> verdict NULL, row kept; downgrade to 0002 drops the column, keeps
+  the row, version 0002; re-upgrade OK. Persisted rows `cache:demo-dam:behaviour/14` and `.../behaviour/14/v39f5b1ae5868`
+  both carry code fingerprint d4a9148147fc3069 = analytics_fingerprint() (a stale fingerprint is a miss, tested in test_round2).
+- Requests filed: R-review-9..11 (ml-engineer), R-review-12..14 (frontend-engineer). Nothing for backend-engineer.
+- Cleanup: the gateway on :8021 has been stopped and the port is free; scratch files are only in the session scratchpad.
+
+## ml-engineer | started | R-review-9..11 (method text, scorer honesty, headline quality)
+- scope: analytics/explain.py, validation.py, tests/ml/test_explain.py, eval/analytics_report.md. Dev seed 7 only for any rule choice.
+
+## 2026-11-25 frontend-engineer - done: R-review-12, R-review-13, R-review-14 (verdict targets, flaky test, a11y, real-shaped mocks)
+- R-review-12: verdicts are posted to and read from the finding's `source == "behaviour"` episodes only
+  (resolved through GET /alerts). Health alerts are never re-acked, and an existing acknowledgement on a behaviour episode keeps
+  its name and note. A shared target is warned about on both cards. A finding without a behaviour episode says so and has no
+  buttons. Works for both shared and one-to-one targets (R-review-11d). New: `frontend/src/features/asset/findingVerdict.ts`.
+- R-review-13: `configure({ asyncUtilTimeout: 10_000 })` in `src/test/setup.ts`.
+- R-review-14a: TimeBar marker lane = one tab stop (`role="toolbar"`, roving tabindex, arrows/Home/End). The
+  DepartureHeatmap announces the focused cell (sensor, zone, window, score vs threshold) in a polite live region.
+- R-review-14b: mocks aligned with the real demo-dam response (`beh_cold.json`): `al-<hex>` / `ew-<hex>` / `bf-<hex>` ids,
+  shared related ids, thresholds 4.4-7.7, z clipped at +-25, negative leads (-17.5 / -33), and `summary.since` = the earliest
+  finding (not the headline date). FindingCard z bar is sqrt-scaled to 25 σ and marks clipped values.
+- Checks (frontend/): `npm run typecheck` 0, `npm run lint` 0 warnings, `npx prettier --check src` clean,
+  `npm test -- --run` 9 files / 82 tests passed, `npm run build` OK. `check_ownership.py --since INDEX`: OK (162 files).
+- Known gap: when another person already acknowledged a behaviour episode, the verdict is stored under their name,
+  because AlertAck has no `verdict_by`. A contract field would be needed (integrator) if verdict authorship matters.
+- Files changed: frontend/src/features/asset/{findingVerdict.ts (new), BehaviourView.tsx, round4.test.tsx},
+  frontend/src/api/hooks/analytics.ts, frontend/src/components/viz/{FindingCard.tsx, DepartureHeatmap.tsx, viz.css,
+  viz.test.tsx}, frontend/src/features/workspace/TimeBar.tsx, frontend/src/mocks/{behaviourFixtures.ts,
+  analyticsFixtures.ts, handlers.ts}, frontend/src/test/setup.ts.
+
+## ml-engineer | done | R-review-9..11 (method text, scorer honesty, headline quality; answers inline in REQUESTS.md)
+- R-review-9: `departure_policy.text` now says "geometric mean of the two largest |z|" (constant
+  `explain.SCORE_COMBINER`, tested).
+- R-review-10: `validation.explain_eval` scores the earliest finding that shares an affected instrument (in
+  [onset - 14 d, onset + 90 d]). Instrument overlap is required, the "matching no event" check is bounded the same
+  way, and data-quality findings are excluded. The totals table adds found / zone within 30 d plus median / max delay,
+  and its caption lists every finding later than 30 d.
+- R-review-11: rank = ALERT, confidence, instrument count. The summary leads with the top *open* finding (open = above
+  threshold within the last 4 windows), and `since` = its start. A quality-faulted instrument (spikes / step / flatline in
+  its run span) is not evidence: it appears as a caveat or as a WATCH/low data-quality finding, which the summary does not count. A lone instrument is merged into a
+  multi-instrument finding (<= 60 d before or while active) when linked by a shared warning, the same zone or a coupled
+  kind; an MSPC-only link gives a "probably related to finding X" reason. Each warning episode is assigned to exactly
+  one finding, so behaviour AlertEpisode ids are never shared (frontend R-review-12: post verdicts to the source ==
+  "behaviour" ids only). The storm is named by its peak day (dam: 22 Jul, inside EV-STORM; was 17 Jul = threshold crossing).
+- totals before (old scorer + findings) -> after:
+  dev 8/9 found 90 d (8 zone) -> 8/9 (8); within 30 d 6/9 (reviewer's check) -> 6/9; median / max delay
+  n/a -> 24 / 69 d; physics 12/19 -> 11/19; headline 7 -> 6; matching no event 3/19 -> 3/15.
+  held-out 16/18 (16) -> 15/18 (15); within 30 d 14/18 -> 13/18; median / max 23 / 69 d; physics 25/38 -> 24/38;
+  headline 14 -> 13; no event 6/29 -> 5/25.
+  Got better: dam s7 EV-EROSION 4/4 affected in one ALERT/high finding; metro EV-LEAK delay 68 -> 19 d (s7) and
+  54 -> 19 d (s23), physics 2/2.
+  Got worse: dam s7 EV-EROSION is now scored on the earlier WATCH/low storm finding (SW-02, -3 d, physics 0/4). Lake
+  s11 EV-EROSION is missed: the coupled-kind merge pulled in SM-01 (not affected) 42 d early, so the finding starts
+  19 d before the onset. That is a held-out result and was not retuned.
+  Still late: dam EV-DRAIN 69 / 62 / 69 d.
+- checks: pytest tests/ml + tests/backend 151 passed, 1 failed: `tests/backend/test_verdicts.py::
+  test_migration_0003_on_fresh_database` expects alembic head 0003, but backend added
+  `migrations/versions/0004_alert_ack_verdict_author.py` today at 16:11 (not analytics; for backend-engineer).
+  ruff clean; check_ownership OK. validation full (--no-grid, 3 seeds) 693 s under load.
+- files: src/sensorsense/analytics/explain.py, src/sensorsense/validation.py, tests/ml/test_explain.py (+7 tests),
+  eval/analytics_report.md, coordination/REQUESTS.md (answers), coordination/STATUS.md.
+
+## 2026-11-25 frontend-engineer - done: verdict_by / verdict_at follow-up (R-review-12)
+- `npm run gen:api` regenerated `frontend/src/api/schema.d.ts` from contracts/openapi.json (AlertEpisode.verdict_by, verdict_at).
+- Verdicts are posted with the analyst's own remembered name. The other person's name and note are no longer re-sent. On an
+  already-acknowledged behaviour episode the note is empty: the backend keeps their acknowledgement and appends a non-empty note
+  as "<by>: <note>", and empty means nothing is appended. Unacknowledged episodes get "Verdict on finding: <headline>".
+- The verdict author/date come from `verdict_by` / `verdict_at`, falling back to `acknowledged_by` on an older server. Shown as
+  "Verdict: Confirmed by Ana, 25 Nov 2026" on FindingCard and on alert rows (AlertTimeline tooltip, its "Show data"
+  table Verdict column, AlertsView detail panel). Shared formatter `verdictText` in components/viz/findingText.ts.
+- MSW ack handler mirrors `services/analytics/repository.py::upsert_ack`: verdict -> verdict_by/verdict_at; existing ack +
+  verdict keeps name/time/note and appends the note; re-ack without verdict keeps the verdict.
+- Tests: new round4 test (engineer pre-acks the behaviour episode, Ana posts "False alarm": body {Ana, '', false_alarm},
+  episode keeps Site engineer + note, verdict_by Ana, card shows the verdict; a second verdict with a note appends
+  "Bo: Logger fixed"), and verdict_by precedence in the unit tests. viz.test checks the AlertTimeline Verdict column.
+- Checks (frontend/): typecheck 0, lint 0 warnings, prettier clean, `npm test -- --run` 9 files / 84 tests passed,
+  `npm run build` OK. check_ownership: OK (164 files).
+- Files changed: frontend/src/api/schema.d.ts, frontend/src/features/asset/{findingVerdict.ts, BehaviourView.tsx,
+  AlertsView.tsx, round4.test.tsx}, frontend/src/components/viz/{findingText.ts, index.ts, FindingCard.tsx,
+  AlertTimeline.tsx, viz.test.tsx}, frontend/src/mocks/handlers.ts.
+
+## 2026-11-25 backend-engineer - done: verdict authorship (AlertEpisode.verdict_by / verdict_at)
+- Migration `0004` (head): nullable `alert_ack.verdict_by` (String 80) and `verdict_at` (DateTime tz); reversible
+  (downgrade drops both and keeps rows). Model `AlertAckRow` updated.
+- POST /assets/{id}/alerts/{alert_id}/ack: a body that carries `verdict` (also an explicit null) sets
+  verdict_by = acknowledged_by and verdict_at = now. Not yet acknowledged -> ack name/time/note from the body as before.
+  Already acknowledged + verdict -> the existing ack name/time/note are kept, and a non-empty body note is appended as
+  "<author>: <note>" on a new line. No verdict field -> unchanged (re-ack overwrites name/time/note, verdict and its author kept).
+  GET /alerts and the ack response return both fields.
+- Behaviour cache is still keyed by the verdict hash (alert_id -> verdict only), so a new or changed verdict recomputes,
+  and the same verdict from a different person is a cache hit (tested).
+- Frontend: the R-review-12 known gap is now closed. A verdict on someone else's acknowledgement no longer overwrites it.
+- Tests: new tests/backend/test_verdict_author.py (the three cases, the null clear, note appending, cache, and 0004 upgrade and
+  downgrade on an existing 0003 DB with data). test_verdicts.py fresh-DB test now upgrades to 0003, then to head (0004).
+- Checks: `pytest tests/backend tests/contract` 143 passed; `ruff check .` clean; `check_ownership.py --since INDEX` OK.
+- Files: migrations/versions/0004_alert_ack_verdict_author.py (new), src/sensorsense/db/models.py,
+  src/sensorsense/services/analytics/{repository.py, service.py}, tests/backend/test_verdict_author.py (new),
+  tests/backend/test_verdicts.py.
+
+## 2026-11-25 frontend-engineer - started: round 5 UI/UX overhaul (frontend-ux "Round 5")
+- Scope: frontend/** only. Monitor / Investigate / Replay modes, calm status header, Replay panel (no footer timeline),
+  progressive-disclosure Investigate panel, ISA-101 neutral-normal tokens, gallery tiles, per-asset prefs + URL state.
+- Design note: frontend/docs/UX_ROUND5.md. No API changes planned.
+
+## 2026-11-25 frontend-engineer - done: round 5 UI/UX overhaul (Monitor · Investigate · Replay)
+- Design note: frontend/docs/UX_ROUND5.md (Shneiderman, NN/g progressive disclosure, ISA-101, Trimble 4D Control
+  and iTwin.js timeline docs as inspiration; audit; before/after IA; decisions).
+- Asset opens on the CURRENT state (latest day), with no footer timeline. A mode switch in the header:
+  Monitor (calm "All normal" / "N instruments need attention" header with top 1-3 cards over the model) ·
+  Investigate (home: needs attention, active alerts, on-demand behaviour findings; one focused panel per sensor or
+  finding: summary (status, why, what to check) -> zoomable chart -> "More analysis" (root cause, lag/hysteresis/
+  forecast, data quality, settings); alert history and behaviour statistics stay reachable under "More analysis")
+  · Replay (its own panel: play/pause, step, prev/next event, speed, Loop / Stop at end, period presets + dates,
+  alert/incident jump list, synced mini chart, Back to now). Leaving Replay restores now. Outside Replay, a chip
+  "3D shows <date> · Back to now" appears whenever a chart or alert moved the 3D date.
+- Visual system: OK is neutral grey in pills and 3D points (ISA-101), WATCH amber / ALERT red with icon + text;
+  tokens for 8 px spacing, type scale, status-normal; .btn-sm ≥ 28 px; focus ring visible in forced colours.
+  Gallery tile = name, type, status, one-line reason; coordinates/updated on hover or focus.
+- State: URL `mode`, `sensor`, `tab`, `finding`, `view`, `at` (replay date, written when paused). Per-asset
+  prefs (mode, x-ray, ground, instrument list) in localStorage; Replay is never restored from prefs, only from a URL.
+  Old links (?view=, ?sensor=, ?tab=lag) still work.
+- Checks (frontend/, sequential): typecheck 0, lint 0 warnings, prettier clean, `npm test -- --run` 10 files /
+  97 tests passed (new src/features/workspace/round5.test.tsx: 16 tests; TimeBar tests moved to ReplayPanel),
+  `npm run build` OK. check_ownership: OK. No API changes, no requests filed.
+- Measured (one headless Chrome 158 with hardware GPU on :9333, mock dev server on :4317, both stopped afterwards):
+  idle Monitor 0 WebGL draw calls/s (3 windows), 0 after Back to now; hover sweep 60.3 fps (max frame 17 ms);
+  Replay playback at 16x 60.3 fps (max 17.1 ms), 0 long tasks, replay-panel DOM mutations 3 from React vs
+  963 imperative paints (no React render per frame). An earlier run under SwiftShader (software GL) gave 4 fps playback (GPU-bound).
+- Files: frontend/docs/UX_ROUND5.md (new), frontend/README.md, frontend/src/app/theme.css,
+  frontend/src/components/components.css, frontend/src/api/hooks/analytics.ts (useBehaviour `enabled`),
+  frontend/src/features/workspace/{WorkspacePage.tsx, workspaceStore.ts, HoverTooltip.tsx, workspace.css,
+  modes.ts (new), attention.ts (new), StatusHeader.tsx (new), TimeChip.tsx (new), round5.test.tsx (new),
+  TimeBar.tsx (deleted)}, frontend/src/features/replay/{ReplayPanel.tsx, replayModel.ts, TrackCanvas.tsx,
+  replay.css} (new), frontend/src/features/investigate/{InvestigatePanel.tsx, investigate.css} (new),
+  frontend/src/features/sensors/{SensorDetail.tsx, detailTabs.ts}, frontend/src/features/analytics/AnalyticsTabs.tsx
+  (ReadingChart extracted), frontend/src/features/asset/{BehaviourView.tsx (FindingsSection exported),
+  round4.test.tsx}, frontend/src/features/gallery/{AssetTile.tsx, gallery.css}, frontend/src/features/viewer3d/colors.ts.
+- Known gaps / deferred: no human visual review or contrast tool run beyond tokens (the amber text uses the
+  existing mix); the 360 px layout was only checked in CSS (status header moves below the Inspect button), not in a browser;
+  findings in Investigate use the 14-day window (the dock's Behaviour view still offers 7/30 d); the replay
+  mini chart has no zoom (the full TimeSeriesChart is in Investigate); the ComponentCatalogue was not
+  restyled; no keyboard shortcut to toggle modes; the Report mode from the skill is not built.
+
+## 2026-11-28 frontend-engineer - done: round 5 integrator visual-review fixes (6 items)
+1. Fly-to framing: new `frontend/src/features/viewer3d/framing.ts` (`flyRange`: ~3x the host element's largest
+   size, clamped 60-250 m; without a host element 1/3 of the asset size, same clamp; `FLY_PITCH` -35 deg). Used by
+   CameraRig for every fly request (the "Fly to" button, finding chips, list "F"/double-click), orbit and free modes. Opening an
+   attention card no longer flies at all. Tests: 2 in round5.test.tsx.
+2. Renamed the top-left "Inspect" overlay to "View tools", with a tooltip (section planes, navigation, see-through
+   ground, exaggeration).
+3. Driver instruments are neutral grey (#a3aab2) and are marked by a thick white ring (outline 3.5 px), not by colour.
+   OK points are #6f7780. Only WATCH/ALERT use colour.
+4. "Alert level 100.00" is now "Alert threshold 100.0 kPa" (value + unit, with the tooltip "An ALERT is raised when the
+   reading crosses this value"). It is hidden when no threshold is set (the Overview tab shows "none set").
+5. Replay "Alerts and incidents" rows wrap to 2 lines (no overlap: flex-shrink 0). The full text is in a `title`
+   tooltip and in the accessible name.
+6. Investigate chart: a new `compact` prop on ChartFrame/VizBaseProps puts the legend above the plot and clamps the
+   caption to one line, with the full text in its tooltip and in the plot's aria-describedby.
+- Checks (sequential): typecheck 0, lint 0 warnings, prettier clean, `npm test -- --run` 10 files / 99 tests,
+  build OK, check_ownership OK.
+- Screenshots retaken (one headless Chrome on :9333 + mock Vite on :4317, both stopped): scratchpad shots/2-monitor.png,
+  3-replay.png, 5-investigate-sensor.png, 5b-investigate-flyto.png. Idle after fly-to 0 draw calls/s. In the retake,
+  Monitor showed 11 draw calls/s during a cold first load (Vite dependency optimisation still running). The earlier
+  steady-state runs measured 0.
+- Files: frontend/src/features/viewer3d/{framing.ts (new), CameraRig.tsx, colors.ts, SensorLayer.tsx, InspectPanel.tsx},
+  frontend/src/features/sensors/SensorDetail.tsx, frontend/src/features/analytics/AnalyticsTabs.tsx,
+  frontend/src/components/viz/{core.tsx, viz.css}, frontend/src/features/replay/{ReplayPanel.tsx, replay.css},
+  frontend/src/features/workspace/round5.test.tsx.
+- Note: the mock sensors have no host_element, so the screenshot used the asset-size fallback (60 m on Alpine Dam).
+  Host-based framing is covered by the unit test only.

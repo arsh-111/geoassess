@@ -14,8 +14,9 @@ description: Protocol for SensorSense agents working in parallel in one reposito
 - Edit **only** files matching your globs in `coordination/ownership.json`. Everything else is
   read-only for you, including the contracts.
 - Need something from another area? Append a request to `coordination/REQUESTS.md`
-  (format in that file) and keep going with a local workaround inside your own area
-  (e.g. a mock, an adapter, a feature flag). Never "quickly fix" another agent's file.
+  (format in that file) with a collision-free ID `R-<agent>-<n>` (e.g. `R-backend-2`), numbered
+  per agent, because global numbers collide when agents file at the same time. Keep going with
+  a local workaround inside your own area (e.g. a mock, an adapter, a feature flag). Never "quickly fix" another agent's file.
 - When you publish something others depend on (an interface, a command, a running server),
   append an `interface-ready` entry with exact module paths / commands.
 - Check `REQUESTS.md` for items addressed to you at each milestone; answer inline

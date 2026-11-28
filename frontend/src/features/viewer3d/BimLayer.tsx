@@ -1,103 +1,112 @@
 import { useEffect } from 'react';
-import {
-  Color,
-  ColorGeometryInstanceAttribute,
-  GeometryInstance,
-  PerInstanceColorAppearance,
-  Primitive,
-  type Matrix4,
-} from 'cesium';
+import { Cartesian3, Color, DirectionalLight, Matrix4, type Model } from 'cesium';
 import { useCesium } from 'resium';
-import type { BimElement, BimModel } from '../../api/types';
+import type { BimElement } from '../../api/types';
 import { useWorkspace } from '../workspace/workspaceStore';
-import { meshGeometry } from './geometry';
+import { buildGlb, hexToRgb, type GltfMesh } from './gltf';
+import { bindFrame, bindSection, createSectionPlanes } from './inspection';
+import { isGround, loadLocalModel } from './localModel';
 
 export interface ElementPickId {
   kind: 'element';
-  id: string;
-  name: string;
-  pickable: boolean;
+  group: 'structure' | 'ground';
 }
 
 const XRAY_ALPHA = 0.2;
+const UNDERGROUND_ALPHA = 0.25;
+
+function meshesOf(els: BimElement[]): GltfMesh[] {
+  return els.map((el) => {
+    const [r, g, b] = hexToRgb(el.color);
+    return {
+      name: el.id,
+      positions: el.mesh!.positions,
+      indices: el.mesh!.indices,
+      color: [r, g, b, Math.min(1, Math.max(0.05, el.opacity))],
+    };
+  });
+}
 
 /**
- * Static BIM meshes: one batched Primitive for opaque elements, one for natively
- * translucent ones, and (lazily, on first use) one translucent batch for x-ray mode.
- * Geometry is built once per model; x-ray only toggles `show`.
+ * Static BIM meshes as two in-memory glTF Models built once per model: "structure" and
+ * "ground" (IfcGeographicElement). Model (unlike Primitive) supports ClippingPlaneCollection
+ * with edge highlight, so section planes work. X-ray / underground only change the model
+ * colour alpha; exaggeration only changes the modelMatrix. No per-frame work.
  */
-export function BimLayer({ model, enu }: { model: BimModel; enu: Matrix4 }) {
+export function BimLayer({ elements, enu }: { elements: BimElement[]; enu: Matrix4 }) {
   const { viewer } = useCesium();
 
   useEffect(() => {
     if (!viewer) return;
     const scene = viewer.scene;
-    const meshEls = model.elements.filter((e) => e.mesh && e.mesh.indices.length >= 3);
+    let cancelled = false;
+    const meshEls = elements.filter((e) => e.mesh && e.mesh.indices.length >= 3);
+    const groups = [
+      { group: 'structure' as const, els: meshEls.filter((e) => !isGround(e)) },
+      { group: 'ground' as const, els: meshEls.filter(isGround) },
+    ].filter((g) => g.els.length);
 
-    const make = (els: BimElement[], alpha: (e: BimElement) => number, translucent: boolean) => {
-      if (!els.length) return null;
-      const instances = els.map((el) => {
-        const id: ElementPickId = {
-          kind: 'element',
-          id: el.id,
-          name: el.name,
-          pickable: el.pickable ?? true,
-        };
-        return new GeometryInstance({
-          geometry: meshGeometry(el.mesh!),
-          id,
-          attributes: {
-            color: ColorGeometryInstanceAttribute.fromColor(
-              Color.fromCssColorString(el.color).withAlpha(alpha(el)),
-            ),
-          },
-        });
-      });
-      return scene.primitives.add(
-        new Primitive({
-          geometryInstances: instances,
-          appearance: new PerInstanceColorAppearance({
-            translucent,
-            closed: false,
-            faceForward: true,
-          }),
-          asynchronous: false,
-          modelMatrix: enu,
-        }),
-      ) as Primitive;
+    // Fixed light from the south-west above the asset: consistent shading at any clock time.
+    const lightDir = Matrix4.multiplyByPointAsVector(
+      enu,
+      Cartesian3.normalize(new Cartesian3(0.45, 0.6, -1), new Cartesian3()),
+      new Cartesian3(),
+    );
+    scene.light = new DirectionalLight({ direction: Cartesian3.normalize(lightDir, lightDir) });
+
+    const loaded: { group: 'structure' | 'ground'; model: Model }[] = [];
+    const unsubs: (() => void)[] = [];
+
+    const alphaFor = (group: 'structure' | 'ground') => {
+      const { xray, underground } = useWorkspace.getState();
+      if (xray) return XRAY_ALPHA;
+      if (group === 'ground' && underground) return UNDERGROUND_ALPHA;
+      return 1;
     };
-
-    const opaque = make(
-      meshEls.filter((e) => e.opacity >= 1),
-      () => 1,
-      false,
-    );
-    const translucent = make(
-      meshEls.filter((e) => e.opacity < 1),
-      (e) => e.opacity,
-      true,
-    );
-    let xray: Primitive | null = null;
-
-    const applyXray = (on: boolean) => {
-      if (on && !xray) xray = make(meshEls, (e) => Math.min(e.opacity, XRAY_ALPHA), true);
-      if (opaque) opaque.show = !on;
-      if (translucent) translucent.show = !on;
-      if (xray) xray.show = on;
+    const applyLook = () => {
+      for (const l of loaded) {
+        const a = alphaFor(l.group);
+        if (l.model.color?.alpha !== a) l.model.color = Color.WHITE.withAlpha(a);
+      }
       scene.requestRender();
     };
-    applyXray(useWorkspace.getState().xray);
+
+    void Promise.all(
+      groups.map(async (g) => {
+        const id: ElementPickId = { kind: 'element', group: g.group };
+        const model = await loadLocalModel(buildGlb(meshesOf(g.els)), id, () => cancelled);
+        if (!model || viewer.isDestroyed()) return;
+        const clip = createSectionPlanes();
+        model.clippingPlanes = clip;
+        scene.primitives.add(model);
+        loaded.push({ group: g.group, model });
+        unsubs.push(
+          bindFrame(enu, (frame) => {
+            model.modelMatrix = frame;
+            scene.requestRender();
+          }),
+          bindSection(clip, scene),
+        );
+        model.readyEvent.addEventListener(() => scene.requestRender());
+        applyLook();
+      }),
+    ).catch((err: unknown) => {
+      console.error('BIM model failed to load', err);
+    });
+
     const unsub = useWorkspace.subscribe((s, prev) => {
-      if (s.xray !== prev.xray) applyXray(s.xray);
+      if (s.xray !== prev.xray || s.underground !== prev.underground) applyLook();
     });
 
     return () => {
+      cancelled = true;
       unsub();
+      unsubs.forEach((u) => u());
       if (viewer.isDestroyed()) return;
-      for (const p of [opaque, translucent, xray]) if (p) scene.primitives.remove(p);
+      for (const l of loaded) scene.primitives.remove(l.model);
       scene.requestRender();
     };
-  }, [viewer, model, enu]);
+  }, [viewer, elements, enu]);
 
   return null;
 }

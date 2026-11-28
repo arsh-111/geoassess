@@ -6,36 +6,44 @@ import type {
   AssetPage,
   AssetStatus,
   AssetSummary,
+  AlertAck,
+  AlertEpisode,
   Changepoints,
   Driver,
-  Forecast,
+  ExternalModel,
+  ExternalModelCreate,
   Health,
-  HysteresisResult,
-  LagResult,
   Problem,
   QualityReport,
   RootCause,
   Sensor,
   SensorCreate,
   SensorUpdate,
-  Series,
 } from '../api/types';
 import {
-  DAYS,
   assetTypes,
   buildAsset,
   buildTimeline,
   counts,
-  driverSeries,
   kindInfo,
   overall,
-  residualSeries,
+  readingsSeries,
   seeds,
   sensorKinds,
   timestamps,
   toKindInfo,
   type MockAsset,
 } from './fixtures';
+import {
+  buildAlerts,
+  buildBehaviour,
+  buildForecast,
+  buildHysteresis,
+  buildLag,
+  buildSynthesis,
+  modelLibrary,
+} from './analyticsFixtures';
+import { boxMesh, buildGlb, type GltfMesh } from '../features/viewer3d/gltf';
 
 const BASE = '*/api/v1';
 const CODE_RE = /^[A-Z]{2,3}-\d{2,3}$/;
@@ -43,10 +51,56 @@ const CODE_RE = /^[A-Z]{2,3}-\d{2,3}$/;
 // ------------------------------------------------------------------ in-memory database
 let db = new Map<string, MockAsset>();
 let latencyMs = 0;
+/** Acknowledgements per alert id (alerts are derived, acks are state). */
+let acks = new Map<
+  string,
+  Pick<
+    AlertEpisode,
+    | 'acknowledged_by'
+    | 'acknowledged_at'
+    | 'acknowledgement_note'
+    | 'verdict'
+    | 'verdict_by'
+    | 'verdict_at'
+  >
+>();
+let modelSeq = 0;
 
 export function resetMockDb(options: { latencyMs?: number } = {}) {
   latencyMs = options.latencyMs ?? 0;
   db = new Map(seeds.map((s, i) => [s.id, buildAsset(s, i)]));
+  acks = new Map();
+  modelSeq = 0;
+}
+
+function alertsOf(a: MockAsset) {
+  const t = buildAlerts(a.detail.id, a.sensors);
+  t.episodes = t.episodes.map((e) => {
+    const ack = acks.get(e.id);
+    return ack ? { ...e, acknowledged: true, ...ack } : e;
+  });
+  return t;
+}
+
+/** Generated placeholder geometry for mock library models (served as GLB). */
+function libraryGlb(id: string) {
+  const grey: [number, number, number, number] = [0.55, 0.57, 0.6, 1];
+  const yellow: [number, number, number, number] = [0.9, 0.62, 0.05, 1];
+  const white: [number, number, number, number] = [0.85, 0.86, 0.88, 1];
+  const meshes: GltfMesh[] =
+    id === 'tower-crane'
+      ? [
+          boxMesh('base', [-3, -3, 0], [3, 3, 2], grey),
+          boxMesh('mast', [-1, -1, 2], [1, 1, 42], yellow),
+          boxMesh('jib', [-12, -0.8, 40], [38, 0.8, 42], yellow),
+          boxMesh('counterweight', [-12, -1.5, 37], [-7, 1.5, 40], grey),
+        ]
+      : [
+          boxMesh('container-1', [-6, -1.25, 0], [6, 1.25, 2.6], white),
+          boxMesh('container-2', [-6, 1.35, 0], [6, 3.85, 2.6], white),
+          boxMesh('container-3', [-6, -1.25, 2.7], [6, 1.25, 5.3], [0.2, 0.45, 0.8, 1]),
+        ];
+  return buildGlb(meshes);
 }
 resetMockDb();
 
@@ -128,41 +182,6 @@ function nextCode(a: MockAsset, prefix: string) {
     if (!a.sensors.some((s) => s.code === code)) return code;
   }
   return `${prefix}-999`;
-}
-
-function seriesFor(a: MockAsset, s: Sensor): Series {
-  const ts = timestamps();
-  if (s.kind === 'level_gauge') {
-    const lvl = driverSeries('water_level', 7);
-    const values = lvl.map((v) =>
-      a.detail.type === 'dam' ? a.detail.datum_level + v : a.detail.datum_level + 3 + (v - 30) / 4,
-    );
-    return { sensor_code: s.code, unit: s.unit, freq: 'D', timestamps: ts, values, expected: null };
-  }
-  if (s.role === 'driver') {
-    return {
-      sensor_code: s.code,
-      unit: s.unit,
-      freq: 'D',
-      timestamps: ts,
-      values: driverSeries('rainfall', 8),
-      expected: null,
-    };
-  }
-  const z = residualSeries(s.code, s.status);
-  const expected = ts.map((_, i) => 50 + 20 * Math.sin((2 * Math.PI * (i - 20)) / 365));
-  const values = expected.map((e, i) => {
-    const zi = z[i];
-    return zi === null || zi === undefined ? null : Math.round((e + zi * 4) * 100) / 100;
-  });
-  return {
-    sensor_code: s.code,
-    unit: s.unit,
-    freq: 'D',
-    timestamps: ts,
-    values,
-    expected: expected.map((e) => Math.round(e * 100) / 100),
-  };
 }
 
 const wait = () => (latencyMs > 0 ? delay(latencyMs) : Promise.resolve());
@@ -377,7 +396,7 @@ export const handlers = [
     const a = getAsset(params.assetId);
     if (!a) return notFoundAsset(params.assetId);
     const s = getSensor(a, params.code);
-    return s ? HttpResponse.json(seriesFor(a, s)) : notFoundSensor(params.code);
+    return s ? HttpResponse.json(readingsSeries(a, s)) : notFoundSensor(params.code);
   }),
 
   http.get(`${BASE}/assets/:assetId/sensors/:code/health`, async ({ params }) => {
@@ -462,21 +481,7 @@ export const handlers = [
   http.get(`${BASE}/assets/:assetId/sensors/:code/lag`, async ({ params, request }) => {
     await wait();
     const driver = (new URL(request.url).searchParams.get('driver') ?? 'rainfall') as Driver;
-    const body: LagResult = {
-      code: String(params.code),
-      driver,
-      resolution: 'h',
-      lag_hours: driver === 'rainfall' ? 36 : 6,
-      accepted: true,
-      agreement: 'strong',
-      agreeing_methods: ['xcorr', 'impulse_response'],
-      methods: {
-        xcorr: { lag_hours: 36 },
-        impulse_response: { lag_hours: 34 },
-        granger: { lag_hours: 48 },
-      },
-    };
-    return HttpResponse.json(body);
+    return HttpResponse.json(buildLag(String(params.code), driver));
   }),
 
   http.get(`${BASE}/assets/:assetId/sensors/:code/changepoints`, async ({ params }) => {
@@ -495,48 +500,169 @@ export const handlers = [
   http.get(`${BASE}/assets/:assetId/sensors/:code/hysteresis`, async ({ params, request }) => {
     await wait();
     const load = (new URL(request.url).searchParams.get('load') ?? 'water_level') as Driver;
-    const ts = timestamps().slice(-120);
-    const loadValues = ts.map((_, i) => 30 + 6 * Math.sin((2 * Math.PI * i) / 60));
-    const body: HysteresisResult = {
-      code: String(params.code),
-      load,
-      metrics: { loop_area: 12.4, rising_slope: 1.8, falling_slope: 1.3, lag_days: 3 },
-      descriptions: { loop_area: 'Area enclosed by the load-response loop' },
-      n_cycles: 2,
-      loop: {
-        load: loadValues,
-        response: loadValues.map((v, i) => 40 + 1.5 * v + 3 * Math.cos((2 * Math.PI * i) / 60)),
-        timestamps: ts,
-      },
-      note: null,
-    };
-    return HttpResponse.json(body);
+    return HttpResponse.json(buildHysteresis(String(params.code), load));
   }),
 
   http.get(`${BASE}/assets/:assetId/sensors/:code/forecast`, async ({ params, request }) => {
     await wait();
     const horizon = Number(new URL(request.url).searchParams.get('horizon_hours') ?? 72);
-    const origin = Date.parse(timestamps()[DAYS - 1] ?? '');
-    const points = Array.from({ length: horizon / 6 }, (_, i) => {
-      const h = (i + 1) * 6;
-      const yhat = 60 + h * 0.05;
-      return {
-        timestamp: new Date(origin + h * 3_600_000).toISOString(),
-        horizon_hours: h,
-        yhat,
-        lower: yhat - 2 - h * 0.03,
-        upper: yhat + 2 + h * 0.03,
+    return HttpResponse.json(buildForecast(String(params.code), horizon));
+  }),
+
+  http.get(`${BASE}/assets/:assetId/sensors/:code/synthesis`, async ({ params }) => {
+    await wait();
+    const a = getAsset(params.assetId);
+    if (!a) return notFoundAsset(params.assetId);
+    const s = getSensor(a, params.code);
+    return s ? HttpResponse.json(buildSynthesis(s)) : notFoundSensor(params.code);
+  }),
+
+  http.get(`${BASE}/assets/:assetId/alerts`, async ({ params }) => {
+    await wait();
+    const a = getAsset(params.assetId);
+    return a ? HttpResponse.json(alertsOf(a)) : notFoundAsset(params.assetId);
+  }),
+
+  http.post(`${BASE}/assets/:assetId/alerts/:alertId/ack`, async ({ params, request }) => {
+    await wait();
+    const a = getAsset(params.assetId);
+    if (!a) return notFoundAsset(params.assetId);
+    const body = (await request.json()) as Partial<AlertAck>;
+    const by = (body.acknowledged_by ?? '').trim();
+    if (!by || by.length > 80)
+      return validation([
+        { loc: ['body', 'acknowledged_by'], msg: 'Name is required (1-80 characters)' },
+      ]);
+    const ep = alertsOf(a).episodes.find((e) => e.id === params.alertId);
+    if (!ep) return problem(404, 'Not Found', `No alert '${String(params.alertId)}'.`);
+    const note = (body.note ?? '').trim();
+    if (note.length > 500)
+      return validation([{ loc: ['body', 'note'], msg: 'Note must be at most 500 characters' }]);
+    // Same semantics as the backend (`services/analytics/repository.py::upsert_ack`):
+    // - a verdict (value or explicit null) records verdict_by = body name, verdict_at = now;
+    // - not yet acknowledged: the acknowledgement comes from the body;
+    // - already acknowledged + verdict: name, time and note are kept, a non-empty note is
+    //   appended as "<by>: <note>";
+    // - already acknowledged, no verdict: re-acknowledgement, the stored verdict is kept.
+    const now = new Date().toISOString();
+    const hasVerdict = 'verdict' in body;
+    let ack: NonNullable<ReturnType<typeof acks.get>>;
+    if (!ep.acknowledged)
+      ack = {
+        acknowledged_by: by,
+        acknowledged_at: now,
+        acknowledgement_note: note || null,
+        verdict: null,
+        verdict_by: null,
+        verdict_at: null,
       };
-    });
-    const body: Forecast = {
-      code: String(params.code),
-      method: 'conformal-ridge',
-      coverage_target: 0.9,
-      origin: new Date(origin).toISOString(),
-      latest: 60,
-      points,
+    else if (!hasVerdict)
+      ack = {
+        acknowledged_by: by,
+        acknowledged_at: now,
+        acknowledgement_note: note || null,
+        verdict: ep.verdict ?? null,
+        verdict_by: ep.verdict_by ?? null,
+        verdict_at: ep.verdict_at ?? null,
+      };
+    else {
+      const prev = (ep.acknowledgement_note ?? '').trim();
+      const line = note ? `${by}: ${note}` : '';
+      ack = {
+        acknowledged_by: ep.acknowledged_by ?? by,
+        acknowledged_at: ep.acknowledged_at ?? now,
+        acknowledgement_note:
+          (line
+            ? prev
+              ? `${prev}
+${line}`
+              : line
+            : prev) || null,
+        verdict: ep.verdict ?? null,
+        verdict_by: ep.verdict_by ?? null,
+        verdict_at: ep.verdict_at ?? null,
+      };
+    }
+    if (hasVerdict)
+      ack = { ...ack, verdict: body.verdict ?? null, verdict_by: by, verdict_at: now };
+    acks.set(ep.id, ack);
+    return HttpResponse.json({ ...ep, acknowledged: true, ...ack });
+  }),
+
+  http.get(`${BASE}/assets/:assetId/behaviour`, async ({ params, request }) => {
+    await wait();
+    const a = getAsset(params.assetId);
+    if (!a) return notFoundAsset(params.assetId);
+    const w = Number(new URL(request.url).searchParams.get('window_days') ?? 14);
+    if (!Number.isFinite(w) || w < 3 || w > 90)
+      return validation([{ loc: ['query', 'window_days'], msg: 'window_days must be 3-90' }]);
+    // Like the backend: only verdicts on behaviour episodes feed the track record.
+    const verdicts = alertsOf(a).episodes.flatMap((e) =>
+      e.source === 'behaviour' && e.verdict ? [e.verdict] : [],
+    );
+    return HttpResponse.json(buildBehaviour(a.detail.id, a.sensors, w, verdicts));
+  }),
+
+  http.get(`${BASE}/model-library`, async ({ request }) => {
+    await wait();
+    const t = new URL(request.url).searchParams.get('asset_type');
+    const list = t
+      ? modelLibrary.filter((m) => m.suggested_asset_types.some((x) => x === t))
+      : modelLibrary;
+    return HttpResponse.json(list);
+  }),
+
+  http.post(`${BASE}/assets/:assetId/external-models`, async ({ params, request }) => {
+    await wait();
+    const a = getAsset(params.assetId);
+    if (!a) return notFoundAsset(params.assetId);
+    const body = (await request.json()) as ExternalModelCreate;
+    const lib = modelLibrary.find((m) => m.id === body.library_id);
+    if (!lib)
+      return validation([
+        { loc: ['body', 'library_id'], msg: `Unknown library model '${body.library_id}'` },
+      ]);
+    if (!lib.available)
+      return problem(
+        409,
+        'Conflict',
+        `'${lib.name}' has not been downloaded yet and cannot be placed.`,
+      );
+    if (body.scale !== undefined && !(body.scale > 0))
+      return validation([{ loc: ['body', 'scale'], msg: 'Scale must be greater than 0' }]);
+    modelSeq += 1;
+    const created: ExternalModel = {
+      id: `${lib.id}-${modelSeq}`,
+      library_id: lib.id,
+      name: lib.name,
+      format: lib.format,
+      url: `/mock-models/${lib.id}.glb`,
+      position: body.position,
+      heading_deg: body.heading_deg ?? 0,
+      scale: body.scale ?? 1,
+      licence: lib.licence,
+      attribution: lib.attribution,
     };
-    return HttpResponse.json(body);
+    a.model.external_models = [...(a.model.external_models ?? []), created];
+    return HttpResponse.json(created, { status: 201 });
+  }),
+
+  http.delete(`${BASE}/assets/:assetId/external-models/:modelId`, async ({ params }) => {
+    await wait();
+    const a = getAsset(params.assetId);
+    if (!a) return notFoundAsset(params.assetId);
+    const list = a.model.external_models ?? [];
+    if (!list.some((m) => m.id === params.modelId))
+      return problem(404, 'Not Found', `No placed model '${String(params.modelId)}'.`);
+    a.model.external_models = list.filter((m) => m.id !== params.modelId);
+    return new HttpResponse(null, { status: 204 });
+  }),
+
+  http.get('*/mock-models/:file', ({ params }) => {
+    const id = String(params.file).replace(/\.glb$/, '');
+    return new HttpResponse(libraryGlb(id), {
+      headers: { 'Content-Type': 'model/gltf-binary' },
+    });
   }),
 
   http.post(`${BASE}/assets/:assetId/ask`, async ({ request }) => {

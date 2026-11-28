@@ -69,13 +69,13 @@
   display: flex;
 }
 .tile-skeleton {
-  height: 160px;
+  height: 132px;
   border-radius: var(--radius);
 }
 .tile {
   position: relative;
   flex: 1;
-  min-height: 160px;
+  min-height: 132px;
   background: var(--surface-1);
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -115,25 +115,35 @@
   width: 40px;
   height: 40px;
   border-radius: 10px;
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: var(--surface-2);
+  color: var(--text-secondary);
   flex: none;
 }
 .tile-title h2 {
   font-size: 16px;
 }
-.tile-meta,
-.tile-updated {
-  margin: 0;
-  font-size: 12.5px;
-}
-.tile-updated {
-  margin-top: auto;
-}
-.tile-pills {
+.tile-reason {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-secondary);
+}
+/* Details on hover / keyboard focus only (progressive disclosure). */
+.tile-more {
+  margin: auto 0 0;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.tile:hover .tile-more,
+.tile:focus-within .tile-more {
+  opacity: 1;
+}
+@media (hover: none) {
+  .tile-more {
+    opacity: 1;
+  }
 }
 .tile-delete {
   position: absolute;

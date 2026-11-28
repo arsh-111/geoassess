@@ -3,6 +3,8 @@ demo seeding. No HTTP types here; errors are ``common.errors`` domain errors."""
 
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
 import os
 import re
@@ -17,10 +19,11 @@ import pandas as pd
 from ...contracts import schemas as s
 from ...contracts.catalog import ASSET_TYPE_INFO, ASSET_TYPES
 from ...db import session_scope
-from ...db.models import Asset, GroundTruthEventRow
+from ...db.models import Asset, ExternalModelRow, GroundTruthEventRow
 from ..common.errors import Conflict, Invalid, NotFound
+from ..common.fingerprint import analytics_fingerprint
+from . import library, templates
 from . import repository as repo
-from . import templates
 
 log = logging.getLogger("sensorsense.assets")
 
@@ -32,6 +35,7 @@ DEMO_ASSETS: list[dict] = [
     {"id": "demo-airport", "name": "Riverside Airport", "type": "airport", "seed": 42},
 ]
 SEED_MARKER = "demo_seeded"
+MAX_EXTERNAL_MODELS = 50
 _create_lock = threading.Lock()
 
 
@@ -107,25 +111,89 @@ def asset_type(asset_id: str) -> str:
         return get_or_404(session, asset_id).type
 
 
+# status_cache holds {_FP_KEY: fingerprint, "rows": {...}}; a plain row dict (written before
+# the fingerprint existed) or another fingerprint is a miss and gets overwritten.
+_FP_KEY = "__analytics_fingerprint__"
+
+
 def cached_status(asset_id: str) -> tuple[int, dict | None]:
-    """(data_version, persisted status for that version or None)."""
+    """(data_version, persisted status for that version and analytics code, or None)."""
     with session_scope() as session:
         a = get_or_404(session, asset_id)
-        ok = a.status_cache is not None and a.status_version == a.data_version
-        return a.data_version, (a.status_cache if ok else None)
+        doc = a.status_cache
+        ok = (isinstance(doc, dict) and a.status_version == a.data_version
+              and doc.get(_FP_KEY) == analytics_fingerprint()
+              and isinstance(doc.get("rows"), dict))
+        return a.data_version, (doc["rows"] if ok else None)
 
 
 def save_status(asset_id: str, version: int, status: dict) -> None:
     with session_scope() as session:
-        repo.save_status(session, asset_id, version, status)
+        repo.save_status(session, asset_id, version,
+                         {_FP_KEY: analytics_fingerprint(), "rows": status})
+
+
+def _cache_key(asset_id: str, name: str) -> str:
+    key = f"cache:{asset_id}:{name}"
+    if len(key) <= 64:
+        return key
+    return f"cache:{asset_id[:30]}:#{hashlib.sha1(key.encode()).hexdigest()[:24]}"
+
+
+def _cache_stamp(session, asset_id: str) -> tuple[int, str] | None:
+    """(data_version, created_at): a re-created asset with the same id never reuses a stale
+    cached result."""
+    a = repo.get(session, asset_id)
+    return None if a is None else (a.data_version, _aware(a.created_at).isoformat())
+
+
+def load_cached_result(asset_id: str, name: str, version: int):
+    """A persisted analytics result (JSON) for this data version and analytics code
+    fingerprint, else None."""
+    try:
+        with session_scope() as session:
+            stamp = _cache_stamp(session, asset_id)
+            raw = repo.get_meta(session, _cache_key(asset_id, name))
+        if raw is None or stamp is None or stamp[0] != version:
+            return None
+        doc = json.loads(raw)
+        ok = (doc.get("version") == version and doc.get("created") == stamp[1]
+              and doc.get("code") == analytics_fingerprint())
+        return doc["result"] if ok else None
+    except Exception:  # a cache must never break the request
+        log.exception("reading cached %s of %s failed", name, asset_id)
+        return None
+
+
+def save_cached_result(asset_id: str, name: str, version: int, result) -> None:
+    try:
+        with session_scope() as session:
+            stamp = _cache_stamp(session, asset_id)
+            if stamp is not None and stamp[0] == version:
+                payload = json.dumps({"version": version, "created": stamp[1],
+                                      "code": analytics_fingerprint(),
+                                      "result": result}, default=str)
+                repo.set_meta(session, _cache_key(asset_id, name), payload)
+    except Exception:
+        log.exception("persisting %s of %s failed", name, asset_id)
 
 
 def ground_truth(asset_id: str) -> list[dict]:
     with session_scope() as session:
         get_or_404(session, asset_id)
         return [{"event_id": e.event_id, "category": e.category, "start": _aware(e.start),
-                 "description": e.description, "expected": e.expected}
+                 "description": e.description, "expected": e.expected,
+                 "sensor_onsets": {k: _aware(datetime.fromisoformat(v))
+                                   for k, v in (e.sensor_onsets or {}).items()}}
                 for e in repo.events(session, asset_id)]
+
+
+def _onsets(event) -> dict[str, str]:
+    """GroundTruthEvent.sensor_onsets -> {code: ISO UTC} for the JSON column."""
+    out = {}
+    for code, t in (getattr(event, "sensor_onsets", None) or {}).items():
+        out[str(code)] = _aware(pd.Timestamp(t).to_pydatetime()).isoformat()
+    return out
 
 
 # --------------------------------------------------------------------------- views
@@ -191,9 +259,83 @@ def get_model(asset_id: str) -> dict:
     with session_scope() as session:
         get_or_404(session, asset_id)
         model = repo.get_model(session, asset_id)
+        placed = [_external(r) for r in repo.external_models(session, asset_id)]
     if model is None:
         raise NotFound(f"asset '{asset_id}' has no BIM model")
-    return model
+    return {**model, "external_models": [p.model_dump(mode="json") for p in placed]}
+
+
+# --------------------------------------------------------------------------- model library
+def _library_model(entry) -> s.LibraryModel | None:
+    types = [t for t in entry.suggested_asset_types if t in ASSET_TYPES]
+    try:
+        return s.LibraryModel(id=entry.library_id, name=entry.name,
+                              description=entry.description, format=entry.format,
+                              licence=entry.licence, attribution=entry.attribution,
+                              source_url=entry.source_url, suggested_asset_types=types,
+                              size_bytes=entry.size_bytes,
+                              available=library.is_available(entry))
+    except ValueError:  # e.g. an unsupported format in the manifest
+        log.warning("model library entry %s skipped (invalid)", entry.library_id)
+        return None
+
+
+def list_model_library(asset_type: str | None = None) -> list[s.LibraryModel]:
+    if asset_type is not None and asset_type not in ASSET_TYPES:
+        raise Invalid(f"asset_type must be one of {', '.join(ASSET_TYPES)}")
+    out = []
+    for entry in library.entries():
+        if asset_type is not None and asset_type not in entry.suggested_asset_types:
+            continue
+        m = _library_model(entry)
+        if m is not None:
+            out.append(m)
+    return sorted(out, key=lambda m: (not m.available, m.name.lower()))
+
+
+def _external(row: ExternalModelRow) -> s.ExternalModel:
+    return s.ExternalModel(id=row.id, library_id=row.library_id, name=row.name,
+                           format=row.format, url=library.url_for(row.file_name, row.format),
+                           position=s.LocalPosition(east=row.east, north=row.north, up=row.up),
+                           heading_deg=row.heading_deg, scale=row.scale, licence=row.licence,
+                           attribution=row.attribution)
+
+
+def add_external_model(asset_id: str, body: s.ExternalModelCreate) -> s.ExternalModel:
+    """Place a library model. Unknown library id -> 422; not downloaded (file missing) -> 409;
+    more than MAX_EXTERNAL_MODELS on one asset -> 409."""
+    with session_scope() as session:
+        get_or_404(session, asset_id)
+    entry = library.get_entry(body.library_id)
+    if entry is None:
+        raise Invalid(f"unknown library model '{body.library_id}' (see /api/v1/model-library)")
+    if not library.is_available(entry):
+        raise Conflict(f"library model '{entry.library_id}' is not downloaded on this server "
+                       f"(run scripts/fetch_model_library.py)")
+    heading = float(body.heading_deg) % 360.0
+    with session_scope() as session:
+        get_or_404(session, asset_id)
+        if repo.count_external_models(session, asset_id) >= MAX_EXTERNAL_MODELS:
+            raise Conflict(f"asset '{asset_id}' already has {MAX_EXTERNAL_MODELS} placed "
+                           f"models; remove one first")
+        row = ExternalModelRow(id=f"xm-{secrets.token_hex(5)}", asset_id=asset_id,
+                               library_id=entry.library_id, name=entry.name,
+                               format=entry.format, file_name=entry.file_name,
+                               east=body.position.east, north=body.position.north,
+                               up=body.position.up, heading_deg=heading,
+                               scale=float(body.scale), licence=entry.licence,
+                               attribution=entry.attribution)
+        repo.add_external_model(session, row)
+        return _external(row)
+
+
+def remove_external_model(asset_id: str, model_id: str) -> None:
+    with session_scope() as session:
+        get_or_404(session, asset_id)
+        row = repo.get_external_model(session, asset_id, model_id)
+        if row is None:
+            raise NotFound(f"placed model '{model_id}' not found on asset '{asset_id}'")
+        repo.delete_external_model(session, row)
 
 
 # --------------------------------------------------------------------------- writes
@@ -240,7 +382,8 @@ def create_asset(body: s.AssetCreate, asset_id: str | None = None,
                 GroundTruthEventRow(asset_id=aid, event_id=e.event_id, category=e.category,
                                     start=_aware(pd.Timestamp(e.start).to_pydatetime()),
                                     description=e.description,
-                                    expected=dict(e.expected_cause))
+                                    expected=dict(e.expected_cause),
+                                    sensor_onsets=_onsets(e))
                 for e in gen.events])
     log.info("created asset %s (%s): generate %.1fs, %d readings, total %.1fs", aid,
              body.type, t_gen, n_readings, time.perf_counter() - t0)
@@ -272,6 +415,7 @@ def delete_asset(asset_id: str) -> None:
     with session_scope() as session:
         a = get_or_404(session, asset_id)
         repo.delete(session, a)
+        repo.delete_meta_prefix(session, f"cache:{asset_id}:")
     from ..sensors import service as sensors
 
     sensors.forget(asset_id)

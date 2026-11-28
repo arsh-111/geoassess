@@ -2,3 +2,4 @@
 pytest>=8
 httpx>=0.27
 ruff>=0.5
+umap-learn>=0.5  # only for the umap_lite comparison test (R-review-4); not needed at runtime

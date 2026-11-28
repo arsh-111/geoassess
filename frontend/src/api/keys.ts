@@ -9,6 +9,9 @@ export const qk = {
   assetModel: (id: string) => ['asset', id, 'model'] as const,
   assetStatus: (id: string) => ['asset', id, 'status'] as const,
   timeline: (id: string) => ['asset', id, 'timeline'] as const,
+  alerts: (id: string) => ['asset', id, 'alerts'] as const,
+  behaviour: (id: string, windowDays: number) => ['asset', id, 'behaviour', windowDays] as const,
+  modelLibrary: (assetType?: AssetType) => ['model-library', assetType ?? 'all'] as const,
   sensors: (assetId: string) => ['sensors', assetId] as const,
   sensor: (assetId: string, code: string, part: string, ...args: unknown[]) =>
     ['sensor', assetId, code, part, ...args] as const,

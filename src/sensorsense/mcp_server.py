@@ -86,6 +86,26 @@ def check_data_quality(asset_id: str, sensor_id: str) -> dict:
 
 
 @mcp.tool()
+def analysis_synthesis(asset_id: str, sensor_id: str) -> dict:
+    """Consistency of lag, hysteresis and forecast for an instrument, with confidence."""
+    return tools.run_tool("analysis_synthesis", {"asset_id": asset_id, "sensor_id": sensor_id})
+
+
+@mcp.tool()
+def alert_history(asset_id: str, since: str | None = None, until: str | None = None) -> dict:
+    """Alert episodes of an asset over time, with acknowledgements and incident markers."""
+    return tools.run_tool("alert_history", {"asset_id": asset_id, "since": since,
+                                             "until": until})
+
+
+@mcp.tool()
+def behaviour_assessment(asset_id: str, window_days: int = 14) -> dict:
+    """Asset-wide behavioural early warnings, transitions, corrections and model health."""
+    return tools.run_tool("behaviour_assessment", {"asset_id": asset_id,
+                                                    "window_days": window_days})
+
+
+@mcp.tool()
 def research(question: str) -> dict:
     """Grounded, cited answer from the runbooks (agentic RAG); abstains without evidence."""
     return tools.run_tool("research", {"question": question})

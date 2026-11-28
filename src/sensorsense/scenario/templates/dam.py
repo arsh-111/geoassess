@@ -59,6 +59,12 @@ class DamTemplate(BaseTemplate):
     def build_bim(self, name: str, origin: tuple[float, float, float]) -> dict:
         return dam_bim.build(name, origin)
 
+    def simulate_series(self, seed: int, days: int = DEFAULT_DAYS,
+                        end: pd.Timestamp | None = None, with_incidents: bool = True):
+        sc = build_scenario(end=normalise_end(end), days=int(days), seed=seed,
+                            with_incidents=with_incidents)
+        return sc.index, sc.series
+
     def generate(self, name: str, origin: tuple[float, float, float] | None, seed: int,
                  days: int = DEFAULT_DAYS, end: pd.Timestamp | None = None) -> GeneratedAsset:
         name = name or self.default_name
@@ -69,7 +75,7 @@ class DamTemplate(BaseTemplate):
         sc = build_scenario(end=end, days=int(days), seed=seed)
         readings = {code: sc.frame(code) for code in sc.series}
         events = [GroundTruthEvent(e.event_id, e.category, e.start, e.description,
-                                   dict(e.expected_cause))
+                                   dict(e.expected_cause), dict(e.sensor_onsets))
                   for e in sc.events if sc.index[0] <= e.start <= sc.index[-1]]
         self._check_events(events)
         lags = {(code, ATTR_TO_DRIVER[a]): float(getattr(spec, a).delay_h)

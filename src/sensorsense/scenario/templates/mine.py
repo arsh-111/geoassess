@@ -3,7 +3,13 @@ dewatering standpipes and blast vibration.
 
 Drivers: rainfall (summer storms), temperature, excavation (pit floor depth advancing at
 bench blasts) and water_level (regional groundwater outside the dewatering cone). Pit
-dewatering drawdown is an internal load (``aux["drawdown"]``) seen only near the pit.
+dewatering drawdown is an internal load (``aux["drawdown_west"]`` / ``aux["drawdown_east"]``,
+one per rim well field) seen only near the pit.
+
+Precursors (round 2): the north-wall failure is announced by pore pressure behind the wall
+(PZ-03, depressurisation drains silting up), then the deep extensometer, then the prisms, crest
+GNSS and inclinometer accelerate toward one common failure time (inverse velocity). The pump
+failure cascades from the west to the east well field.
 """
 
 from __future__ import annotations
@@ -25,9 +31,10 @@ from ..engine import (
     add_spikes,
     make_gap,
     make_stuck,
+    staggered,
 )
 from ..physics import Response as R
-from ..physics import ar1
+from ..physics import ar1, s_ramp
 
 GW_REFERENCE = 372.0          # m, regional groundwater level
 DEPTH_REFERENCE = 100.0       # m, pit depth when monitoring started
@@ -36,8 +43,16 @@ W = 9.81
 D = pd.Timedelta(days=1)
 
 
+# Days after the event start at which each instrument starts to deviate.
+SLOPE_ONSETS = {"PZ-03": 0, "EXT-01": 14, "PR-02": 20, "PR-01": 23, "GN-01": 27, "IN-01": 30}
+SLOPE_SHARE = {"PR-01": 1.0, "PR-02": 0.7, "GN-01": 0.6, "EXT-01": 0.5, "IN-01": 0.4}
+SLOPE_FAILURE_DAYS = 90          # common (extrapolated) failure time after the event start
+EAST_FAILS_AFTER = 7 * D         # east well field trips a week after the west one
+DEWATER_DAYS = 21
+
+
 def _event_times(end: pd.Timestamp) -> dict[str, pd.Timestamp]:
-    return {"storm": end - 95 * D, "slope": end - 55 * D, "dewater": end - 150 * D,
+    return {"storm": end - 95 * D, "slope": end - 75 * D, "dewater": end - 150 * D,
             "offset": end - 40 * D + pd.Timedelta(hours=10), "stuck": end - 12 * D,
             "spikes": end - 6 * D, "gap": end - 230 * D, "shutdown": end - 200 * D}
 
@@ -63,7 +78,7 @@ class MineTemplate(BaseTemplate):
 
     def instruments(self) -> list[Instrument]:
         wp = geo.wall_point
-        drawdown = "drawdown"
+        west, east = "drawdown_west", "drawdown_east"
         return [
             Instrument("RG-01", "rain_gauge", "Tipping-bucket rain gauge at the site office",
                        (-420.0, 265.0, 6.0), "site", "site_office"),
@@ -104,7 +119,7 @@ class MineTemplate(BaseTemplate):
                        wp(88, 0.75, 30.0), "north_wall", "north_wall", base=160.0, noise=0.5,
                        responses={"water_level": R(0.5 * W, 72, 120),
                                   "rainfall": R(0.9, 24, 48)},
-                       aux_responses={drawdown: R(-0.1 * W, 24, 72)}, alert_level=260.0),
+                       aux_responses={west: R(-0.1 * W, 24, 72)}, alert_level=260.0),
             # --- other sectors
             Instrument("PR-03", "prism", "South wall prism", wp(270, 0.7), "south_wall",
                        "south_wall", noise=0.8,
@@ -124,26 +139,34 @@ class MineTemplate(BaseTemplate):
                        wp(180, 0.7, 30.0), "west_wall", "west_wall", base=210.0, noise=0.5,
                        responses={"water_level": R(0.6 * W, 60, 120),
                                   "rainfall": R(0.7, 24, 48)},
-                       aux_responses={drawdown: R(-0.8 * W, 12, 48)}, alert_level=300.0),
+                       aux_responses={west: R(-0.8 * W, 96, 72)}, alert_level=300.0),
             # --- dewatering and blasting
             Instrument("SP-01", "standpipe", "West rim dewatering standpipe (groundwater level)",
                        (-330.0, 120.0, 1.0), "dewatering", "dewatering_wells", base=331.0,
                        noise=0.02,
                        responses={"water_level": R(0.85, 24, 72), "rainfall": R(0.03, 30, 72)},
-                       aux_responses={drawdown: R(-0.9, 6, 24)}, alert_level=345.0),
+                       aux_responses={west: R(-0.9, 6, 24)}, alert_level=345.0),
             Instrument("SP-02", "standpipe", "East rim dewatering standpipe (groundwater level)",
                        (340.0, -120.0, 1.0), "dewatering", "dewatering_wells", base=329.0,
                        noise=0.02,
                        responses={"water_level": R(0.8, 24, 72), "rainfall": R(0.03, 30, 72)},
-                       aux_responses={drawdown: R(-0.85, 8, 24)}, alert_level=343.0),
+                       aux_responses={east: R(-0.85, 8, 24)}, alert_level=343.0),
             Instrument("VB-01", "vibration", "Peak particle velocity at the processing plant",
                        (-420.0, -10.0, 1.0), "plant", "plant", base=0.08, noise=0.03,
                        responses={"excavation": R(40.0, 0, 0.5, transform="rate")},
                        limits=(0.0, 100.0), alert_level=10.0),
+            # appended last (round 2) so the random draws of the instruments above are kept
+            Instrument("PZ-03", "piezometer",
+                       "North wall VW piezometer, 45 m behind face (depressurisation drains)",
+                       wp(96, 0.55, 45.0), "north_wall", "north_wall", base=180.0, noise=0.5,
+                       responses={"water_level": R(0.45 * W, 96, 120),
+                                  "rainfall": R(0.6, 36, 72)},
+                       aux_responses={west: R(-0.15 * W, 48, 96)}, alert_level=250.0),
         ]
 
     def build_drivers(self, index: pd.DatetimeIndex, rng: np.random.Generator,
-                      end: pd.Timestamp) -> tuple[pd.DataFrame, dict[str, np.ndarray]]:
+                      end: pd.Timestamp, incidents: bool = True
+                      ) -> tuple[pd.DataFrame, dict[str, np.ndarray]]:
         t = _event_times(end)
         rain = loads.storm_rainfall(index, rng, t["storm"], base_rate=0.0015, wet_rate=0.03,
                                     wet_peak_doy=30, wet_width_days=50, mean_peak_mm_h=5.0,
@@ -158,46 +181,67 @@ class MineTemplate(BaseTemplate):
                                      seasonal_amplitude=0.8, wettest_doy=60)
         # Dewatering: pumps hold the drawdown; when they fail the head recovers (tau 25 d)
         # and is pulled back down after the restart (tau 4 d).
-        failed = (index >= t["dewater"]) & (index < t["dewater"] + 21 * D)
-        target = np.where(failed, 0.0, NOMINAL_DRAWDOWN)
-        target = target + ar1(len(index), 0.995, 0.03, rng)    # pump cycling
-        drawdown = np.empty(len(index))
-        h = NOMINAL_DRAWDOWN
-        for i, (tgt, off) in enumerate(zip(target.tolist(), failed.tolist(), strict=True)):
-            h += (tgt - h) / ((25.0 if off else 4.0) * 24)
-            drawdown[i] = h
+        # The west field fails first, the overloaded east field a week later; both restart
+        # together. One pump-cycling draw is shared so the random stream is unchanged.
+        cycling = ar1(len(index), 0.995, 0.03, rng)
+        restart = t["dewater"] + DEWATER_DAYS * D
+        aux = {}
+        for field, failure in (("drawdown_west", t["dewater"]),
+                               ("drawdown_east", t["dewater"] + EAST_FAILS_AFTER)):
+            failed = (index >= failure) & (index < restart) & incidents
+            target = np.where(failed, 0.0, NOMINAL_DRAWDOWN) + cycling
+            drawdown = np.empty(len(index))
+            h = NOMINAL_DRAWDOWN
+            for i, (tgt, off) in enumerate(zip(target.tolist(), failed.tolist(), strict=True)):
+                h += (tgt - h) / ((25.0 if off else 4.0) * 24)
+                drawdown[i] = h
+            aux[field] = drawdown - NOMINAL_DRAWDOWN
         frame = pd.DataFrame({"rainfall": rain, "temperature": temp, "excavation": depth,
                               "water_level": gw}, index=index)
-        return frame, {"drawdown": drawdown - NOMINAL_DRAWDOWN}
+        return frame, aux
 
     def build_events(self, end: pd.Timestamp) -> list[Incident]:
         t = _event_times(end)
+        slope_onsets = staggered(t["slope"], SLOPE_ONSETS)
+        failure = t["slope"] + SLOPE_FAILURE_DAYS * D
+        dw = t["dewater"]
+        dewater_onsets = {"SP-01": dw + pd.Timedelta(hours=6),
+                          "PZ-02": dw + pd.Timedelta(hours=96),
+                          "SP-02": dw + EAST_FAILS_AFTER + pd.Timedelta(hours=8)}
 
         def slope(ctx: EventContext) -> None:
-            disp = accelerating_creep(ctx, t["slope"], days_to_failure=70.0, v0_mm_day=0.25)
-            for code, share in (("PR-01", 1.0), ("PR-02", 0.7), ("GN-01", 0.6),
-                                ("EXT-01", 0.5), ("IN-01", 0.4)):
-                ctx.series[code] += share * disp
+            # pore pressure behind the wall builds as the depressurisation drains silt up
+            ctx.series["PZ-03"] += 45.0 * s_ramp(ctx.index, slope_onsets["PZ-03"], days=35)
+            # each displacement instrument accelerates from its onset toward one failure time
+            for code, share in SLOPE_SHARE.items():
+                onset = slope_onsets[code]
+                ctx.series[code] += share * accelerating_creep(
+                    ctx, onset, days_to_failure=(failure - onset) / D, v0_mm_day=0.25)
 
         return [
             Incident(E("EV-STORM", "environmental", t["storm"],
                        "Unseasonal ~150 mm / 24 h storm. Wall piezometers and prisms respond "
                        "and recover: an expected load response, not a defect.", {})),
             Incident(E("EV-SLOPE", "structural", t["slope"],
-                       "Progressive failure developing in the north wall: prism, GNSS, "
-                       "extensometer and inclinometer displacement accelerate (inverse velocity "
-                       "trending to zero) without a matching excavation or rainfall load.",
-                       {"PR-01": "progressive_slope_failure",
+                       "Progressive failure developing in the north wall. The depressurisation "
+                       "drains silt up and pore pressure 45 m behind the face rises first "
+                       "(PZ-03, day 0); then the deep extensometer opens (day 14) and the "
+                       "prisms, crest GNSS and inclinometer accelerate (days 20-30, inverse "
+                       "velocity trending to zero) without a matching excavation or rainfall "
+                       "load.",
+                       {"PZ-03": "dewatering_failure",
+                        "PR-01": "progressive_slope_failure",
                         "PR-02": "progressive_slope_failure",
                         "GN-01": "progressive_slope_failure",
                         "EXT-01": "progressive_slope_failure",
-                        "IN-01": "progressive_slope_failure"}), slope),
+                        "IN-01": "progressive_slope_failure"}, slope_onsets), slope),
             Incident(E("EV-DEWATER", "structural", t["dewater"],
-                       "Dewatering pumps on the west and east rim fail for 21 days: standpipes "
-                       "and the west wall piezometer recover toward the regional level while the "
-                       "regional bore (WL-01) does not change.",
+                       "Dewatering pumps fail: the west rim well field first (SP-01 recovers "
+                       "within hours, the west wall piezometer PZ-02 about 4 days later), then "
+                       "the overloaded east field a week later (SP-02); both restart on day 21. "
+                       "The regional bore (WL-01) does not change.",
                        {"SP-01": "dewatering_failure", "SP-02": "dewatering_failure",
-                        "PZ-02": "dewatering_failure"})),
+                        "PZ-02": "dewatering_failure"}, dewater_onsets)),
             Incident(E("EV-OFFSET", "instrument", t["offset"],
                        "PR-04 prism reset after being knocked by a haul truck: +8 mm step on "
                        "one instrument only.", {"PR-04": "calibration_offset"}),

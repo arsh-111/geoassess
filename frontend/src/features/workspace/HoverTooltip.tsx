@@ -12,7 +12,8 @@ export function HoverTooltip({
   timeline: Timeline | undefined;
 }) {
   const hover = useWorkspace((s) => s.hover);
-  const day = useWorkspace((s) => s.dayIndex);
+  // The day only matters while hovering: no re-render per replay frame otherwise.
+  const day = useWorkspace((s) => (s.hover ? s.dayIndex : -1));
   if (!hover) return null;
   const s = sensors.find((x) => x.code === hover.code);
   if (!s) return null;

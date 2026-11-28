@@ -129,6 +129,33 @@ def root_cause_analysis(asset_id: str, sensor_id: str) -> dict:
     return _dump(analytics.root_cause(asset_id, code))
 
 
+def analysis_synthesis(asset_id: str, sensor_id: str) -> dict:
+    """Do lag, hysteresis and forecast tell a consistent story? Checks + overall confidence."""
+    code = _code(asset_id, sensor_id, response_only=True)
+    r = _dump(analytics.synthesis_of(asset_id, code))
+    return {k: r.get(k) for k in ("code", "confidence", "summary", "checks")} | {
+        "lags": {d: {"lag_hours": x.get("lag_hours"), "accepted": x.get("accepted"),
+                      "confidence": x.get("confidence")} for d, x in r["lag"].items()}}
+
+
+def alert_history(asset_id: str, since: str | None = None, until: str | None = None) -> dict:
+    """Alert episodes over time (health, quality, behaviour, MSPC, self-check)."""
+    r = _dump(analytics.alert_timeline(str(asset_id).strip().lower(), since, until))
+    r["episodes"] = r["episodes"][-30:]           # keep the 30 most recent episodes
+    return r
+
+
+def behaviour_assessment(asset_id: str, window_days: int = 14) -> dict:
+    """Asset-wide behaviour: early warnings, cluster transitions, data-level corrections,
+    and the health of the behaviour model itself (compact summary)."""
+    r = _dump(analytics.behaviour_of(str(asset_id).strip().lower(), int(window_days)))
+    return {"asset_id": r["asset_id"], "method": r["method"],
+            "window_days": r["window_days"], "warnings": r["warnings"],
+            "transitions": r["transitions"], "corrections": r["corrections"],
+            "clusters": r["clusters"], "model_health": r["model_health"],
+            "mspc_variables": r["mspc"]["variables"]}
+
+
 # --------------------------------------------------------------------------- knowledge
 def search_knowledge(query: str, k: int = 3) -> dict:
     from .rag import get_kb
@@ -155,6 +182,8 @@ TOOLS: dict[str, Callable[..., dict]] = {
     "check_data_quality": check_data_quality, "analyze_lag": analyze_lag,
     "detect_changepoints": detect_changepoints, "analyze_hysteresis": analyze_hysteresis,
     "forecast": forecast, "root_cause_analysis": root_cause_analysis,
+    "analysis_synthesis": analysis_synthesis, "alert_history": alert_history,
+    "behaviour_assessment": behaviour_assessment,
     "search_knowledge": search_knowledge, "research": research,
 }
 
@@ -202,6 +231,20 @@ TOOL_SPECS: dict[str, dict[str, Any]] = {
                                  "instrument, telemetry, environmental) for the asset type, "
                                  "with evidence for and against, recommended actions and "
                                  "runbook citations.", _SID, _AS),
+    "analysis_synthesis": _spec("Cross-check lag, hysteresis and forecast of an instrument: "
+                                "consistency checks and an overall confidence.", _SID, _AS),
+    "alert_history": _spec("Alert episodes of an asset over time (start/end, level, "
+                           "reasons, acknowledgements) plus known incident markers.",
+                           {**_AID, "since": {"type": "string",
+                                              "description": "ISO-8601 start (optional)"},
+                            "until": {"type": "string",
+                                      "description": "ISO-8601 end (optional)"}},
+                           ["asset_id"]),
+    "behaviour_assessment": _spec("Asset-wide behavioural early warning: MSPC, sensor "
+                                  "cluster transitions, zone-correlated warnings, data-level "
+                                  "self-corrections and model health.",
+                                  {**_AID, "window_days": {"type": "integer"}},
+                                  ["asset_id"]),
     "research": _spec("Answer an engineering question from the runbooks with citations "
                       "(agentic RAG; abstains when evidence is missing).",
                       {"question": {"type": "string"}}, ["question"]),

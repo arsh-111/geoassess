@@ -2,10 +2,18 @@
 
 from __future__ import annotations
 
+from sqlalchemy import delete as sa_delete
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from ...db.models import Asset, BimModelRow, GroundTruthEventRow, Meta, utcnow
+from ...db.models import (
+    Asset,
+    BimModelRow,
+    ExternalModelRow,
+    GroundTruthEventRow,
+    Meta,
+    utcnow,
+)
 
 
 def get(session: Session, asset_id: str) -> Asset | None:
@@ -85,6 +93,35 @@ def events(session: Session, asset_id: str) -> list[GroundTruthEventRow]:
                                 .where(GroundTruthEventRow.asset_id == asset_id)))
 
 
+# --------------------------------------------------------------------------- external models
+def external_models(session: Session, asset_id: str) -> list[ExternalModelRow]:
+    return list(session.scalars(select(ExternalModelRow)
+                                .where(ExternalModelRow.asset_id == asset_id)
+                                .order_by(ExternalModelRow.created_at, ExternalModelRow.id)))
+
+
+def get_external_model(session: Session, asset_id: str,
+                       model_id: str) -> ExternalModelRow | None:
+    row = session.get(ExternalModelRow, model_id)
+    return row if row is not None and row.asset_id == asset_id else None
+
+
+def count_external_models(session: Session, asset_id: str) -> int:
+    return int(session.scalar(select(func.count()).select_from(ExternalModelRow)
+                              .where(ExternalModelRow.asset_id == asset_id)) or 0)
+
+
+def add_external_model(session: Session, row: ExternalModelRow) -> ExternalModelRow:
+    session.add(row)
+    session.flush()
+    return row
+
+
+def delete_external_model(session: Session, row: ExternalModelRow) -> None:
+    session.delete(row)
+    session.flush()
+
+
 # --------------------------------------------------------------------------- meta
 def get_meta(session: Session, key: str) -> str | None:
     row = session.get(Meta, key)
@@ -98,3 +135,7 @@ def set_meta(session: Session, key: str, value: str) -> None:
     else:
         row.value = value
     session.flush()
+
+
+def delete_meta_prefix(session: Session, prefix: str) -> None:
+    session.execute(sa_delete(Meta).where(Meta.key.startswith(prefix, autoescape=True)))

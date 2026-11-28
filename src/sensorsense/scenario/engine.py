@@ -216,7 +216,9 @@ class BaseTemplate:
         raise NotImplementedError
 
     def build_drivers(self, index: pd.DatetimeIndex, rng: np.random.Generator,
-                      end: pd.Timestamp) -> tuple[pd.DataFrame, dict[str, np.ndarray]]:
+                      end: pd.Timestamp, incidents: bool = True
+                      ) -> tuple[pd.DataFrame, dict[str, np.ndarray]]:
+        """``incidents=False``: drivers without incident-driven loads (e.g. a pump failure)."""
         raise NotImplementedError
 
     def build_events(self, end: pd.Timestamp) -> list[Incident]:
@@ -233,32 +235,7 @@ class BaseTemplate:
                  days: int = DEFAULT_DAYS, end: pd.Timestamp | None = None) -> GeneratedAsset:
         name = name or self.default_name
         origin = tuple(origin) if origin is not None else self.default_origin
-        end = normalise_end(end)
-        rng = np.random.default_rng(seed)
-        index = pd.date_range(end=end, periods=int(days) * 24, freq="h")
-        drivers, aux = self.build_drivers(index, rng, end)
-        instruments = self.instruments()
-
-        series: dict[str, np.ndarray] = {}
-        for ins in instruments:
-            if ins.role == "driver":
-                values = drivers[KIND_TO_DRIVER[ins.kind]].to_numpy(dtype=float)
-                series[ins.code] = values + (rng.normal(0, ins.noise, len(index))
-                                             if ins.noise else 0.0)
-            else:
-                series[ins.code] = (self.respond(ins, drivers, aux)
-                                    + measurement_noise(len(index), ins.noise, rng))
-
-        incidents = [i for i in self.build_events(end)
-                     if index[0] <= i.event.start <= index[-1]]
-        ctx = EventContext(index=index, series=series, drivers=drivers, aux=aux, rng=rng)
-        for inc in incidents:
-            if inc.apply is not None:
-                inc.apply(ctx)
-
-        for ins in instruments:
-            if ins.limits:
-                series[ins.code] = np.clip(series[ins.code], *ins.limits)
+        index, drivers, instruments, series, incidents = self._simulate(seed, days, end, True)
         readings = {}
         for code, values in series.items():
             frame = pd.DataFrame({"timestamp": index, "value": np.round(values, 3)})
@@ -276,6 +253,44 @@ class BaseTemplate:
                               sensors=[i.definition() for i in instruments],
                               readings=readings, bim_model=self.build_bim(name, origin),
                               events=events, true_lag_hours=true_lags)
+
+    def simulate_series(self, seed: int, days: int = DEFAULT_DAYS,
+                        end: pd.Timestamp | None = None, with_incidents: bool = True
+                        ) -> tuple[pd.DatetimeIndex, dict[str, np.ndarray]]:
+        """Hourly values per instrument (NaN = missing) with or without the incidents; the
+        clean run uses the same random draws, so the difference is the incidents alone."""
+        index, _, _, series, _ = self._simulate(seed, days, end, with_incidents)
+        return index, series
+
+    def _simulate(self, seed: int, days: int, end: pd.Timestamp | None,
+                  with_incidents: bool):
+        end = normalise_end(end)
+        rng = np.random.default_rng(seed)
+        index = pd.date_range(end=end, periods=int(days) * 24, freq="h")
+        drivers, aux = self.build_drivers(index, rng, end, incidents=with_incidents)
+        instruments = self.instruments()
+
+        series: dict[str, np.ndarray] = {}
+        for ins in instruments:
+            if ins.role == "driver":
+                values = drivers[KIND_TO_DRIVER[ins.kind]].to_numpy(dtype=float)
+                series[ins.code] = values + (rng.normal(0, ins.noise, len(index))
+                                             if ins.noise else 0.0)
+            else:
+                series[ins.code] = (self.respond(ins, drivers, aux)
+                                    + measurement_noise(len(index), ins.noise, rng))
+
+        incidents = [i for i in self.build_events(end)
+                     if index[0] <= i.event.start <= index[-1]]
+        ctx = EventContext(index=index, series=series, drivers=drivers, aux=aux, rng=rng)
+        for inc in incidents:
+            if inc.apply is not None and with_incidents:
+                inc.apply(ctx)
+
+        for ins in instruments:
+            if ins.limits:
+                series[ins.code] = np.clip(series[ins.code], *ins.limits)
+        return index, drivers, instruments, series, incidents
 
     def simulate_sensor(self, drivers: pd.DataFrame, sensor: SensorDefinition,
                         seed: int) -> pd.DataFrame:
@@ -384,12 +399,31 @@ class BaseTemplate:
         return min(dist / length, 4.0)
 
     def _check_events(self, events: list[GroundTruthEvent]) -> None:
-        for ev in events:
-            for code, cause in ev.expected_cause.items():
-                applies = RCA_HYPOTHESES[cause]["applies_to"]
-                if "*" not in applies and self.asset_type not in applies:
-                    raise ValueError(f"{ev.event_id}: {cause} does not apply to "
-                                     f"{self.asset_type} ({code})")
+        check_events(self.asset_type, events)
+
+
+def check_events(asset_type: str, events: list[GroundTruthEvent]) -> None:
+    """Expected causes valid for the asset type; precursor onsets consistent."""
+    for ev in events:
+        for code, cause in ev.expected_cause.items():
+            applies = RCA_HYPOTHESES[cause]["applies_to"]
+            if "*" not in applies and asset_type not in applies:
+                raise ValueError(f"{ev.event_id}: {cause} does not apply to "
+                                 f"{asset_type} ({code})")
+        for code, onset in ev.sensor_onsets.items():
+            if code not in ev.expected_cause:
+                raise ValueError(f"{ev.event_id}: onset for {code} without expected cause")
+            if onset < ev.start:
+                raise ValueError(f"{ev.event_id}: {code} onset before the event start")
+        if ev.category == "structural" and ev.expected_cause:
+            if len(ev.sensor_onsets) < 3 or len(set(ev.sensor_onsets.values())) < 2:
+                raise ValueError(f"{ev.event_id}: a structural incident needs staggered "
+                                 f"onsets on at least 3 instruments")
+
+
+def staggered(start: pd.Timestamp, days: dict[str, float]) -> dict[str, pd.Timestamp]:
+    """Precursor onsets ``start + days[code]`` (the ordering of a developing incident)."""
+    return {code: start + pd.Timedelta(days=d) for code, d in days.items()}
 
 
 def normalise_end(end: pd.Timestamp | None) -> pd.Timestamp:

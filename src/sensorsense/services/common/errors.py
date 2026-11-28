@@ -26,3 +26,10 @@ class Conflict(DomainError):
 class Invalid(DomainError):
     status = 422
     title = "Unprocessable request"
+
+
+class Unavailable(DomainError):
+    """A server-side component (e.g. an analytics module) is missing -> 503."""
+
+    status = 503
+    title = "Service Unavailable"

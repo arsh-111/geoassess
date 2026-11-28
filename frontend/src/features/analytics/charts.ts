@@ -1,64 +1,81 @@
+import { useMemo } from 'react';
+import type { AlertTimeline, Series } from '../../api/types';
 import {
-  CategoryScale,
-  Chart,
-  Filler,
-  Legend,
-  LinearScale,
-  LineController,
-  LineElement,
-  PointElement,
-  ScatterController,
-  Tooltip,
-  type ChartOptions,
-} from 'chart.js';
-import { cssVar } from '../viewer3d/colors';
-
-Chart.register(
-  LineController,
-  ScatterController,
-  LineElement,
-  PointElement,
-  LinearScale,
-  CategoryScale,
-  Filler,
-  Tooltip,
-  Legend,
-);
-
-export function chartColors() {
-  return {
-    observed: cssVar('--accent', '#1f6feb'),
-    observedSoft: cssVar('--accent-soft', 'rgba(31,111,235,0.15)'),
-    expected: cssVar('--series-expected', '#8a9099'),
-    grid: cssVar('--border', '#d5d9de'),
-    text: cssVar('--text-secondary', '#474c53'),
-    critical: cssVar('--status-critical', '#d03b3b'),
-  };
-}
-
-/** Shared options: no animation, crosshair-style index tooltips, one y-axis. */
-export function baseOptions(yTitle: string, legend: boolean): ChartOptions<'line'> {
-  const c = chartColors();
-  return {
-    responsive: true,
-    maintainAspectRatio: false,
-    animation: false,
-    normalized: true,
-    interaction: { mode: 'index', intersect: false },
-    plugins: {
-      legend: { display: legend, labels: { color: c.text, boxWidth: 14 } },
-      tooltip: { mode: 'index', intersect: false },
-    },
-    scales: {
-      x: { ticks: { color: c.text, maxTicksLimit: 6, maxRotation: 0 }, grid: { color: c.grid } },
-      y: {
-        title: { display: Boolean(yTitle), text: yTitle, color: c.text },
-        ticks: { color: c.text },
-        grid: { color: c.grid },
-      },
-    },
-    elements: { point: { radius: 0, hoverRadius: 3 }, line: { borderWidth: 2 } },
-  };
-}
+  robustSigma,
+  type TimeSeriesChartProps,
+  type TsAlert,
+  type TsEvent,
+  type TsSeries,
+} from '../../components/viz';
 
 export const shortDate = (iso: string) => iso.slice(0, 10);
+
+/** Width of the "typical scatter" band around the expectation, in robust sigmas. */
+export const BAND_SIGMAS = 2;
+
+export type ReadingChartProps = Pick<
+  TimeSeriesChartProps,
+  'timestamps' | 'series' | 'unit' | 'band' | 'residual' | 'outsideOf' | 'alerts' | 'events'
+>;
+
+/**
+ * Props for a "reading vs expected" TimeSeriesChart: measured + expected lines, a band of
+ * expected +/- 2 robust sigma of the residuals (frontend-derived: the contract has no
+ * interval for readings), days outside it, this sensor's alert episodes, ground-truth
+ * incidents naming it and residual changepoints as event markers.
+ */
+export function readingChartProps(
+  r: Series | undefined,
+  alerts: AlertTimeline | undefined,
+  code: string,
+  changepoints: string[] = [],
+): ReadingChartProps | null {
+  if (!r || !r.timestamps.length) return null;
+  const series: TsSeries[] = [
+    { id: 'reading', label: 'Reading', values: r.values, role: 'primary' },
+  ];
+  const expected = r.expected ?? null;
+  let band: ReadingChartProps['band'];
+  let sigma: number | null = null;
+  if (expected) {
+    series.push({ id: 'expected', label: 'Expected', values: expected, role: 'expected' });
+    sigma = robustSigma(r.values, expected);
+    if (sigma)
+      band = {
+        label: `Typical range (±${BAND_SIGMAS}σ)`,
+        low: expected.map((v) => (v === null ? null : v - BAND_SIGMAS * sigma!)),
+        high: expected.map((v) => (v === null ? null : v + BAND_SIGMAS * sigma!)),
+      };
+  }
+  const eps: TsAlert[] = (alerts?.episodes ?? [])
+    .filter((e) => e.sensor_code === code)
+    .map((e) => ({ id: e.id, start: e.start, end: e.end, level: e.level, label: e.title }));
+  const events: TsEvent[] = [
+    ...(alerts?.events ?? [])
+      .filter((e) => e.sensors.length === 0 || e.sensors.includes(code))
+      .map((e) => ({ id: e.event_id, at: e.start, label: `${e.event_id}: ${e.description}` })),
+    ...changepoints.map((c, i) => ({ id: `cp-${i}`, at: c, label: 'Changepoint in the residual' })),
+  ];
+  return {
+    timestamps: r.timestamps,
+    series,
+    unit: r.unit,
+    band,
+    residual: expected ? { of: 'reading', minus: 'expected', sigma } : undefined,
+    outsideOf: band ? 'reading' : undefined,
+    alerts: eps,
+    events,
+  };
+}
+
+export function useReadingChart(
+  r: Series | undefined,
+  alerts: AlertTimeline | undefined,
+  code: string,
+  changepoints?: string[],
+) {
+  return useMemo(
+    () => readingChartProps(r, alerts, code, changepoints),
+    [r, alerts, code, changepoints],
+  );
+}

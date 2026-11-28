@@ -7,7 +7,10 @@ status is also persisted (assets service) so the tile view is fast after a resta
 
 from __future__ import annotations
 
+import hashlib
+import json
 import logging
+import threading
 from datetime import UTC, datetime
 
 import numpy as np
@@ -17,9 +20,12 @@ from ...analytics import changepoint, conformal, health, hysteresis, lag, qualit
 from ...analytics.accessor import AssetData
 from ...contracts import schemas as s
 from ...contracts.catalog import DRIVERS
+from ...db import session_scope
 from ..assets import service as assets
-from ..common.errors import Invalid, NotFound
+from ..common.errors import Invalid, NotFound, Unavailable
 from ..sensors import service as sensors
+from . import ml
+from . import repository as repo
 
 log = logging.getLogger("sensorsense.analytics")
 CUMULATIVE_KINDS = {"inclinometer", "gnss", "prism", "extensometer", "settlement_point",
@@ -263,9 +269,214 @@ def forecast_of(asset_id: str, code: str, horizon_hours: int = 72) -> s.Forecast
     horizon = max(6, min(int(horizon_hours), 72))
     ad = load(asset_id)
     c = _code(ad, code, response_only=True)
-    r = jsonable(dict(_run(conformal.forecast_cqr, ad, c, horizon)))
+    fn = getattr(conformal, "forecast", None) or conformal.forecast_cqr   # round-2 entry point
+    r = jsonable(dict(ad.memo(("forecast_api", c, horizon), lambda: _run(fn, ad, c, horizon))))
     r.pop("sensor_id", None)
     r["origin"] = _dt(r["origin"])
     r["points"] = [s.ForecastPoint(**{**p, "timestamp": _dt(p["timestamp"])})
                    for p in r["points"]]
     return s.Forecast(**r)
+
+
+# =========================================================================== round 2 (v0.4)
+# Synthesis, alert history and behaviour come from ml-engineer's entry points (see ml.py); a
+# missing entry point is a 503 problem. Results are memoised on the AssetData of the current
+# data version, so every write to the asset's sensors/readings invalidates them;
+# acknowledgements are merged at response time.
+ALERT_FIELDS = set(s.AlertEpisode.model_fields)
+_flights: dict[tuple, threading.Lock] = {}
+_flights_lock = threading.Lock()
+
+
+def _memo_once(ad: AssetData, key, fn, persist: bool = False):
+    """ad.memo with single-flight: concurrent callers of the same slow analysis (e.g. the
+    background evaluator and a page load) wait for one computation instead of repeating it.
+    persist also stores the JSON result per data version in the database, so a restart
+    does not recompute slow asset-level analyses (behaviour, alert history)."""
+    fk = (ad.asset_id, ad.version, key)
+    with _flights_lock:
+        lock = _flights.get(fk)
+        if lock is None:
+            if len(_flights) > 512:            # drop locks of old data versions
+                for k in [k for k, v in _flights.items() if not v.locked()]:
+                    del _flights[k]
+            lock = _flights[fk] = threading.Lock()
+    if persist:
+        inner = fn
+
+        def fn():
+            name = "/".join(str(k) for k in key)
+            hit = assets.load_cached_result(ad.asset_id, name, ad.version)
+            if hit is not None:
+                return hit
+            value = inner()
+            assets.save_cached_result(ad.asset_id, name, ad.version, value)
+            return value
+
+    with lock:
+        return ad.memo(key, fn)
+
+
+def _parse_time(value: str | None, name: str) -> datetime | None:
+    if value is None or str(value).strip() == "":
+        return None
+    try:
+        return _dt(pd.Timestamp(str(value).strip()))
+    except (ValueError, TypeError) as exc:
+        raise Invalid(f"{name} is not an ISO-8601 timestamp: {value!r}") from exc
+
+
+# --------------------------------------------------------------------------- synthesis
+def synthesis_of(asset_id: str, code: str) -> s.AnalysisSynthesis:
+    ad = load(asset_id)
+    c = _code(ad, code, response_only=True)
+
+    def build() -> dict:
+        fn = ml.require("synthesis", "synthesize")
+        r = jsonable(dict(ml.as_dict(_run(ml.call, fn, ad, c))))
+        r.pop("sensor_id", None)
+        return r
+
+    return s.AnalysisSynthesis.model_validate(_memo_once(ad, ("synthesis", c), build))
+
+
+# --------------------------------------------------------------------------- behaviour
+def asset_verdicts(asset_id: str) -> dict[str, str]:
+    """alert_id -> analyst verdict (confirmed | false_alarm | known_cause) stored for the asset."""
+    with session_scope() as session:
+        return repo.verdicts(session, asset_id)
+
+
+def verdicts_hash(verdicts: dict[str, str]) -> str:
+    """Short stable hash of a verdict mapping (part of the behaviour cache key)."""
+    blob = json.dumps(sorted(verdicts.items()), separators=(",", ":"))
+    return hashlib.sha256(blob.encode("utf-8")).hexdigest()[:12]
+
+
+def behaviour_of(asset_id: str, window_days: int = 14) -> s.BehaviourAssessment:
+    if not 7 <= int(window_days) <= 90:
+        raise Invalid("window_days must be between 7 and 90")
+    w = int(window_days)
+    ad = load(asset_id)
+
+    # Analyst verdicts feed the track record. They are not data writes (no version bump), so a
+    # hash of them is part of the cache key, but only when ``assess`` accepts them. The entry
+    # point itself is resolved inside build, so a persisted result is still served when it is
+    # unavailable; without stored verdicts the key does not depend on the signature at all.
+    key: tuple = ("behaviour", w)
+    kwargs: dict = {"window_days": w}
+    verdicts = asset_verdicts(asset_id)
+    if verdicts:
+        probe = ml.entry("behaviour", "assess")
+        if probe is not None and ml.accepts(probe, "verdicts"):
+            kwargs["verdicts"] = verdicts
+            key = (*key, "v" + verdicts_hash(verdicts))
+    else:
+        kwargs["verdicts"] = {}          # dropped by ml.call when assess does not take it
+
+    def build() -> dict:
+        fn = ml.require("behaviour", "assess")
+        return jsonable(dict(ml.as_dict(_run(ml.call, fn, ad, **kwargs))))
+
+    result = _memo_once(ad, key, build, persist=True)
+    return s.BehaviourAssessment.model_validate(result)
+
+
+# --------------------------------------------------------------------------- alerts
+def _episodes(ad: AssetData) -> list[dict]:
+    def build() -> list[dict]:
+        fn = ml.require("alerts", "alert_history")
+        r = ml.as_dict(_run(ml.call, fn, ad, since=None, until=None))
+        if isinstance(r, dict):
+            r = r.get("episodes", [])
+        out = []
+        for e in r or []:
+            e = jsonable({k: v for k, v in ml.as_dict(e).items() if k in ALERT_FIELDS})
+            for k in ("acknowledged", "acknowledged_by", "acknowledged_at",
+                      "acknowledgement_note", "verdict", "verdict_by", "verdict_at"):
+                e.pop(k, None)
+            out.append(s.AlertEpisode.model_validate(e).model_dump())
+        return sorted(out, key=lambda e: (e["start"], e["id"]))
+
+    return _memo_once(ad, ("alerts",), build, persist=True)
+
+
+def _with_acks(asset_id: str, episodes: list[dict]) -> list[s.AlertEpisode]:
+    with session_scope() as session:
+        acks = {k: (a.acknowledged_by, a.acknowledged_at, a.note, a.verdict, a.verdict_by,
+                    a.verdict_at)
+                for k, a in repo.acks(session, asset_id).items()}
+    out = []
+    for e in episodes:
+        a = acks.get(e["id"])
+        if a is not None:
+            e = {**e, "acknowledged": True, "acknowledged_by": a[0],
+                 "acknowledged_at": _dt(a[1]), "acknowledgement_note": a[2] or None,
+                 "verdict": a[3], "verdict_by": a[4],
+                 "verdict_at": _dt(a[5]) if a[5] is not None else None}
+        out.append(s.AlertEpisode(**e))
+    return out
+
+
+def _markers(asset_id: str) -> list[s.EventMarker]:
+    out = []
+    for e in assets.ground_truth(asset_id):
+        codes = sorted(set(e["expected"]) | set(e.get("sensor_onsets") or {}))
+        out.append(s.EventMarker(event_id=e["event_id"], category=e["category"],
+                                 start=e["start"], description=e["description"],
+                                 sensors=codes))
+    return sorted(out, key=lambda m: m.start)
+
+
+def alert_timeline(asset_id: str, since: str | None = None,
+                   until: str | None = None) -> s.AlertTimeline:
+    t0, t1 = _parse_time(since, "since"), _parse_time(until, "until")
+    if t0 is not None and t1 is not None and t1 < t0:
+        raise Invalid("until must not be before since")
+    ad = load(asset_id)
+    episodes = _episodes(ad)
+    if t0 is not None:
+        episodes = [e for e in episodes if e["end"] is None or _dt(e["end"]) >= t0]
+    if t1 is not None:
+        episodes = [e for e in episodes if _dt(e["start"]) <= t1]
+    start, end = ad.data_range()
+    now = datetime.now(UTC)
+    w0 = t0 or (_dt(start) if start is not None else now)
+    w1 = t1 or (_dt(end) if end is not None else now)
+    markers = [m for m in _markers(asset_id) if w0 <= _dt(m.start) <= w1]
+    return s.AlertTimeline(asset_id=asset_id, start=w0, end=w1,
+                           episodes=_with_acks(asset_id, episodes), events=markers)
+
+
+def acknowledge_alert(asset_id: str, alert_id: str, body: s.AlertAck) -> s.AlertEpisode:
+    ad = load(asset_id)
+    episode = next((e for e in _episodes(ad) if e["id"] == alert_id), None)
+    if episode is None:
+        raise NotFound(f"alert '{alert_id}' not found on asset '{asset_id}'")
+    with session_scope() as session:
+        assets.get_or_404(session, asset_id)
+        # an omitted verdict keeps the stored one; an explicit value (or null) replaces it and
+        # records verdict_by/verdict_at. A verdict on an already-acknowledged episode keeps the
+        # acknowledgement's name, time and note (the body's note is appended, see repo).
+        verdict = body.verdict if "verdict" in body.model_fields_set else repo.KEEP
+        repo.upsert_ack(session, asset_id, alert_id, body.acknowledged_by.strip(),
+                        datetime.now(UTC), body.note, verdict)
+    return _with_acks(asset_id, [episode])[0]
+
+
+# --------------------------------------------------------------------------- self-alerting
+def evaluate_asset(asset_id: str, window_days: int = 14) -> dict:
+    """Re-evaluate one asset (status, behaviour, alert history) and warm the caches.
+    Used by the gateway's background evaluator. Returns a short summary."""
+    rows = status_by_code(asset_id)
+    ad = load(asset_id)
+    warnings: list[str] = []
+    try:
+        warnings = [w.id for w in behaviour_of(asset_id, window_days).warnings]
+    except (Invalid, Unavailable):
+        log.warning("behaviour of %s unavailable during evaluation", asset_id)
+    episodes = _episodes(ad)
+    active = [e["id"] for e in episodes if e["end"] is None and e["level"] == "ALERT"]
+    return {"asset_id": asset_id, "version": ad.version,
+            "alert_sensors": sorted(c for c, r in rows.items() if r["status"] == "ALERT"),
+            "active_alert_episodes": active, "warnings": warnings}

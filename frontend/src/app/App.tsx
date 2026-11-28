@@ -8,6 +8,9 @@ import './app.css';
 
 import { loadWorkspace } from './lazyRoutes';
 const WorkspacePage = lazy(() => loadWorkspace().then((m) => ({ default: m.WorkspacePage })));
+const ComponentCatalogue = lazy(() =>
+  import('../features/dev/ComponentCatalogue').then((m) => ({ default: m.ComponentCatalogue })),
+);
 
 function WorkspaceFallback() {
   return (
@@ -45,6 +48,20 @@ export function App() {
                 element={
                   <Suspense fallback={<WorkspaceFallback />}>
                     <WorkspacePage />
+                  </Suspense>
+                }
+              />
+              <Route
+                path="/dev/components"
+                element={
+                  <Suspense
+                    fallback={
+                      <div className="route-loading" role="status">
+                        Loading component catalogue…
+                      </div>
+                    }
+                  >
+                    <ComponentCatalogue />
                   </Suspense>
                 }
               />

@@ -17,6 +17,7 @@ loads cannot explain, which is what health checks, changepoints and RCA look at.
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass
 
 import numpy as np
@@ -150,9 +151,11 @@ class BaselineFit:
         return self.frame["residual"] / self.residual_sigma
 
 
-def fit_baseline(ad: AssetData, code: str, reference_days: int = REFERENCE_DAYS,
-                 groups_used: tuple[str, ...] | None = None) -> BaselineFit:
-    """Fit the baseline on the reference period and evaluate it over the whole record."""
+def _prepare(ad: AssetData, code: str, reference_days: int = REFERENCE_DAYS,
+             groups_used: tuple[str, ...] | None = None
+             ) -> tuple[pd.DataFrame, list[str], dict[str, list[str]], pd.Timestamp]:
+    """Daily design frame (features + ``observed``), feature columns, groups used and the end
+    of the reference period of one instrument."""
     if ad.spec(code).role == "driver":
         raise ValueError(f"{code} is a driver, not a response instrument")
     observed = ad.as_series(code, "D").dropna()
@@ -161,8 +164,11 @@ def fit_baseline(ad: AssetData, code: str, reference_days: int = REFERENCE_DAYS,
                          f"({len(observed)} days, need {MIN_DAYS})")
     drivers = ad.driver_frame("D")
     index = observed.index if drivers.empty else drivers.index.union(observed.index)
-    X, groups = design_matrix(drivers if not drivers.empty else pd.DataFrame(index=index),
-                              index)
+    # the design matrix depends only on the asset's drivers and the day index, which most
+    # instruments share: memoise it per asset data version (identical result)
+    key = ("design_matrix", hashlib.sha1(index.asi8.tobytes()).hexdigest())
+    X, groups = ad.memo(key, lambda: design_matrix(
+        drivers if not drivers.empty else pd.DataFrame(index=index), index))
     groups_used = tuple(g for g in (groups_used or load_groups_for(ad, code)) if g in groups) \
         or ("seasonal",)
     kind = ad.spec(code).kind
@@ -183,18 +189,30 @@ def fit_baseline(ad: AssetData, code: str, reference_days: int = REFERENCE_DAYS,
     span_days = (frame.index[-1] - frame.index[0]) / pd.Timedelta(days=1)
     ref_days = min(reference_days, max(MIN_DAYS, 0.6 * span_days))
     reference_end = frame.index[0] + pd.Timedelta(days=ref_days)
-    ref = frame.loc[:reference_end]
-    cols = list(X.columns)
+    return frame, list(X.columns), groups, reference_end
 
-    mean, std = ref[cols].mean(), ref[cols].std().replace(0, 1.0).fillna(1.0)
-    coef_arr, intercept = ridge_fit(((ref[cols] - mean) / std).to_numpy(),
-                                    ref["observed"].to_numpy())
 
-    Z = (frame[cols] - mean) / std
+def _fit_predict(train: pd.DataFrame, test: pd.DataFrame, cols: list[str]
+                 ) -> tuple[pd.Series, pd.DataFrame, pd.Series]:
+    """Ridge fit on ``train`` (standardised with train statistics), prediction on ``test``.
+    Returns the prediction, the standardised test features and the coefficients."""
+    mean, std = train[cols].mean(), train[cols].std().replace(0, 1.0).fillna(1.0)
+    coef_arr, intercept = ridge_fit(((train[cols] - mean) / std).to_numpy(),
+                                    train["observed"].to_numpy())
+    Z = (test[cols] - mean) / std
     coef = pd.Series(coef_arr, index=cols)
+    return Z @ coef + intercept, Z, coef
+
+
+def fit_baseline(ad: AssetData, code: str, reference_days: int = REFERENCE_DAYS,
+                 groups_used: tuple[str, ...] | None = None) -> BaselineFit:
+    """Fit the baseline on the reference period and evaluate it over the whole record."""
+    frame, cols, groups, reference_end = _prepare(ad, code, reference_days, groups_used)
+    ref = frame.loc[:reference_end]
+    expected, Z, coef = _fit_predict(ref, frame, cols)
     out = pd.DataFrame(index=frame.index)
     out["observed"] = frame["observed"]
-    out["expected"] = Z @ coef + intercept
+    out["expected"] = expected
     out["residual"] = out["observed"] - out["expected"]
     for g, members in groups.items():  # additive contribution of each load group
         out[f"contribution_{g}"] = Z[members] @ coef[members]
@@ -205,4 +223,38 @@ def fit_baseline(ad: AssetData, code: str, reference_days: int = REFERENCE_DAYS,
     ss_tot = float(((ref["observed"] - ref["observed"].mean()) ** 2).sum())
     r2 = 1 - float((ref_resid ** 2).sum()) / ss_tot if ss_tot else 0.0
     return BaselineFit(code, out, reference_end, max(sigma, 1e-6), round(rho, 3),
-                       round(r2, 3), tuple(groups_used))
+                       round(r2, 3), tuple(groups))
+
+
+CV_FOLDS = 6            # contiguous blocks of the reference period (~2 months each)
+CV_BUFFER_DAYS = 15     # days either side of a held-out block left out of its training set
+
+
+def cv_residuals(ad: AssetData, code: str, folds: int = CV_FOLDS,
+                 buffer_days: int = CV_BUFFER_DAYS) -> pd.Series:
+    """Out-of-sample residuals over the whole record.
+
+    After the reference period the residual is already out-of-sample (the fit never saw those
+    days). Inside it, the ordinary residual is in-sample: the ridge fit has absorbed part of the
+    slow measurement wander, so it is 1.5-2x smaller (RMS) than what the model does on new data.
+    Here each of ``folds`` contiguous blocks of the reference period is predicted by a fit on the
+    rest of the period, leaving out ``buffer_days`` either side of the block (the residual is
+    autocorrelated, so neighbouring days would leak). Used where reference residuals are compared
+    with live ones (behaviour / MSPC reference)."""
+    def build() -> pd.Series:
+        frame, cols, _, reference_end = _prepare(ad, code)
+        expected, _, _ = _fit_predict(frame.loc[:reference_end], frame, cols)
+        resid = frame["observed"] - expected
+        ref_pos = np.flatnonzero(np.asarray(frame.index <= reference_end))
+        n = len(ref_pos)
+        edges = np.linspace(0, n, folds + 1).astype(int)
+        for a, b in zip(edges[:-1], edges[1:], strict=True):
+            train = np.ones(n, dtype=bool)
+            train[max(0, a - buffer_days):min(n, b + buffer_days)] = False
+            if train.sum() < MIN_DAYS or b <= a:
+                continue
+            ref = frame.iloc[ref_pos]
+            pred, _, _ = _fit_predict(ref.iloc[train], ref.iloc[a:b], cols)
+            resid.iloc[ref_pos[a:b]] = ref["observed"].iloc[a:b] - pred
+        return resid
+    return ad.memo(("cv_residual", code, folds, buffer_days), build)

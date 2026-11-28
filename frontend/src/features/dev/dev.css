@@ -1,0 +1,59 @@
+.catalogue {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.cat-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 12px;
+}
+.cat-head p {
+  margin: 4px 0 0;
+}
+.cat-time {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.cat-event {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 12.5px;
+}
+.cat-toc {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  font-size: 13px;
+}
+.cat-section {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-1);
+  padding: 12px 14px;
+}
+.cat-section header h2 {
+  font-size: 15px;
+  margin: 0;
+}
+.cat-section header p {
+  margin: 2px 0 10px;
+  font-size: 13px;
+}
+.cat-demo {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.cat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 14px;
+}

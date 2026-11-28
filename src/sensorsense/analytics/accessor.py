@@ -53,6 +53,8 @@ class TruthEvent:
     start: pd.Timestamp
     description: str
     expected_cause: dict[str, str] = field(default_factory=dict)
+    # when each affected instrument starts to deviate (empty = from ``start``)
+    sensor_onsets: dict[str, pd.Timestamp] = field(default_factory=dict)
 
 
 class AssetData:
@@ -89,7 +91,10 @@ class AssetData:
                    for d in gen.sensors]
         frames = {code: clean_frame(df) for code, df in gen.readings.items()}
         events = [TruthEvent(e.event_id, e.category, pd.Timestamp(e.start), e.description,
-                             dict(e.expected_cause)) for e in gen.events]
+                             dict(e.expected_cause),
+                             {c: pd.Timestamp(t)
+                              for c, t in (getattr(e, "sensor_onsets", None) or {}).items()})
+                  for e in gen.events]
         return cls(asset_id, gen.asset_type, sensors, frames, version, events,
                    gen.true_lag_hours)
 

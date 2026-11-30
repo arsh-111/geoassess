@@ -564,6 +564,32 @@ def compatible(state: DepartureState, ctx: Context, F: np.ndarray) -> bool:
             and state.refit_days == sched[:len(state.refit_days)])
 
 
+def validate_state(state: DepartureState) -> None:
+    """Raise ``store.InvalidState`` unless ``state`` is complete and its arrays have matching
+    shapes (p instruments, n_ref first-year windows, nf features, R refits)."""
+    from . import store as ms
+
+    ms.need(isinstance(state, DepartureState), "not a DepartureState")
+    p = len(ms.need_codes(state.codes, "codes"))
+    ms.need(p > 0, "no instruments")
+    ms.need_float(state.threshold, "threshold")
+    ms.need(isinstance(state.n_ref_windows, int) and state.n_ref_windows >= 0, "n_ref_windows")
+    z = ms.need_array(state.ref_z, "ref_z", 3, "f", (p, state.n_ref_windows, None))
+    nf = z.shape[2]
+    ms.need_array(state.ref_before, "ref_before", 3, "f", z.shape)
+    ms.need_array(state.ref_scores, "ref_scores", 2, "f", (p, state.n_ref_windows))
+    ms.need_array(state.init_med, "init_med", 2, "f", (p, nf))
+    ms.need_array(state.init_spread, "init_spread", 2, "f", (p, nf))
+    ms.need_array(state.init_has, "init_has", 1, "b", (p,))
+    R = len(state.refit_days)
+    ms.need(all(isinstance(t, int) for t in state.refit_days), "refit_days")
+    ms.need_array(state.refit_med, "refit_med", 3, "f", (R, p, nf))
+    ms.need_array(state.refit_spread, "refit_spread", 3, "f", (R, p, nf))
+    ms.need_array(state.refit_has, "refit_has", 2, "b", (R, p))
+    ms.need(isinstance(state.history, list) and all(isinstance(h, dict)
+                                                    for h in state.history), "history")
+
+
 def state_to_payload(state: DepartureState) -> tuple[dict, dict[str, np.ndarray]]:
     body = {"codes": state.codes, "n_ref_windows": state.n_ref_windows,
             "threshold": state.threshold, "n_reference_scores": state.n_reference_scores,
@@ -1452,10 +1478,19 @@ def explain(ctx: Context, result: dict, store=None) -> dict:
 
         inputs = departure_inputs(ctx.ad, ctx.window_days)
         state = ms.load(store, ctx.ad, "departure_reference", inputs["subject"], inputs,
-                        state_from_payload)
-        if state is not None and not compatible(state, ctx, F):
+                        state_from_payload, validate_state)
+        try:
+            if state is not None and not compatible(state, ctx, F):
+                state = None
+        except Exception:  # noqa: BLE001 - an unusable stored state is a miss
             state = None
-    dep = departure(ctx, F, state)
+    try:
+        dep = departure(ctx, F, state)
+    except Exception:
+        if state is None:
+            raise
+        state = None                              # stored state cannot be applied: refit
+        dep = departure(ctx, F, None)
     if store is not None and state is None:
         fitted = dep["state"]
         body, arrays = state_to_payload(fitted)

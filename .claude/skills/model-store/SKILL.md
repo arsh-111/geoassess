@@ -57,3 +57,17 @@ fit synchronously only when no usable model exists).
 - Tampered artifact (bytes changed) is rejected and refit.
 - Changing code fingerprint, sensor set or training-window readings invalidates; appending later
   readings does not.
+
+## Round 2 of the store (limitations closed)
+- **Per-kind code fingerprint**: each kind declares the analytics modules its fit depends on
+  (`analytics/store.py: KIND_MODULES`, e.g. baseline -> baseline.py, accessor.py; behaviour_reference
+  -> behaviour.py, baseline.py, umap_lite.py, ...). The backend hashes only those files +
+  SCHEMA_VERSION. Editing explain.py must not invalidate baselines. Keep the lists honest: a
+  test asserts every module imported by a kind's fit path is listed.
+- **lag** (per `SENSOR|driver`) and **forecast** (per sensor) are stored. Lag: per-method
+  estimates + bootstrap resamples + LightGBM boosters as text (`model_to_string`), never pickle.
+  Forecast: QRA weights per quantile, member parameters, conformal calibration scores; refit due
+  after 7 new days of data (forecasts must use recent data) - apply on the latest data otherwise.
+- **Derived replays** (e.g. `alerts.daily_status`) are results, not models: cache them in the
+  persisted results cache keyed by data version + active model ids, not in the model store.
+- **Counters** (hits/misses) persist in the DB and survive restarts.

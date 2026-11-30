@@ -37,8 +37,9 @@ describe('Models view', () => {
     renderWithProviders(<ModelsView assetId={DAM} />);
     const table = await screen.findByRole('table', { name: 'Stored models' });
     const rows = within(table).getAllByRole('row').slice(1);
-    // 6 response sensors on the mock dam -> 6 baselines + behaviour + departure references.
-    expect(rows).toHaveLength(8);
+    // 6 response sensors on the mock dam -> 6 baselines, 6 lag (SENSOR|driver), 6 forecasts
+    // + behaviour + departure references.
+    expect(rows).toHaveLength(20);
     for (const h of [
       'Kind',
       'Subject',
@@ -53,7 +54,7 @@ describe('Models view', () => {
     expect(within(table).getAllByText('Behaviour reference')).toHaveLength(1);
     expect(within(table).getAllByText('Expected-reading baseline')).toHaveLength(6);
     expect(within(table).getByText('Explained var.')).toBeInTheDocument();
-    expect(screen.getByText(/7 active, 1 stale · trained 3 d ago/)).toBeInTheDocument();
+    expect(screen.getByText(/19 active, 1 stale · trained 3 d ago/)).toBeInTheDocument();
   });
 
   it('shows the stale model first, with icon + text and the reason in plain language', async () => {
@@ -116,7 +117,7 @@ describe('Models view', () => {
     renderWithProviders(<ModelHealthLine assetId={DAM} onOpen={() => (opened += 1)} />);
     const line = await screen.findByTestId('model-health');
     await waitFor(() =>
-      expect(line).toHaveTextContent('Models: 7 active, 1 stale · trained 3 d ago'),
+      expect(line).toHaveTextContent('Models: 19 active, 1 stale · trained 3 d ago'),
     );
     await userEvent.setup().click(within(line).getByRole('button', { name: 'Details' }));
     expect(opened).toBe(1);
@@ -124,7 +125,7 @@ describe('Models view', () => {
 });
 
 describe('useRetrainModels', () => {
-  it('stops polling after the timeout when models stay stale', async () => {
+  it('reports the timeout when models stay stale (then polls slowly)', async () => {
     const stale: ModelStoreSummary = storeSummary(DAM, withStale(damArts(), 'PZ-01', 'manual'));
     server.use(http.get('*/api/v1/assets/:assetId/models', () => HttpResponse.json(stale)));
     const client = testClient();
@@ -262,11 +263,12 @@ describe('retrain completion rule', () => {
     expect(del.status).toBe(204);
     renderWithProviders(<ModelsView assetId={DAM} pollMs={10} />);
     await screen.findByRole('table', { name: 'Stored models' });
-    expect(screen.getByText('Instrument deleted; kept for history.')).toBeInTheDocument();
+    // baseline, lag and forecast of the deleted instrument
+    expect(screen.getAllByText('Instrument deleted; kept for history.')).toHaveLength(3);
     await user.click(screen.getByRole('button', { name: 'Retrain…' }));
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Retrain' }));
     expect(await screen.findByText(/Retrain finished/)).toBeInTheDocument();
-    expect(screen.getByText('Instrument deleted; kept for history.')).toBeInTheDocument();
+    expect(screen.getAllByText('Instrument deleted; kept for history.')).toHaveLength(3);
   });
 });
 

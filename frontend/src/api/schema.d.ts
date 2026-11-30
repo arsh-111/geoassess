@@ -1536,6 +1536,12 @@ export interface components {
       next_scheduled_refit?: string | null;
       /** Last Hit Ratio */
       last_hit_ratio?: number | null;
+      /** Hits */
+      hits?: number | null;
+      /** Misses */
+      misses?: number | null;
+      /** Counters Since */
+      counters_since?: string | null;
     };
     /**
      * MspcChart

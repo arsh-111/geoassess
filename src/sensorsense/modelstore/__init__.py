@@ -7,10 +7,12 @@
 - ``registry``: summaries for the API, the active-models token used in results-cache keys and
   the asset/sensor lifecycle hooks.
 - ``jobs``: background refits, one per asset at a time.
+- ``hitcounts``: hits / misses / refits per asset, persisted in batches (migration 0006).
 """
 
 from . import files, jobs, registry
-from .store import ASSET_KINDS, KINDS, ModelStore, attach, counters, hit_ratio, is_due
+from .hitcounts import counters, hit_ratio
+from .store import ASSET_KINDS, KINDS, ModelStore, attach, is_due
 
 __all__ = ["ASSET_KINDS", "KINDS", "ModelStore", "attach", "counters", "files", "hit_ratio",
            "is_due", "jobs", "registry"]

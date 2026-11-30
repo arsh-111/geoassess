@@ -9,6 +9,7 @@ from .models import (
     GroundTruthEventRow,
     Meta,
     ModelArtifactRow,
+    ModelStoreCounterRow,
     Reading,
     Sensor,
 )
@@ -23,6 +24,7 @@ from .session import (
 )
 
 __all__ = ["AlertAckRow", "Asset", "Base", "BimModelRow", "ExternalModelRow",
-           "GroundTruthEventRow", "Meta", "ModelArtifactRow", "Reading", "Sensor",
+           "GroundTruthEventRow", "Meta", "ModelArtifactRow",
+           "ModelStoreCounterRow", "Reading", "Sensor",
            "configure", "create_all", "database_url", "get_engine", "init_db", "is_sqlite",
            "session_scope"]

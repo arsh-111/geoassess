@@ -682,7 +682,10 @@ class ModelStoreSummary(Model):
     stale: int
     total_bytes: int
     next_scheduled_refit: datetime | None = None
-    last_hit_ratio: float | None = None  # share of model loads served from the store (process)
+    last_hit_ratio: float | None = None  # share of model loads served from the store
+    hits: int | None = None              # persisted counters (survive restarts)
+    misses: int | None = None
+    counters_since: datetime | None = None
 
 
 class RetrainRequest(Model):

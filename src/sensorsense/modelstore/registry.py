@@ -12,7 +12,8 @@ from ..db import session_scope
 from ..db.models import ModelArtifactRow
 from . import files
 from . import repository as repo
-from .store import ASSET_KINDS, KINDS, _aware, hit_ratio, refit_days
+from .hitcounts import counters
+from .store import ASSET_KINDS, KINDS, _aware, refit_days
 
 log = logging.getLogger("sensorsense.modelstore")
 
@@ -40,12 +41,15 @@ def summary(asset_id: str, created_after: datetime | None = None) -> s.ModelStor
     active = [r for r in rows if r.status == "active"]
     due = [_aware(r.refit_due_at) or _aware(r.trained_at) + timedelta(days=refit_days(r.kind))
            for r in active]
+    c = counters.get(asset_id)                  # persisted (survive restarts)
+    loads = c["hits"] + c["misses"]
     return s.ModelStoreSummary(
         asset_id=asset_id, artifacts=[to_schema(r) for r in rows], active=len(active),
         stale=sum(r.status in ("stale", "failed") for r in rows),
         total_bytes=sum(int(r.size_bytes or 0) for r in rows if r.path),
         next_scheduled_refit=min(due) if due else None,
-        last_hit_ratio=hit_ratio(asset_id))
+        last_hit_ratio=None if loads == 0 else round(c["hits"] / loads, 4),
+        hits=c["hits"], misses=c["misses"], counters_since=c["since"])
 
 
 def models_token(asset_id: str) -> str:
@@ -98,6 +102,7 @@ def on_asset_deleted(asset_id: str) -> int:
         for r in rows:
             r.path = None
     files.remove_tree(files.asset_dir(asset_id))
+    counters.reset(asset_id)
     return len(rows)
 
 
@@ -125,3 +130,5 @@ def on_asset_created(asset_id: str, before: datetime | None = None) -> None:
         paths = repo.purge_asset(session, asset_id, before=_aware(before))
     for p in paths:
         files.remove(p)
+    if before is not None and paths:        # counters of the deleted asset with this id
+        counters.reset(asset_id)

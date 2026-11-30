@@ -421,7 +421,7 @@ export const handlers = [
       modelStore.set(
         a.detail.id,
         arts.map((m) =>
-          m.subject === s.code && m.status !== 'superseded'
+          (m.subject === s.code || m.subject.split('|')[0] === s.code) && m.status !== 'superseded'
             ? { ...m, status: 'stale' as const, stale_reason: 'sensor_deleted' }
             : m,
         ),
@@ -679,7 +679,13 @@ ${line}`
         },
         { status: 202 },
       );
-    const all = ['baseline', 'behaviour_reference', 'departure_reference'] as const;
+    const all = [
+      'baseline',
+      'behaviour_reference',
+      'departure_reference',
+      'lag',
+      'forecast',
+    ] as const;
     const kinds = body.kinds?.length ? body.kinds : null;
     const arts = storeOf(a);
     // Like the backend: a manual retrain marks the selected artifacts stale until refitted.

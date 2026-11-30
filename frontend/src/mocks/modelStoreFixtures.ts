@@ -66,6 +66,31 @@ export function buildModelArtifacts(assetId: string, sensors: Sensor[], now = Da
       },
     });
   });
+  // Round 2 of the store: lag per `SENSOR|driver` (first driver) and forecast per sensor.
+  const driver = sensors.find((s) => s.role === 'driver');
+  if (driver)
+    for (const s of responses) {
+      const r = hash01(`lag:${assetId}:${s.code}`);
+      out.push(
+        artifact(assetId, 'lag', `${s.code}|${driver.code}`, 1, trained, {
+          size_bytes: 41_250,
+          metrics: {
+            lag_days: Number((2 + 12 * r).toFixed(1)),
+            lag_ci_width: Number((1 + 3 * r).toFixed(1)),
+            n_methods: 4,
+          },
+        }),
+      );
+    }
+  for (const s of responses) {
+    const r = hash01(`fc:${assetId}:${s.code}`);
+    out.push(
+      artifact(assetId, 'forecast', s.code, 1, trained, {
+        size_bytes: 12_800,
+        metrics: { coverage: Number((0.86 + 0.06 * r).toFixed(3)), crps: 0.41, n_members: 3 },
+      }),
+    );
+  }
   out.push(
     artifact(assetId, 'behaviour_reference', 'asset', 1, trained, {
       metrics: {
@@ -108,6 +133,10 @@ export function storeSummary(assetId: string, artifacts: ModelArtifact[]): Model
     total_bytes: artifacts.reduce((n, a) => n + a.size_bytes, 0),
     next_scheduled_refit: artifacts.length ? new Date(now + 27 * DAY_MS).toISOString() : null,
     last_hit_ratio: artifacts.length ? 0.94 : null,
+    // Persisted counters (survive restarts), as served by the round-2 backend.
+    hits: artifacts.length ? 1240 : 0,
+    misses: artifacts.length ? 52 : 0,
+    counters_since: '2026-11-28T09:00:00Z',
   };
 }
 

@@ -23,7 +23,8 @@ readings - as its first argument; there is no module-level data.
   store.py        model-store protocol (get / put of fitted states as JSON meta + numeric
                   arrays), fingerprint and training-window helpers, in-memory test store;
                   fitted kinds: baseline (baseline.py), behaviour_reference (behaviour.py),
-                  departure_reference (explain.py)
+                  departure_reference (explain.py), lag (lag.py), forecast (qra.py);
+                  KIND_MODULES (code each kind depends on); results-cache hook for replays
 
 Entry points used by the backend (asset accessor in, contract-shaped JSON dict out):
   lag.analyze_lag, hysteresis.analyze_hysteresis, conformal.forecast, synthesis.synthesize,

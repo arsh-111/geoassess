@@ -78,3 +78,70 @@
   flex-wrap: wrap;
   margin: 0;
 }
+.ms-counters {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+/* Header chip of an app-level retrain job (unobtrusive: neutral unless it needs attention). */
+.retrain-chip {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  min-height: var(--target-min);
+}
+.retrain-chip.is-timeout,
+.retrain-chip.is-error {
+  border-color: var(--status-warning);
+  background: var(--status-warning-soft);
+  color: var(--text-primary);
+}
+.retrain-chip button {
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  min-height: var(--target-min);
+  border-radius: 999px;
+}
+.retrain-chip button:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+.retrain-chip-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 var(--space-1);
+}
+.retrain-chip-main:hover {
+  color: var(--text-primary);
+}
+.retrain-chip-x {
+  padding: 0 var(--space-1) 0 2px;
+  font-size: 14px !important;
+  line-height: 1;
+}
+.retrain-spin {
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: retrain-spin 0.9s linear infinite;
+}
+@keyframes retrain-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .retrain-spin {
+    animation: none;
+  }
+}

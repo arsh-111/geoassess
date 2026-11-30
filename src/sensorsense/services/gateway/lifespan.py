@@ -55,3 +55,9 @@ async def lifespan(app):
         yield
     finally:
         scheduler.stop()
+        try:                                    # persisted model-store hit/miss counters
+            from ...modelstore.hitcounts import counters
+
+            counters.flush()
+        except Exception:
+            log.exception("could not write the model-store counters")

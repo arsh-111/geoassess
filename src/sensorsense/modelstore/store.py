@@ -30,10 +30,11 @@ from sqlalchemy.exc import IntegrityError
 
 from ..db import session_scope
 from ..db.models import ModelArtifactRow
-from ..services.common.fingerprint import analytics_fingerprint
+from ..services.common.fingerprint import kind_fingerprint
 from . import files
 from . import fingerprints as fp
 from . import repository as repo
+from .hitcounts import counters, hit_ratio  # noqa: F401  (re-exported)
 
 log = logging.getLogger("sensorsense.modelstore")
 
@@ -41,16 +42,55 @@ KINDS = ("baseline", "behaviour_reference", "departure_reference", "lag", "forec
 ASSET_KINDS = {"behaviour_reference", "departure_reference"}
 # refit cadence (days of wall-clock age or of new data), per kind
 REFIT_DAYS = {"baseline": 90, "behaviour_reference": 30, "departure_reference": 30,
-              "lag": 30, "forecast": 30}
+              "lag": 30, "forecast": 7}
+# kinds that must not be applied once their data cadence is due: forecasts must use recent
+# data, so a forecast model with ``refit cadence`` days of new data is a miss (refit now)
+# instead of being served while a background refit is queued
+SYNC_DUE_KINDS = {"forecast"}
+# keys of the ML metadata (state meta / train window) that carry a refit cadence in days
+CADENCE_KEYS = ("refit_after_days", "refit_after_new_days", "refit_due_days", "refit_days")
+
+
+def _days(v) -> float | None:
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return None
+    return f if np.isfinite(f) and f > 0 else None
+
+
+def _ml_refit_days(kind: str) -> float | None:
+    """A cadence the analytics declare for ``kind`` (``analytics.store.REFIT_AFTER_NEW_DAYS``,
+    days of new data; e.g. forecast 7)."""
+    try:
+        from ..analytics import store as ml_store
+    except ImportError:
+        return None
+    for name in ("REFIT_AFTER_NEW_DAYS", "REFIT_DAYS"):
+        table = getattr(ml_store, name, None)
+        if hasattr(table, "get") and table.get(kind) is not None:
+            return _days(table.get(kind))
+    return None
 
 
 def refit_days(kind: str) -> float:
+    """Refit cadence of ``kind`` in days: env override, else the analytics' declared cadence,
+    else ``REFIT_DAYS``."""
     env = os.getenv(f"SENSORSENSE_MODEL_REFIT_DAYS_{kind.upper()}") \
         or os.getenv("SENSORSENSE_MODEL_REFIT_DAYS")
-    try:
-        return float(env) if env else float(REFIT_DAYS.get(kind, 30))
-    except ValueError:
-        return float(REFIT_DAYS.get(kind, 30))
+    if env and _days(env) is not None:
+        return float(env)
+    return _ml_refit_days(kind) or float(REFIT_DAYS.get(kind, 30))
+
+
+def cadence_from(*docs) -> float | None:
+    """Refit cadence (days) from the ML metadata of a put (train window, state meta)."""
+    for d in docs:
+        if isinstance(d, dict):
+            for k in CADENCE_KEYS:
+                if d.get(k) is not None and _days(d[k]) is not None:
+                    return _days(d[k])
+    return None
 
 
 def _utc(t) -> datetime | None:
@@ -77,37 +117,8 @@ def _clean_metrics(m) -> dict[str, float]:
     return out
 
 
-# --------------------------------------------------------------------------- process metrics
-class _Counters:
-    def __init__(self):
-        self.lock = threading.Lock()
-        self.by_asset: dict[str, dict[str, int]] = {}
-
-    def add(self, asset_id: str, what: str) -> None:
-        with self.lock:
-            c = self.by_asset.setdefault(asset_id, {"hits": 0, "misses": 0, "refits": 0})
-            c[what] = c.get(what, 0) + 1
-
-    def get(self, asset_id: str) -> dict[str, int]:
-        with self.lock:
-            return dict(self.by_asset.get(asset_id, {"hits": 0, "misses": 0, "refits": 0}))
-
-    def reset(self, asset_id: str | None = None) -> None:
-        with self.lock:
-            if asset_id is None:
-                self.by_asset.clear()
-            else:
-                self.by_asset.pop(asset_id, None)
-
-
-counters = _Counters()
-
-
-def hit_ratio(asset_id: str) -> float | None:
-    """Share of model loads served from the store in this process (None before any load)."""
-    c = counters.get(asset_id)
-    n = c["hits"] + c["misses"]
-    return None if n == 0 else round(c["hits"] / n, 4)
+# --------------------------------------------------------------------------- metrics
+# hits / misses / refits persist in ``model_store_counter`` (see ``hitcounts``)
 
 
 _put_locks: dict[tuple[str, str, str], threading.Lock] = {}
@@ -222,6 +233,12 @@ class ModelStore:
             self._pending[(kind, subject)] = "training_data_changed"
             counters.add(self.asset_id, "misses")
             return None
+        if row.kind in SYNC_DUE_KINDS and is_due(row, self.ad.data_range()[1],
+                                                 wall_clock=False):
+            self._invalid(row, "stale", "refit_due")            # forecasts use recent data
+            self._pending[(kind, subject)] = "refit_due"
+            counters.add(self.asset_id, "misses")
+            return None
         counters.add(self.asset_id, "hits")
         with self._lock:
             self.loaded.append(row.id)
@@ -238,7 +255,9 @@ class ModelStore:
                inputs) -> str | None:
         if schema_version is not None and str(schema_version) != row.schema_version:
             return "schema_changed"
-        if (code_fingerprint or analytics_fingerprint()) != row.code_fingerprint:
+        code = code_fingerprint or kind_fingerprint(
+            row.kind, schema_version if schema_version is not None else row.schema_version)
+        if code != row.code_fingerprint:
             return "code_changed"
         ins = self._inputs(row.kind, row.subject, inputs or row.inputs)
         sset = self._sensor_set(row.kind, row.subject, ins)
@@ -264,6 +283,7 @@ class ModelStore:
         store's own ``put(kind, subject, meta, arrays, **keywords)``."""
         if kind not in KINDS:
             raise ValueError(f"unknown model kind {kind!r}")
+        tw: dict = {}
         if isinstance(meta, tuple):                       # analytics protocol form
             tw = dict(arrays or {})
             meta, arrays = meta
@@ -288,11 +308,12 @@ class ModelStore:
         ins = self._inputs(kind, subject, inputs or meta.get("inputs"))
         sset = self._sensor_set(kind, subject, ins)
         dfp = self._data_fp(ins, train_start, train_end, sset)
-        code = code_fingerprint or analytics_fingerprint()
+        code = code_fingerprint or kind_fingerprint(kind, schema)
         why = artifact_reason(reason or self._pending.pop((kind, subject), None)
                               or self.reason or "first_fit")
         now = datetime.now(UTC)
-        cadence = float(refit_after_days) if refit_after_days else refit_days(kind)
+        cadence = (_days(refit_after_days) or cadence_from(tw, meta, metrics)
+                   or refit_days(kind))
         data_end = _utc(self.ad.data_range()[1])
         doc = {"asset_id": self.asset_id, "kind": kind, "subject": subject,
                "schema_version": schema, "code_fingerprint": code, "data_fingerprint": dfp,
@@ -404,15 +425,25 @@ def attach(ad) -> ModelStore:
     return ad.memo(("modelstore",), build)
 
 
-def is_due(row: ModelArtifactRow, data_end=None, now: datetime | None = None) -> bool:
+def row_cadence(row: ModelArtifactRow) -> timedelta:
+    """The refit cadence recorded with the artifact (``refit_due_at - trained_at``: the ML
+    metadata's cadence or the kind's default at fit time), else the kind's current default."""
+    due_at, trained = _aware(row.refit_due_at), _aware(row.trained_at)
+    if due_at is not None and trained is not None and due_at > trained:
+        return due_at - trained
+    return timedelta(days=refit_days(row.kind))
+
+
+def is_due(row: ModelArtifactRow, data_end=None, now: datetime | None = None,
+           wall_clock: bool = True) -> bool:
     """Past its refit date (wall clock), or ``refit cadence`` days of data after its fit."""
     now = now or datetime.now(UTC)
     due_at = _aware(row.refit_due_at)
-    if due_at is not None and now >= due_at:
+    if wall_clock and due_at is not None and now >= due_at:
         return True
     if data_end is not None and row.data_end is not None:
         new = _utc(data_end) - _aware(row.data_end)
-        return new >= timedelta(days=refit_days(row.kind))
+        return new >= row_cadence(row)
     return False
 
 

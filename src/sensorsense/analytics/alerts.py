@@ -17,6 +17,13 @@ year are what a live system would have computed; within the reference year a bas
 exist yet and only design alert levels and data quality are replayed. Episodes are segmented by
 level (a WATCH run that escalates gives a WATCH episode followed by an ALERT episode); runs
 separated by <= 2 days are merged. IDs are deterministic (hash of sensor, source, start).
+
+Results cache: the daily replay is a derived result (not a model). With a results cache
+attached to the accessor (``results_cache=`` on ``alert_history`` / ``behaviour.assess``, any
+object with ``get(key)`` / ``put(key, value)``), each sensor's replay is stored as JSON under
+``daily_status_key`` (sensor + drivers' readings, sensor configuration and the identity of the
+baseline state used), so later accessors of the same data skip the replay. The JSON round trip
+is exact, and a cache miss returns the same frame as a hit.
 """
 
 from __future__ import annotations
@@ -27,6 +34,7 @@ import numpy as np
 import pandas as pd
 from scipy.stats import kendalltau
 
+from . import store as ms
 from ._json import iso, rnd
 from .accessor import AssetData
 from .faults import fault_periods
@@ -50,9 +58,77 @@ def _hid(*parts) -> str:
 
 
 # --------------------------------------------------------------------------- daily replay
-def daily_status(ad: AssetData, code: str) -> pd.DataFrame:
-    """Per day: level (0 OK, 1 WATCH, 2 ALERT), z30 and reason flags, from data up to that day."""
-    return ad.memo(("daily_status", code), lambda: _daily_status(ad, code))
+def daily_status(ad: AssetData, code: str, results_cache=None) -> pd.DataFrame:
+    """Per day: level (0 OK, 1 WATCH, 2 ALERT), z30 and reason flags, from data up to that day.
+    Read from / written to ``results_cache`` (default ``ad.results_cache``) when there is one."""
+    ms.attach_results_cache(ad, results_cache)
+    return ad.memo(("daily_status", code), lambda: _cached_daily_status(ad, code))
+
+
+DAILY_STATUS_VERSION = 1
+_BOOL_COLS = ("limit", "quality", "residual", "trend")
+_FLOAT_COLS = ("last", "z30")
+
+
+def daily_status_key(ad: AssetData, code: str) -> str:
+    """Results-cache key of one sensor's replay: version, sensor, readings of the sensor and the
+    driver instruments, their configuration, and the identity of the baseline (the stored state
+    in use, or "fit" for an in-memory fit, which the readings determine)."""
+    inputs = sorted({code, *ad.driver_sensors.values()})
+    parts: list = [DAILY_STATUS_VERSION, code, ms.sensor_set(ad, inputs)]
+    parts += [ms.data_fingerprint(ad, [c]) for c in inputs]
+    store = ms.resolve(ad, None)
+    ident = "fit"
+    if store is not None and ad.spec(code).role != "driver":
+        from . import baseline as bl
+
+        try:
+            state = bl.baseline_state(ad, code, store)
+            tw = bl.train_window(ad, state)
+            ident = [bl.fingerprint_inputs(ad, code)["key"], tw["data_fingerprint"], tw["end"]]
+        except ValueError:
+            ident = "none"
+    parts.append(ident)
+    return f"alerts.daily_status/v{DAILY_STATUS_VERSION}/{code}/{ms._sha(parts)}"
+
+
+def status_to_json(st: pd.DataFrame) -> dict:
+    """JSON-safe form of a daily-status frame (NaN -> None); ``status_from_json`` inverts it."""
+    if st.empty:
+        return {"empty": True}
+    out = {"start": st.index[0].isoformat(), "n": int(len(st)),
+           "unit": getattr(st.index, "unit", "ns"),
+           "level": [int(v) for v in st["level"].to_numpy()]}
+    for c in _BOOL_COLS:
+        out[c] = [bool(v) for v in st[c].to_numpy()]
+    for c in _FLOAT_COLS:
+        out[c] = [float(v) if np.isfinite(v) else None
+                  for v in st[c].to_numpy(dtype=float)]
+    return out
+
+
+def status_from_json(value: dict) -> pd.DataFrame:
+    if value.get("empty"):
+        return pd.DataFrame(columns=["level", "z30", "residual", "trend", "quality", "limit"])
+    days = pd.date_range(pd.Timestamp(value["start"]), periods=int(value["n"]), freq="D")
+    days = days.as_unit(value.get("unit", "ns"))
+    out = pd.DataFrame(index=days)
+    out["last"] = np.array([np.nan if v is None else v for v in value["last"]], dtype=float)
+    out["limit"] = np.asarray(value["limit"], dtype=bool)
+    out["quality"] = np.asarray(value["quality"], dtype=bool)
+    out["z30"] = np.array([np.nan if v is None else v for v in value["z30"]], dtype=float)
+    out["residual"] = np.asarray(value["residual"], dtype=bool)
+    out["trend"] = np.asarray(value["trend"], dtype=bool)
+    out["level"] = np.asarray(value["level"], dtype=np.int64)
+    return out
+
+
+def _cached_daily_status(ad: AssetData, code: str) -> pd.DataFrame:
+    if getattr(ad, "results_cache", None) is None:
+        return _daily_status(ad, code)
+    value = ms.cached_json(ad, daily_status_key(ad, code),
+                           lambda: status_to_json(_daily_status(ad, code)))
+    return status_from_json(value)
 
 
 def _trend_flags(r: pd.Series, sigma: float, rho: float, start: int) -> np.ndarray:
@@ -219,8 +295,14 @@ def asset_episodes(ad: AssetData, behaviour: dict | None) -> list[dict]:
     return out
 
 
-def alert_history(ad: AssetData, include_behaviour: bool = True) -> list[dict]:
-    """schemas.AlertEpisode dicts (without acknowledgement fields), sorted by start."""
+def alert_history(ad: AssetData, include_behaviour: bool = True,
+                  results_cache=None) -> list[dict]:
+    """schemas.AlertEpisode dicts (without acknowledgement fields), sorted by start.
+
+    ``results_cache`` (``get(key)`` / ``put(key, value)``, JSON-safe values): the per-sensor
+    daily replays are read from / written to it (it is attached to the accessor)."""
+    ms.attach_results_cache(ad, results_cache)
+
     def build() -> list[dict]:
         episodes = []
         for code in ad.list_codes(include_drivers=False):

@@ -11,6 +11,19 @@ Fitted model *states* are separated from applying them. Each kind has a ``SCHEMA
     departure_reference   same as behaviour          explain.py       (first-year out-of-sample
                                                                        scores, threshold, rolling
                                                                        per-instrument reference)
+    lag                   "SENSOR|driver"            lag.py           (per-method estimates,
+                                                                       bootstrap resamples, the
+                                                                       LightGBM booster as text)
+    forecast              sensor code                qra.py           (LightGBM member as text,
+                                                                       QRA weights per quantile,
+                                                                       conformal scores, ACI state)
+
+Code dependencies per kind: ``KIND_MODULES``. Refit cadence analytics enforces itself:
+``REFIT_AFTER_NEW_DAYS`` / ``refit_due`` (forecast: 7 days of new data).
+
+Derived replays (``alerts.daily_status``) are results, not models: they go through an optional
+``ResultsCacheProtocol`` (``get(key)`` / ``put(key, value)``, JSON-safe values), see
+``cached_json``.
 
 ``meta`` is JSON-safe (str / int / float / bool / None / lists / dicts; no NaN) and ``arrays``
 are numeric numpy arrays (float64 / int64 / bool; never object), so the storage can use
@@ -53,7 +66,37 @@ from .accessor import AssetData
 
 Payload = tuple[dict, dict[str, np.ndarray]]
 
-KINDS = ("baseline", "behaviour_reference", "departure_reference")
+KINDS = ("baseline", "behaviour_reference", "departure_reference", "lag", "forecast")
+
+# Analytics source files (in ``sensorsense/analytics/``) each kind's fit depends on: the
+# transitive closure of the intra-analytics imports (function-local ones included) of the
+# kind's fit module (``KIND_ROOTS``). The backend hashes only these files + SCHEMA_VERSION for
+# the code fingerprint, so editing e.g. explain.py does not invalidate baselines.
+# tests/ml/test_model_store_round2.py checks the lists against the actual imports.
+KIND_ROOTS = {"baseline": "baseline", "behaviour_reference": "behaviour",
+              "departure_reference": "explain", "lag": "lag", "forecast": "qra"}
+_BEHAVIOUR_MODULES = ["_json.py", "accessor.py", "alerts.py", "baseline.py", "behaviour.py",
+                      "changepoint.py", "explain.py", "faults.py", "health.py", "quality.py",
+                      "rca.py", "store.py", "umap_lite.py"]
+KIND_MODULES: dict[str, list[str]] = {
+    "baseline": ["accessor.py", "baseline.py", "store.py"],
+    "behaviour_reference": list(_BEHAVIOUR_MODULES),
+    "departure_reference": list(_BEHAVIOUR_MODULES),
+    "lag": ["accessor.py", "lag.py", "store.py"],
+    "forecast": ["_json.py", "accessor.py", "baseline.py", "conformal.py", "health.py", "qra.py",
+                 "quality.py", "store.py"],
+}
+
+# Data-time refit cadence analytics enforces itself (days of new data after the training
+# window's end day); other kinds follow the backend's cadence.
+REFIT_AFTER_NEW_DAYS = {"forecast": 7}
+
+
+def kind_modules(kind: str) -> list[str]:
+    """Analytics file names the fit of ``kind`` depends on (see ``KIND_MODULES``)."""
+    if kind not in KIND_MODULES:
+        raise ValueError(f"unknown model kind {kind!r}")
+    return list(KIND_MODULES[kind])
 ASSET_SUBJECT = "asset"
 ALLOWED_DTYPES = ("f", "i", "u", "b")         # numpy dtype kinds allowed in ``arrays``
 
@@ -193,6 +236,90 @@ def first_reading(ad: AssetData, codes: Iterable[str]) -> pd.Timestamp | None:
     return min(starts) if starts else None
 
 
+def refit_due(kind: str, train_window: dict | None, data_end) -> bool:
+    """True when ``kind`` has a data-time cadence (``REFIT_AFTER_NEW_DAYS``) and ``data_end``
+    (latest reading) is at least that many days after the training window's end day."""
+    days = REFIT_AFTER_NEW_DAYS.get(kind)
+    if days is None or not train_window or train_window.get("end") is None or data_end is None:
+        return False
+    end = pd.Timestamp(train_window["end"])
+    latest = pd.Timestamp(data_end)
+    if end.tzinfo is not None:
+        end = end.tz_convert("UTC").tz_localize(None)
+    if latest.tzinfo is not None:
+        latest = latest.tz_convert("UTC").tz_localize(None)
+    return latest - end.normalize() >= pd.Timedelta(days=days)
+
+
+def with_refit_rule(kind: str, train_window: dict) -> dict:
+    """``train_window`` plus ``refit_after_days`` / ``refit_due_at`` (data time) for kinds with
+    an analytics-side cadence, so the backend can schedule the refit."""
+    days = REFIT_AFTER_NEW_DAYS.get(kind)
+    if days is None:
+        return train_window
+    due = pd.Timestamp(train_window["end"]).normalize() + pd.Timedelta(days=days)
+    return {**train_window, "refit_after_days": int(days), "refit_due_at": due.isoformat()}
+
+
+# =========================================================================== results cache
+@runtime_checkable
+class ResultsCacheProtocol(Protocol):
+    """Persisted results cache (backend): JSON-safe values by string key."""
+
+    def get(self, key: str) -> Any: ...
+
+    def put(self, key: str, value: Any) -> None: ...
+
+
+def attach_results_cache(ad: AssetData, cache: ResultsCacheProtocol | None) -> None:
+    """Attach ``cache`` to the accessor (when it has none) so every derived replay on this
+    data version uses it."""
+    if cache is not None and getattr(ad, "results_cache", None) is None:
+        ad.results_cache = cache
+
+
+def cached_json(ad: AssetData, key: str, build: Callable[[], Any]) -> Any:
+    """``build()`` through ``ad.results_cache`` when attached: a JSON-safe value is read with
+    ``get(key)``, else built and ``put``. Errors of the cache count as a miss."""
+    cache = getattr(ad, "results_cache", None)
+    if cache is None:
+        return build()
+    try:
+        got = cache.get(key)
+    except Exception:  # noqa: BLE001 - a broken cache must never break an analysis
+        got = None
+    if got is not None:
+        return got
+    value = build()
+    try:
+        cache.put(key, value)
+    except Exception:  # noqa: BLE001
+        pass
+    return value
+
+
+# =========================================================================== text <-> arrays
+def text_to_array(text: str) -> np.ndarray:
+    """UTF-8 text (e.g. ``booster.model_to_string()``) as a uint8 array for ``arrays.npz``."""
+    return np.frombuffer(text.encode("utf-8"), dtype=np.uint8).copy()
+
+
+def array_to_text(arr: np.ndarray) -> str:
+    return np.asarray(arr, dtype=np.uint8).tobytes().decode("utf-8")
+
+
+def booster_from_array(arr: np.ndarray):
+    import lightgbm as lgb
+
+    return lgb.Booster(model_str=array_to_text(arr))
+
+
+def last_reading(ad: AssetData, codes: Iterable[str]) -> pd.Timestamp | None:
+    ends = [ad.get_series(c)["timestamp"].iloc[-1] for c in codes
+            if ad.has(c) and ad.has_data(c)]
+    return max(ends) if ends else None
+
+
 # =========================================================================== payload helpers
 def check_arrays(arrays: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
     """Arrays must be numeric (no object / string arrays: they would need pickle)."""
@@ -245,6 +372,12 @@ def check_payload(ad: AssetData, payload: Payload, inputs: dict) -> str | None:
     """Why a stored payload may not be reused (None = valid)."""
     try:
         meta, arrays = payload
+        if not (isinstance(meta, dict) and isinstance(arrays, dict)
+                and isinstance(meta.get("state"), dict)):
+            return "malformed"
+        for a in arrays.values():
+            if not isinstance(a, np.ndarray) or a.dtype.kind not in ALLOWED_DTYPES:
+                return "malformed"
         if meta.get("kind") != inputs["kind"] or meta.get("subject") != inputs["subject"]:
             return "kind_or_subject_mismatch"
         if int(meta.get("schema_version", -1)) != int(inputs["schema_version"]):
@@ -259,21 +392,63 @@ def check_payload(ad: AssetData, payload: Payload, inputs: dict) -> str | None:
             if k not in arrays or list(np.shape(arrays[k])) != list(shape) \
                     or str(np.asarray(arrays[k]).dtype) != dtype:
                 return "arrays_mismatch"
-    except (KeyError, TypeError, ValueError, AttributeError):
+    except Exception:  # noqa: BLE001 - whatever the payload is, it is not reusable
         return "unreadable"
     return None
+
+
+# =========================================================================== state validation
+class InvalidState(ValueError):
+    """A stored state that is incomplete or inconsistent: treated as a miss (refit + put)."""
+
+
+def need(cond: bool, what: str) -> None:
+    if not cond:
+        raise InvalidState(what)
+
+
+def need_array(a: Any, name: str, ndim: int | None = None, kind: str = "f",
+               shape: tuple | None = None, finite: bool = False,
+               min_size: int = 0) -> np.ndarray:
+    """``a`` is a numpy array of dtype kind in ``kind`` (e.g. "f", "iu", "b"), with ``ndim``
+    dimensions, ``shape`` (None = any length on that axis), at least ``min_size`` elements and,
+    when ``finite``, no NaN / inf."""
+    need(isinstance(a, np.ndarray), f"{name}: not an array")
+    need(a.dtype.kind in kind, f"{name}: dtype {a.dtype}")
+    need(ndim is None or a.ndim == ndim, f"{name}: ndim {a.ndim}")
+    if shape is not None:
+        need(len(shape) == a.ndim and all(s is None or int(s) == d
+                                          for s, d in zip(shape, a.shape, strict=True)),
+             f"{name}: shape {a.shape} != {shape}")
+    need(a.size >= min_size, f"{name}: size {a.size}")
+    if finite and a.dtype.kind == "f":
+        need(bool(np.isfinite(a).all()), f"{name}: non-finite values")
+    return a
+
+
+def need_float(v: Any, name: str, finite: bool = True) -> float:
+    need(isinstance(v, int | float | np.integer | np.floating) and not isinstance(v, bool),
+         f"{name}: not a number")
+    need(not finite or bool(np.isfinite(float(v))), f"{name}: not finite")
+    return float(v)
+
+
+def need_codes(v: Any, name: str) -> list[str]:
+    need(isinstance(v, list) and all(isinstance(c, str) for c in v), f"{name}: not a str list")
+    return v
 
 
 def load_or_fit(store: ModelStoreProtocol | None, ad: AssetData, kind: str, subject: str,
                 inputs: dict, fit: Callable[[], Any],
                 to_payload: Callable[[Any], tuple[dict, dict[str, np.ndarray]]],
                 from_payload: Callable[[dict, dict[str, np.ndarray]], Any],
-                window: Callable[[Any], dict], metrics: Callable[[Any], dict]
-                ) -> tuple[Any, bool]:
-    """(state, loaded_from_store). With ``store=None`` this is ``fit()``."""
+                window: Callable[[Any], dict], metrics: Callable[[Any], dict],
+                validate: Callable[[Any], Any] | None = None) -> tuple[Any, bool]:
+    """(state, loaded_from_store). With ``store=None`` this is ``fit()``. A stored state that
+    fails ``from_payload`` or ``validate`` is a miss: it is refitted and put."""
     if store is None:
         return fit(), False
-    state = load(store, ad, kind, subject, inputs, from_payload)
+    state = load(store, ad, kind, subject, inputs, from_payload, validate)
     if state is not None:
         return state, True
     state = fit()
@@ -283,17 +458,31 @@ def load_or_fit(store: ModelStoreProtocol | None, ad: AssetData, kind: str, subj
 
 
 def load(store: ModelStoreProtocol | None, ad: AssetData, kind: str, subject: str,
-         inputs: dict, from_payload: Callable[[dict, dict[str, np.ndarray]], Any]) -> Any:
-    """The stored state if the store has a valid one (``check_payload``), else None."""
+         inputs: dict, from_payload: Callable[[dict, dict[str, np.ndarray]], Any],
+         validate: Callable[[Any], Any] | None = None) -> Any:
+    """The stored state if the store has a valid one (``check_payload``, then ``from_payload``
+    and ``validate(state)`` without an exception), else None (a miss: the caller refits)."""
+    got = load_payload(store, ad, kind, subject, inputs)
+    if got is None:
+        return None
+    try:
+        state = from_payload(got[0]["state"], got[1])
+        if validate is not None:
+            validate(state)
+        return state
+    except Exception:  # noqa: BLE001 - malformed / incomplete state -> refit, never crash
+        return None
+
+
+def load_payload(store: ModelStoreProtocol | None, ad: AssetData, kind: str, subject: str,
+                 inputs: dict) -> Payload | None:
+    """The stored (meta, arrays) when the store has a payload that passes ``check_payload``."""
     if store is None:
         return None
     got = store.get(kind, subject, inputs)
     if got is None or check_payload(ad, got, inputs) is not None:
         return None
-    try:
-        return from_payload(got[0]["state"], got[1])
-    except (KeyError, TypeError, ValueError, IndexError):
-        return None                                # unreadable -> refit
+    return got
 
 
 def save(store: ModelStoreProtocol, kind: str, subject: str, inputs: dict, body: dict,

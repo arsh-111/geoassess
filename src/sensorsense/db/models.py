@@ -199,6 +199,21 @@ class ModelArtifactRow(Base):
                                                           nullable=True)
 
 
+class ModelStoreCounterRow(Base):
+    """Persisted model-store load counters per asset (migration 0006). Incremented in place
+    (``hits = hits + :n``) from batched in-process deltas, so they survive restarts and several
+    processes can add to them without a read-modify-write race."""
+
+    __tablename__ = "model_store_counter"
+
+    asset_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    hits: Mapped[int] = mapped_column(Integer, default=0)
+    misses: Mapped[int] = mapped_column(Integer, default=0)
+    refits: Mapped[int] = mapped_column(Integer, default=0)
+    since: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class Meta(Base):
     """Small key/value table (e.g. the demo-seeding marker)."""
 

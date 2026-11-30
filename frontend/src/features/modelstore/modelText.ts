@@ -4,8 +4,8 @@ export const KIND_LABEL: Record<ModelKind, string> = {
   baseline: 'Expected-reading baseline',
   behaviour_reference: 'Behaviour reference',
   departure_reference: 'Departure reference',
-  lag: 'Lag model',
-  forecast: 'Forecast model',
+  lag: 'Response lag',
+  forecast: 'Forecast',
 };
 
 /** Why a stored model can no longer be reused, in plain language. */
@@ -32,6 +32,7 @@ const REASON_TEXT: Record<string, string> = {
 /** Why a model was (re)trained. */
 const TRAIN_REASON_TEXT: Record<string, string> = {
   first_fit: 'first fit',
+  refit_due: 'scheduled refit',
   scheduled_refit: 'scheduled refit',
   manual: 'manual retrain',
   code_changed: 'code changed',
@@ -48,12 +49,66 @@ const humanize = (code: string) => {
   return s ? s.charAt(0).toUpperCase() + s.slice(1) : '';
 };
 
-export function staleReasonText(a: Pick<ModelArtifact, 'status' | 'stale_reason'>): string | null {
+/** Forecast refit cadence (days of new data), see the model-store skill. */
+export const FORECAST_REFIT_DAYS = 7;
+
+/**
+ * Plain-language stale reason. Codes may carry a detail after a colon
+ * (`"refit_due: 7 days of new data"`); a forecast's `refit_due` names its 7-day cadence.
+ */
+export function staleReasonText(
+  a: Pick<ModelArtifact, 'status' | 'stale_reason'> & { kind?: ModelArtifact['kind'] },
+): string | null {
   if (a.status !== 'stale' && a.status !== 'failed') return null;
-  const code = a.stale_reason?.trim();
-  if (!code) return a.status === 'failed' ? 'Training or loading failed.' : 'Needs a refit.';
-  const known = REASON_TEXT[code.toLowerCase()];
-  return known ?? `${humanize(code)}.`;
+  const raw = a.stale_reason?.trim();
+  if (!raw) return a.status === 'failed' ? 'Training or loading failed.' : 'Needs a refit.';
+  const i = raw.indexOf(':');
+  const code = (i >= 0 ? raw.slice(0, i) : raw).trim().toLowerCase();
+  const detail = i >= 0 ? raw.slice(i + 1).trim() : '';
+  if (code === 'refit_due' || code === 'scheduled') {
+    if (detail) return `Due for its scheduled refit: ${detail}.`;
+    if (a.kind === 'forecast')
+      return `Due for its scheduled refit: ${FORECAST_REFIT_DAYS} days of new data (forecasts must use recent data).`;
+  }
+  const known = REASON_TEXT[code];
+  if (known) return detail ? `${known.replace(/\.$/, '')} (${detail}).` : known;
+  return `${humanize(code)}${detail ? `: ${detail}` : ''}.`;
+}
+
+/** Subject in plain words: "whole asset", "PZ-01", lag "PZ-01 ← RES-LVL" (`SENSOR|driver`). */
+export function subjectText(a: Pick<ModelArtifact, 'kind' | 'subject'>): string {
+  if (a.subject === 'asset') return 'whole asset';
+  if (a.kind === 'lag' && a.subject.includes('|')) {
+    const [sensor, driver] = a.subject.split('|');
+    return `${sensor} ← ${driver}`;
+  }
+  return a.subject;
+}
+
+const SINCE_FMT = new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric',
+  month: 'short',
+  timeZone: 'UTC',
+});
+
+/**
+ * Persisted reuse counters: "Reused stored models 1,240 times (96 %) since 28 Nov". Falls back
+ * to the per-process `last_hit_ratio` when the server has no counters (older backend).
+ */
+export function reuseText(
+  s: Pick<ModelStoreSummary, 'hits' | 'misses' | 'counters_since' | 'last_hit_ratio'>,
+): string | null {
+  const { hits, misses } = s;
+  if (hits != null && misses != null) {
+    const since = s.counters_since ? ` since ${SINCE_FMT.format(new Date(s.counters_since))}` : '';
+    const total = hits + misses;
+    if (total <= 0) return `No analysis has used the store yet${since}`;
+    const pct = Math.round((hits / total) * 100);
+    return `Reused stored models ${hits.toLocaleString('en')} time${hits === 1 ? '' : 's'} (${pct} %)${since}`;
+  }
+  if (s.last_hit_ratio != null)
+    return `${Math.round(s.last_hit_ratio * 100)} % of recent analyses reused a stored model`;
+  return null;
 }
 
 export const trainReasonText = (r: string) => TRAIN_REASON_TEXT[r] ?? humanize(r).toLowerCase();
@@ -91,8 +146,15 @@ const METRIC_LABEL: Record<string, string> = {
   mae: 'MAE',
   crps: 'CRPS',
   coverage: 'Coverage',
+  lag_days: 'Lag (d)',
+  lag_ci_width: 'CI width (d)',
+  n_methods: 'Methods',
+  agreement: 'Agreement',
+  pinball: 'Pinball loss',
+  n_members: 'Members',
+  n_calibration: 'Calibration pts',
 };
-const PERCENT = new Set(['explained_variance', 'false_alarm_rate', 'coverage']);
+const PERCENT = new Set(['explained_variance', 'false_alarm_rate', 'coverage', 'agreement']);
 const ORDER = Object.keys(METRIC_LABEL);
 
 /** Up to `max` metrics, known ones first in a fixed order, formatted to sensible precision. */

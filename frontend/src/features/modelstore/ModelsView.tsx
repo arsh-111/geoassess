@@ -10,8 +10,10 @@ import {
   bytesText,
   healthLine,
   keyMetrics,
+  reuseText,
   sortArtifacts,
   staleReasonText,
+  subjectText,
   trainReasonText,
 } from './modelText';
 import './modelstore.css';
@@ -53,7 +55,7 @@ function ArtifactRow({ a, now }: { a: ModelArtifact; now: number }) {
   return (
     <tr className={a.status === 'superseded' ? 'ms-row-old' : undefined}>
       <td>{KIND_LABEL[a.kind] ?? a.kind}</td>
-      <td className="mono">{a.subject === 'asset' ? 'whole asset' : a.subject}</td>
+      <td className="mono">{subjectText(a)}</td>
       <td className="mono">v{a.version}</td>
       <td>
         <ArtifactStatus status={a.status} />
@@ -131,7 +133,7 @@ const PHASE_TEXT: Record<Exclude<RetrainPhase, 'idle' | 'error'>, string> = {
   running: 'Retraining in the background…',
   done: 'Retrain finished: every model is current.',
   timeout:
-    'Still retraining after 2 minutes. The table updates when the refit finishes; reopen this view to check.',
+    'Still retraining after 2 minutes. Checking less often now (up to every minute); the table updates when the refit finishes.',
 };
 
 function RetrainDialog({
@@ -188,16 +190,21 @@ function RetrainDialog({
 }
 
 function SummaryLine({ s }: { s: ModelStoreSummary }) {
+  const reuse = reuseText(s);
   return (
-    <p className="small ms-summary">
-      <b>{healthLine(s)}</b>
-      {' · '}
-      {bytesText(s.total_bytes)}
-      {s.next_scheduled_refit && <> · next scheduled refit {fmtDate(s.next_scheduled_refit)}</>}
-      {s.last_hit_ratio != null && (
-        <> · {Math.round(s.last_hit_ratio * 100)} % of recent analyses reused a stored model</>
+    <div>
+      <p className="small ms-summary">
+        <b>{healthLine(s)}</b>
+        {' · '}
+        {bytesText(s.total_bytes)}
+        {s.next_scheduled_refit && <> · next scheduled refit {fmtDate(s.next_scheduled_refit)}</>}
+      </p>
+      {reuse && (
+        <p className="small ms-counters" data-testid="model-reuse">
+          {reuse}
+        </p>
       )}
-    </p>
+    </div>
   );
 }
 
@@ -281,7 +288,8 @@ export function ModelsView({
   return (
     <section className="models-view" aria-label="Stored models">
       {header}
-      <div role="status" aria-live="polite" className="ms-retrain-status">
+      {/* Announced by the header chip's live region (RetrainChip), not here: no double speech. */}
+      <div className="ms-retrain-status">
         {retrain.phase !== 'idle' && retrain.phase !== 'error' && (
           <p className={`small ms-phase ms-phase-${retrain.phase}`}>
             {retrain.result && !retrain.result.queued_kinds.length && retrain.phase !== 'done'

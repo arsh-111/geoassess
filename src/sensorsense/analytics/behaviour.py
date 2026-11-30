@@ -720,7 +720,7 @@ def slow_drift(codes: list[str], days: pd.DatetimeIndex, Z: np.ndarray, ok: np.n
 
 # =========================================================================== main
 def assess(ad: AssetData, window_days: int = 14, reference: str = "rolling",
-           verdicts: dict[str, str] | None = None, store=None) -> dict:
+           verdicts: dict[str, str] | None = None, store=None, results_cache=None) -> dict:
     """schemas.BehaviourAssessment for the asset (memoised per data version).
 
     ``reference`` = "rolling" (guarded moving-window MSPC reference, default) or "frozen"
@@ -734,7 +734,12 @@ def assess(ad: AssetData, window_days: int = 14, reference: str = "rolling",
     ``behaviour_reference`` and ``departure_reference`` per asset (rolling reference only;
     ``reference="frozen"`` always fits). An explicit store is attached to the accessor when it
     has none, so every baseline of this data version uses it. Results are the same with or
-    without a store (tests/ml/test_model_store.py)."""
+    without a store (tests/ml/test_model_store.py).
+
+    ``results_cache`` (``get(key)`` / ``put(key, value)``, JSON-safe values; the backend's
+    persisted results cache): derived replays (``alerts.daily_status`` per instrument) are read
+    from / written to it; it is attached to the accessor. Without it nothing changes."""
+    ms.attach_results_cache(ad, results_cache)
     window_days = int(window_days)
     if not 7 <= window_days <= 90:
         raise ValueError("window_days must be between 7 and 90")
@@ -1397,10 +1402,14 @@ def _assess_with_store(ad: AssetData, window_days: int, reference: str, store) -
         return _assess(ad, window_days, reference)[0]
     inputs = behaviour_inputs(ad, window_days)
     state = ms.load(store, ad, "behaviour_reference", inputs["subject"], inputs,
-                    state_from_payload)
+                    state_from_payload, validate_state)
     try:
         result, fitted = _assess(ad, window_days, reference, state, store)
-    except _Incompatible:
+    except Exception:
+        if state is None:
+            raise
+        # a stored reference that does not fit this record (or cannot be applied at all)
+        # counts as a miss: refit and put, never fail the request because of it
         state = None
         result, fitted = _assess(ad, window_days, reference, None, store)
     if state is None and fitted is not None:
@@ -1507,6 +1516,68 @@ def _gmm_get(meta: dict, arrays: dict[str, np.ndarray]):
     g.lower_bound_ = float(arrays["gmm.lower_bound"][0])
     g.n_features_in_ = int(g.means_.shape[1])
     return g
+
+
+def _validate_mspc(m: Mspc, p: int, name: str) -> None:
+    ms.need(isinstance(m, Mspc) and len(m.codes) == p, f"{name}: codes")
+    L = ms.need_array(m.loadings, f"{name}.loadings", 2, "f", (p, None), finite=True)
+    k = L.shape[1]
+    ev = ms.need_array(m.eigvals, f"{name}.eigvals", 1, "f", (k,), finite=True)
+    ms.need(bool((ev > 0).all()), f"{name}.eigvals <= 0")
+    ms.need_array(m.explained, f"{name}.explained", 1, "f", finite=True)
+    ms.need_float(m.t2_limit, f"{name}.t2_limit")
+    ms.need_float(m.spe_limit, f"{name}.spe_limit")
+    if m.cov is not None:
+        ms.need_array(m.cov, f"{name}.cov", 2, "f", (p, p), finite=True)
+    for i, (f, x) in enumerate(m.folds):
+        _validate_mspc(f, p, f"{name}.fold{i}")
+        ms.need_array(x, f"{name}.fold{i}.X", 2, "f", (None, p))
+
+
+def validate_state(state: BehaviourState) -> None:
+    """Raise ``store.InvalidState`` unless ``state`` is complete and consistent: MSPC models
+    over the stored instruments, scaling / PCA / UMAP-lite / GMM arrays of matching shapes and
+    finite values, a finite novelty threshold."""
+    ms.need(isinstance(state, BehaviourState), "not a BehaviourState")
+    p = len(ms.need_codes(state.codes, "codes"))
+    ms.need(p >= 3, "fewer than 3 instruments")
+    ms.need(isinstance(state.window_days, int) and 7 <= state.window_days <= 90, "window")
+    ms.need(isinstance(state.ref_end, pd.Timestamp)
+            and isinstance(state.train_end, pd.Timestamp), "timestamps")
+    nf = len(ms.need_codes(state.feat_cols, "feat_cols"))
+    ms.need(nf > 0, "no feature columns")
+    _validate_mspc(state.frozen, p, "frozen")
+    ms.need(isinstance(state.refits, list) and len(state.refits) > 0, "refits")
+    for i, r in enumerate(state.refits):
+        ms.need(isinstance(r, Refit) and isinstance(r.at, int | np.integer), f"refit{i}")
+        _validate_mspc(r.model, p, f"refit{i}")
+        if r.rows is not None:
+            ms.need_array(r.rows, f"refit{i}.rows", 1, "iu")
+    sc = state.scaling
+    ms.need(isinstance(sc, dict), "scaling")
+    n_sc = len(ms.need_codes(sc.get("codes"), "scaling.codes"))
+    ms.need_array(sc.get("med"), "scaling.med", 2, "f", (n_sc, nf))
+    ms.need_array(sc.get("denom"), "scaling.denom", 2, "f", (n_sc, nf))
+    ms.need_array(sc.get("fb_med"), "scaling.fb_med", 1, "f", (nf,))
+    ms.need_array(sc.get("fb_denom"), "scaling.fb_denom", 1, "f", (nf,))
+    mean, comps, k = state.pca
+    ms.need_array(mean, "pca.mean", 1, "f", finite=True, min_size=1)
+    C = ms.need_array(comps, "pca.components", 2, "f", (len(mean), None), finite=True)
+    ms.need(isinstance(k, int) and 1 <= k <= C.shape[1], "pca.k")
+    if state.umap is not None:
+        X = ms.need_array(getattr(state.umap, "X_", None), "umap.X", 2, "f", finite=True,
+                          min_size=1)
+        ms.need_array(getattr(state.umap, "embedding_", None), "umap.embedding", 2, "f",
+                      (X.shape[0], None), finite=True)
+    g = state.gmm
+    means = ms.need_array(getattr(g, "means_", None), "gmm.means", 2, "f", finite=True,
+                          min_size=1)
+    ms.need_array(getattr(g, "weights_", None), "gmm.weights", 1, "f", (means.shape[0],),
+                  finite=True)
+    for name in ("covariances_", "precisions_cholesky_", "precisions_"):
+        ms.need_array(getattr(g, name, None), f"gmm.{name}", None, "f", finite=True,
+                      min_size=1)
+    ms.need_float(state.novelty_threshold, "novelty_threshold")
 
 
 def state_to_payload(state: BehaviourState) -> tuple[dict, dict[str, np.ndarray]]:

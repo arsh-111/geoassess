@@ -414,6 +414,26 @@ def state_from_payload(meta: dict, arrays: dict[str, np.ndarray]) -> BaselineSta
         folds=int(m["folds"]), buffer_days=int(m["buffer_days"]))
 
 
+def validate_state(state: BaselineState) -> None:
+    """Raise ``store.InvalidState`` unless ``state`` is complete and consistent."""
+    ms.need(isinstance(state, BaselineState), "not a BaselineState")
+    p = len(ms.need_codes(state.cols, "cols"))
+    ms.need(p > 0, "no feature columns")
+    ms.need(isinstance(state.groups, dict) and all(
+        isinstance(c, list) and set(c) <= set(state.cols) for c in state.groups.values()),
+        "groups")
+    for name in ("feat_mean", "feat_std", "coef"):
+        ms.need_array(getattr(state, name), name, 1, "f", (p,), finite=True)
+    for name in ("intercept", "residual_sigma", "residual_rho", "r2_reference"):
+        ms.need_float(getattr(state, name), name)
+    ms.need(state.residual_sigma >= 0, "residual_sigma < 0")
+    ms.need(isinstance(state.reference_end, pd.Timestamp)
+            and isinstance(state.train_start, pd.Timestamp), "timestamps")
+    if state.cv_index is not None or state.cv_values is not None:
+        idx = ms.need_array(state.cv_index, "cv_index", 1, "iu")
+        ms.need_array(state.cv_values, "cv_values", 1, "f", (len(idx),))
+
+
 def fingerprint_inputs(ad: AssetData, code: str) -> dict:
     return ms.fingerprint_inputs(ad, "baseline", code, SCHEMA_VERSION,
                                  {**HYPER, "cv_folds": CV_FOLDS,
@@ -444,7 +464,7 @@ def baseline_state(ad: AssetData, code: str, store=None) -> BaselineState:
             store, ad, "baseline", code, fingerprint_inputs(ad, code),
             fit=lambda: fit_state(ad, code, cv=True), to_payload=state_to_payload,
             from_payload=state_from_payload, window=lambda s: train_window(ad, s),
-            metrics=_metrics)
+            metrics=_metrics, validate=validate_state)
         return state
     return ad.memo(("baseline_state", code, store is not None), build)
 

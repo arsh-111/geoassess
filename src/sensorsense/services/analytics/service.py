@@ -31,7 +31,7 @@ from ...modelstore import store as model_store_mod
 from ..assets import service as assets
 from ..common.errors import Invalid, NotFound, Unavailable
 from ..sensors import service as sensors
-from . import ml
+from . import ml, replay_cache
 from . import repository as repo
 
 log = logging.getLogger("sensorsense.analytics")
@@ -109,6 +109,31 @@ def _call(fn, ad: AssetData, *args, **kwargs):
     return ml.call(fn, ad, *args, store=model_store(ad), **kwargs)
 
 
+def _replayed(fn, ad: AssetData, *args, **kwargs):
+    """``_call`` with ``results_cache=`` (the persisted replay cache, see ``replay_cache``)
+    when ``fn`` accepts it; the replays it put are persisted after the call, under the final
+    active-models token."""
+    if not ml.accepts(fn, "results_cache"):
+        return _call(fn, ad, *args, **kwargs)
+    cache = replay_cache.for_accessor(ad)
+    try:
+        return _call(fn, ad, *args, results_cache=cache, **kwargs)
+    finally:
+        _flush_replays(ad)
+
+
+def _flush_replays(ad: AssetData) -> None:
+    """Persist replays put into the accessor's cache (the analytics may keep using it, e.g.
+    attached as ``ad.results_cache``, from later calls such as the status rows)."""
+    for cache in {id(c): c for c in (getattr(ad, "results_cache", None),
+                                     getattr(ad, "_memo", {}).get(("replay_cache",)))
+                  if isinstance(c, replay_cache.ReplayCache)}.values():
+        try:
+            cache.flush()
+        except Exception:  # a cache must never break the request
+            log.exception("persisting the replays of %s failed", ad.asset_id)
+
+
 def _code(ad: AssetData, code: str, response_only: bool = False) -> str:
     c = str(code).strip().upper()
     if not ad.has(c):
@@ -163,6 +188,7 @@ def status_by_code(asset_id: str) -> dict[str, dict]:
             return cached
         ad = load(asset_id)
         rows = compute_status(ad)
+        _flush_replays(ad)
         assets.save_status(asset_id, ad.version, rows)
         return rows
 
@@ -429,7 +455,7 @@ def behaviour_of(asset_id: str, window_days: int = 14) -> s.BehaviourAssessment:
 
     def build() -> dict:
         fn = ml.require("behaviour", "assess")
-        return jsonable(dict(ml.as_dict(_run(_call, fn, ad, **kwargs))))
+        return jsonable(dict(ml.as_dict(_run(_replayed, fn, ad, **kwargs))))
 
     result = _memo_once(ad, key, build, persist=True)
     return s.BehaviourAssessment.model_validate(result)
@@ -439,7 +465,7 @@ def behaviour_of(asset_id: str, window_days: int = 14) -> s.BehaviourAssessment:
 def _episodes(ad: AssetData) -> list[dict]:
     def build() -> list[dict]:
         fn = ml.require("alerts", "alert_history")
-        r = ml.as_dict(_run(_call, fn, ad, since=None, until=None))
+        r = ml.as_dict(_run(_replayed, fn, ad, since=None, until=None))
         if isinstance(r, dict):
             r = r.get("episodes", [])
         out = []
@@ -538,6 +564,7 @@ def evaluate_asset(asset_id: str, window_days: int = 14) -> dict:
 # =========================================================================== model store API
 # Kinds a full retrain covers; lag / forecast are added when the asset has stored ones.
 CORE_KINDS = ["baseline", "behaviour_reference", "departure_reference"]
+FORECAST_HORIZON = 72          # the horizon refits use (the forecast state covers all horizons)
 
 
 def list_models(asset_id: str) -> s.ModelStoreSummary:
@@ -585,7 +612,7 @@ def refit_models(asset_id: str, kinds: list[str], reason: str) -> dict:
     ad = load(asset_id)
     store = model_store(ad)
     store.force(kinds, reason)
-    if {"baseline", "lag", "forecast"} & set(kinds):
+    if "baseline" in kinds:
         for c in ad.list_codes(include_drivers=False):
             try:
                 _call(health.try_baseline, ad, c)
@@ -595,14 +622,64 @@ def refit_models(asset_id: str, kinds: list[str], reason: str) -> dict:
         fn = ml.entry("behaviour", "assess")
         if fn is not None:
             try:
-                _call(fn, ad, window_days=14, verdicts=asset_verdicts(asset_id))
+                _replayed(fn, ad, window_days=14, verdicts=asset_verdicts(asset_id))
             except ValueError:
                 log.warning("behaviour of %s cannot be fitted", asset_id)
+    if "lag" in kinds:
+        for code, driver in _lag_subjects(ad):
+            try:
+                _call(lag.analyze_lag, ad, code, driver)
+            except ValueError:
+                log.info("lag %s|%s of %s cannot be fitted", code, driver, asset_id)
+            except Exception:
+                log.exception("refit of %s lag %s|%s failed", asset_id, code, driver)
+    if "forecast" in kinds:
+        fc = getattr(conformal, "forecast", None) or conformal.forecast_cqr
+        for code in _forecast_subjects(ad):
+            try:
+                _call(fc, ad, code, FORECAST_HORIZON)
+            except ValueError:
+                log.info("forecast %s of %s cannot be fitted", code, asset_id)
+            except Exception:
+                log.exception("refit of %s forecast %s failed", asset_id, code)
     leftover = model_registry.finish_retrain(asset_id, kinds, store_code(asset_id))
     summary = evaluate_asset(asset_id)
     return {"written": len(store.written), "kinds": kinds, "not_refitted": leftover,
             "seconds": round(time.perf_counter() - t0, 2),
             "warnings": len(summary.get("warnings", []))}
+
+
+def _stored_subjects(asset_id: str, kind: str) -> list[str]:
+    """Subjects of ``kind`` with a model the registry still tracks (active, stale, failed)."""
+    from ...modelstore import repository as model_repo
+
+    with session_scope() as session:
+        rows = model_repo.for_asset(session, asset_id)
+    return sorted({r.subject for r in rows if r.kind == kind and r.status != "superseded"
+                   and r.stale_reason not in ("sensor_deleted", "asset_deleted")})
+
+
+def _lag_subjects(ad: AssetData) -> list[tuple[str, str]]:
+    """(code, driver) pairs to refit: those stored before, else every response instrument x
+    every driver the asset measures."""
+    stored = _stored_subjects(ad.asset_id, "lag")
+    out = []
+    for sub in stored:
+        code, _, driver = sub.partition("|")
+        if ad.has(code) and driver in ad.driver_sensors:
+            out.append((code, driver))
+    if stored or not ml.accepts(lag.analyze_lag, "store"):  # nothing to store otherwise
+        return out
+    return [(c, d) for c in ad.list_codes(include_drivers=False) for d in ad.drivers
+            if d in DRIVERS]
+
+
+def _forecast_subjects(ad: AssetData) -> list[str]:
+    stored = _stored_subjects(ad.asset_id, "forecast")
+    fc = getattr(conformal, "forecast", None) or conformal.forecast_cqr
+    if stored or not ml.accepts(fc, "store"):
+        return [c for c in stored if ad.has(c)]
+    return ad.list_codes(include_drivers=False)
 
 
 def refit_due(asset_id: str) -> list[str]:

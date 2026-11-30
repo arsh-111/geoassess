@@ -25,17 +25,27 @@ ACI state through the evaluation period before issuing intervals from the latest
 Evaluation: coverage, pinball loss, Winkler score (90 %), CRPS (quantile approximation
 2 * mean pinball), PIT histogram (10 bins, PIT from the piecewise-linear predictive CDF) and
 reliability (nominal vs observed quantile level).
+
+Model store (kind ``forecast``, subject = sensor code): ``ForecastState`` keeps the LightGBM
+member (``model_to_string`` text), the QRA coefficients per (horizon, quantile), the 50 %
+conformal margins, the ACI state (90 % scores + working alpha per horizon) and the held-out
+evaluation. Between refits the stored state is applied to the latest data (latest origin,
+latest readings for the persistence / seasonal-naive / HST members); it is due for refit after
+7 days of new data (``store.REFIT_AFTER_NEW_DAYS``), and a due state is refitted on use. The
+ACI state is the one at fit time (it does not learn from outcomes after the training window).
 """
 
 from __future__ import annotations
 
 import heapq
+from dataclasses import dataclass, field
 
 import numpy as np
 import pandas as pd
 from scipy.optimize import linprog
 from scipy.stats import chisquare
 
+from . import store as ms
 from ._json import iso, rnd
 from .accessor import AssetData
 from .conformal import (
@@ -279,21 +289,245 @@ def fit_pipeline(ad: AssetData, code: str, alpha: float = ALPHA) -> dict:
         ev["member_mae_by_horizon_hours"] = skill
         ev["test_start"] = iso(test.index.min())
         return {"model": model, "qra": qra, "aci": aci, "m50": m50, "evaluation": ev,
-                "cols": cols}
+                "cols": cols, "n_samples": int(len(members))}
     return ad.memo(("qra_pipeline", code, alpha), build)
 
 
-def forecast(ad: AssetData, code: str, horizon_hours: int = 72, alpha: float = ALPHA) -> dict:
-    """schemas.Forecast: QRA quantiles with conformal calibration from the latest origin."""
+# --------------------------------------------------------------------------- model state
+SCHEMA_VERSION = 1
+
+
+@dataclass
+class ForecastState:
+    """Fitted forecast of one instrument (model store kind ``forecast``): the LightGBM member
+    (``model_to_string`` text), QRA coefficients per (horizon, quantile), the split-conformal
+    50 % margins, the adaptive (ACI) 90 % state after the evaluation walk and the held-out
+    evaluation. Applying it to the latest data gives the forecast (``_forecast``)."""
+    code: str
+    alpha: float
+    cols: list[str]
+    booster: str
+    coef: dict[tuple[int, float], np.ndarray]
+    m50: dict[int, float]
+    aci_scores: dict[int, np.ndarray]
+    aci_alpha_t: dict[int, float]
+    aci_gamma: float
+    aci_window: int
+    evaluation: dict
+    n_samples: int
+    train_end: str | None = None
+    loaded: bool = field(default=False, repr=False, compare=False)   # came from a store
+    _pipe: dict | None = field(default=None, repr=False, compare=False)
+
+    def pipeline(self) -> dict:
+        """What ``_forecast`` applies: booster, QRA model, ACI state, margins, columns."""
+        if self._pipe is None:
+            qra = QRAModel()
+            qra.coef = {k: np.asarray(v, dtype=float) for k, v in self.coef.items()}
+            aci = AdaptiveConformal({h: np.asarray(v, dtype=float)
+                                     for h, v in self.aci_scores.items()},
+                                    self.alpha, self.aci_gamma, self.aci_window)
+            aci.alpha_t = {int(h): float(v) for h, v in self.aci_alpha_t.items()}
+            self._pipe = {"model": ms.booster_from_array(ms.text_to_array(self.booster)),
+                          "qra": qra, "aci": aci, "m50": dict(self.m50),
+                          "evaluation": self.evaluation, "cols": list(self.cols)}
+        return self._pipe
+
+
+def _json_clean(obj):
+    """JSON types only (tuples -> lists, non-finite floats -> None)."""
+    if isinstance(obj, dict):
+        return {str(k): _json_clean(v) for k, v in obj.items()}
+    if isinstance(obj, list | tuple):
+        return [_json_clean(v) for v in obj]
+    if isinstance(obj, bool | np.bool_):
+        return bool(obj)
+    if isinstance(obj, int | np.integer):
+        return int(obj)
+    if isinstance(obj, float | np.floating):
+        return float(obj) if np.isfinite(float(obj)) else None
+    return obj
+
+
+def _evaluation_from_json(ev: dict) -> dict:
+    """Stored evaluation -> the in-memory form (horizon keys of the member MAE are ints)."""
+    out = dict(ev)
+    mae = out.get("member_mae_by_horizon_hours")
+    if isinstance(mae, dict):
+        out["member_mae_by_horizon_hours"] = {m: {int(h): v for h, v in d.items()}
+                                              for m, d in mae.items()}
+    return out
+
+
+def fit_state(ad: AssetData, code: str, alpha: float = ALPHA) -> ForecastState:
+    pipe = fit_pipeline(ad, code, alpha)
+    aci = pipe["aci"]
+    last = ms.last_reading(ad, inputs_of(ad, code))
+    return ForecastState(
+        code=code, alpha=float(alpha), cols=list(pipe["cols"]),
+        booster=pipe["model"].booster_.model_to_string(),
+        coef={k: np.asarray(v, dtype=float) for k, v in pipe["qra"].coef.items()},
+        m50={int(h): float(v) for h, v in pipe["m50"].items()},
+        aci_scores={int(h): np.asarray(v, dtype=float) for h, v in aci.scores.items()},
+        aci_alpha_t={int(h): float(v) for h, v in aci.alpha_t.items()},
+        aci_gamma=float(aci.gamma), aci_window=int(aci.window),
+        evaluation=_evaluation_from_json(_json_clean(pipe["evaluation"])),
+        n_samples=int(pipe["n_samples"]),
+        train_end=None if last is None else pd.Timestamp(last).isoformat())
+
+
+def state_to_payload(state: ForecastState) -> tuple[dict, dict[str, np.ndarray]]:
+    horizons = sorted({h for h, _ in state.coef})
+    coef = np.stack([np.stack([state.coef[(h, tau)] for tau in QUANTILES]) for h in horizons])
+    aci_h = sorted(state.aci_scores)
+    meta = {"code": state.code, "alpha": state.alpha, "cols": state.cols,
+            "quantiles": list(QUANTILES), "horizons": horizons,
+            "m50": {str(h): v for h, v in state.m50.items()}, "aci_horizons": aci_h,
+            "aci_gamma": state.aci_gamma, "aci_window": state.aci_window,
+            "evaluation": _json_clean(state.evaluation), "n_samples": state.n_samples,
+            "train_end": state.train_end}
+    arrays = {"qra_coef": coef.astype(np.float64),
+              "aci_alpha_t": np.array([state.aci_alpha_t[h] for h in aci_h], dtype=np.float64),
+              "booster_lightgbm": ms.text_to_array(state.booster)}
+    for h in aci_h:
+        arrays[f"aci_scores_{h}"] = np.asarray(state.aci_scores[h], dtype=np.float64)
+    return ms.json_safe(meta), arrays
+
+
+def state_from_payload(meta: dict, arrays: dict[str, np.ndarray]) -> ForecastState:
+    if [float(q) for q in meta["quantiles"]] != list(QUANTILES):
+        raise ValueError("stored forecast has other quantiles")
+    coef = np.asarray(arrays["qra_coef"], dtype=float)
+    horizons = [int(h) for h in meta["horizons"]]
+    aci_h = [int(h) for h in meta["aci_horizons"]]
+    alpha_t = np.asarray(arrays["aci_alpha_t"], dtype=float)
+    return ForecastState(
+        code=meta["code"], alpha=float(meta["alpha"]), cols=list(meta["cols"]),
+        booster=ms.array_to_text(arrays["booster_lightgbm"]),
+        coef={(h, tau): coef[i, j].copy() for i, h in enumerate(horizons)
+              for j, tau in enumerate(QUANTILES)},
+        m50={int(h): float(v) for h, v in meta["m50"].items()},
+        aci_scores={h: np.asarray(arrays[f"aci_scores_{h}"], dtype=float) for h in aci_h},
+        aci_alpha_t={h: float(alpha_t[i]) for i, h in enumerate(aci_h)},
+        aci_gamma=float(meta["aci_gamma"]), aci_window=int(meta["aci_window"]),
+        evaluation=_evaluation_from_json(meta["evaluation"]),
+        n_samples=int(meta["n_samples"]), train_end=meta.get("train_end"))
+
+
+def validate_state(state: ForecastState) -> None:
+    """Raise ``store.InvalidState`` unless ``state`` is complete: QRA coefficients for every
+    (horizon, quantile), finite conformal scores / margins / working alphas, a LightGBM model
+    whose features are the stored columns."""
+    ms.need(isinstance(state, ForecastState), "not a ForecastState")
+    p = len(ms.need_codes(state.cols, "cols"))
+    ms.need(p > 0, "no feature columns")
+    ms.need_float(state.alpha, "alpha")
+    ms.need(isinstance(state.coef, dict)
+            and set(state.coef) == {(h, t) for h in HORIZONS for t in QUANTILES}, "qra coef")
+    for k, c in state.coef.items():
+        ms.need_array(c, f"qra_coef{k}", 1, "f", (len(MEMBERS),), finite=True)
+    ms.need(isinstance(state.m50, dict) and len(state.m50) > 0, "m50")
+    for h, v in state.m50.items():
+        ms.need_float(v, f"m50[{h}]")
+    ms.need(isinstance(state.aci_scores, dict) and set(state.aci_scores) == set(HORIZONS)
+            and set(state.aci_alpha_t) == set(HORIZONS), "aci horizons")
+    for h, v in state.aci_scores.items():
+        ms.need_array(v, f"aci_scores_{h}", 1, "f", finite=True, min_size=1)
+        ms.need_float(state.aci_alpha_t[h], f"aci_alpha_t[{h}]")
+    ms.need_float(state.aci_gamma, "aci_gamma")
+    ms.need(isinstance(state.aci_window, int) and state.aci_window > 0, "aci_window")
+    ms.need(isinstance(state.evaluation, dict) and "coverage" in state.evaluation, "evaluation")
+    ms.need(isinstance(state.booster, str) and state.booster.startswith("tree"), "booster")
+    ms.need(state.pipeline()["model"].num_feature() == p, "booster features != cols")
+
+
+def inputs_of(ad: AssetData, code: str) -> list[str]:
+    """Instruments the forecast fit reads: the sensor and every driver instrument."""
+    return sorted({code, *ad.driver_sensors.values()})
+
+
+def fingerprint_inputs(ad: AssetData, code: str, alpha: float = ALPHA) -> dict:
+    hyper = {"alpha": float(alpha), "quantiles": list(QUANTILES), "splits": list(SPLITS),
+             "horizons": list(HORIZONS), "step": STEP, "max_qra_rows": MAX_QRA_ROWS,
+             "lgbm": _lgbm().get_params()}
+    return ms.fingerprint_inputs(ad, "forecast", code, SCHEMA_VERSION, _json_clean(hyper),
+                                 inputs=inputs_of(ad, code))
+
+
+def train_window(ad: AssetData, state: ForecastState) -> dict:
+    """Every reading of the inputs up to the day of the last one read, plus the refit rule
+    (``refit_after_days`` = 7 days of new data, ``refit_due_at`` in data time)."""
+    end = state.train_end or ad.data_range()[1]
+    tw = ms.make_train_window(ad, inputs_of(ad, state.code), None, end, state.n_samples)
+    return ms.with_refit_rule("forecast", tw)
+
+
+def _metrics(state: ForecastState) -> dict:
+    ev = state.evaluation
+    return {k: ev[k] for k in ("coverage", "pinball_loss", "winkler_score", "crps")
+            if isinstance(ev.get(k), int | float)}
+
+
+def forecast_state(ad: AssetData, code: str, alpha: float = ALPHA, store=None,
+                   refit: bool = False) -> ForecastState:
+    """Fitted forecast state: loaded from ``store`` (default ``ad.model_store``) when it holds a
+    valid one (``validate_state``) that is not due for refit (``store.refit_due``: 7 days of new
+    data after its training window), else fitted (and put when there is a store). ``refit``:
+    ignore the stored state (it could not be applied)."""
+    store = ms.resolve(ad, store)
+    if store is None or float(alpha) != ALPHA:
+        return ad.memo(("forecast_state", code, alpha, False),
+                       lambda: fit_state(ad, code, alpha))
+
+    def build() -> ForecastState:
+        inputs = fingerprint_inputs(ad, code, alpha)
+        got = None if refit else ms.load_payload(store, ad, "forecast", code, inputs)
+        try:
+            if got is not None and not ms.refit_due(
+                    "forecast", got[0].get("train_window"),
+                    ms.last_reading(ad, inputs["inputs"])):
+                loaded = state_from_payload(got[0]["state"], got[1])
+                validate_state(loaded)
+                loaded.loaded = True
+                return loaded
+        except Exception:  # noqa: BLE001 - malformed / incomplete state -> refit, never crash
+            pass
+        state = fit_state(ad, code, alpha)
+        body, arrays = state_to_payload(state)
+        ms.save(store, "forecast", code, inputs, body, arrays, train_window(ad, state),
+                _metrics(state))
+        return state
+    return ad.memo(("forecast_state", code, alpha, "refit" if refit else True), build)
+
+
+def forecast(ad: AssetData, code: str, horizon_hours: int = 72, alpha: float = ALPHA,
+             store=None) -> dict:
+    """schemas.Forecast: QRA quantiles with conformal calibration from the latest origin.
+
+    ``store`` (default ``ad.model_store``): the fitted state is loaded from it between refits
+    and applied to the latest data; without a store it is fitted in memory."""
     if ad.spec(code).role == "driver":
         raise ValueError(f"{code} measures a driver; forecasts apply to response instruments")
     horizon_hours = int(horizon_hours)
     return ad.memo(("qra_forecast", code, horizon_hours, alpha),
-                   lambda: _forecast(ad, code, horizon_hours, alpha))
+                   lambda: _forecast(ad, code, horizon_hours, alpha, store))
 
 
-def _forecast(ad: AssetData, code: str, horizon_hours: int, alpha: float) -> dict:
-    pipe = fit_pipeline(ad, code, alpha)
+def _forecast(ad: AssetData, code: str, horizon_hours: int, alpha: float,
+              store=None) -> dict:
+    state = forecast_state(ad, code, alpha, store)
+    try:
+        return _apply(ad, code, horizon_hours, alpha, state.pipeline())
+    except Exception:
+        if not state.loaded:
+            raise
+    # a stored state that cannot be applied counts as a miss: refit and put
+    state = forecast_state(ad, code, alpha, store, refit=True)
+    return _apply(ad, code, horizon_hours, alpha, state.pipeline())
+
+
+def _apply(ad: AssetData, code: str, horizon_hours: int, alpha: float, pipe: dict) -> dict:
+    """The forecast from the latest origin with a fitted (or stored) pipeline."""
     features = build_features(ad, code)
     origin = features.dropna().iloc[[-1]]
     t0 = origin.index[0]

@@ -67,6 +67,13 @@ export type FeatureChange = S['FeatureChange'];
 export type DepartureMatrix = S['DepartureMatrix'];
 export type TrackRecord = S['TrackRecord'];
 export type Verdict = NonNullable<S['AlertAck']['verdict']>;
+// model store
+export type ModelArtifact = S['ModelArtifact'];
+export type ModelKind = S['ModelArtifact']['kind'];
+export type ModelArtifactStatus = S['ModelArtifact']['status'];
+export type ModelStoreSummary = S['ModelStoreSummary'];
+export type RetrainRequest = S['RetrainRequest'];
+export type RetrainResult = S['RetrainResult'];
 export type { paths, components };
 
 export const ASSET_TYPES: AssetType[] = ['dam', 'mine', 'lake', 'metro_station', 'airport'];

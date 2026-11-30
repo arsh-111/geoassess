@@ -20,6 +20,8 @@ from ...contracts import schemas as s
 from ...contracts.catalog import ASSET_TYPE_INFO, ASSET_TYPES
 from ...db import session_scope
 from ...db.models import Asset, ExternalModelRow, GroundTruthEventRow
+from ...modelstore import jobs as model_jobs
+from ...modelstore import registry as model_registry
 from ..common.errors import Conflict, Invalid, NotFound
 from ..common.fingerprint import analytics_fingerprint
 from . import library, templates
@@ -111,26 +113,52 @@ def asset_type(asset_id: str) -> str:
         return get_or_404(session, asset_id).type
 
 
-# status_cache holds {_FP_KEY: fingerprint, "rows": {...}}; a plain row dict (written before
-# the fingerprint existed) or another fingerprint is a miss and gets overwritten.
+# status_cache holds {_FP_KEY: fingerprint, _MODELS_KEY: active-models token, "rows": {...}};
+# a plain row dict (written before the fingerprint existed), another fingerprint or another
+# set of active models (a refit) is a miss and gets overwritten.
 _FP_KEY = "__analytics_fingerprint__"
+_MODELS_KEY = "__models__"
+
+
+def models_token(asset_id: str) -> str:
+    """Active model ids of the asset, hashed (model store): part of every persisted results
+    key, so a refit turns status / behaviour / alert results into cache misses."""
+    try:
+        return model_registry.models_token(asset_id)
+    except Exception:  # the registry must never break a request
+        log.exception("model token of %s unavailable", asset_id)
+        return "unknown"
+
+
+def _may_cache(asset_id: str) -> bool:
+    """Results computed while a refit job of the asset runs may mix old and new models: they
+    are not persisted (except by the job itself)."""
+    return model_jobs.in_job() or model_jobs.running(asset_id) is None
 
 
 def cached_status(asset_id: str) -> tuple[int, dict | None]:
-    """(data_version, persisted status for that version and analytics code, or None)."""
+    """(data_version, persisted status for that version, analytics code and active models,
+    or None)."""
     with session_scope() as session:
         a = get_or_404(session, asset_id)
         doc = a.status_cache
         ok = (isinstance(doc, dict) and a.status_version == a.data_version
               and doc.get(_FP_KEY) == analytics_fingerprint()
               and isinstance(doc.get("rows"), dict))
-        return a.data_version, (doc["rows"] if ok else None)
+        version = a.data_version
+    if ok and doc.get(_MODELS_KEY) != models_token(asset_id):
+        ok = False
+    return version, (doc["rows"] if ok else None)
 
 
 def save_status(asset_id: str, version: int, status: dict) -> None:
+    if not _may_cache(asset_id):
+        return
+    token = models_token(asset_id)          # after the computation: includes its first fits
     with session_scope() as session:
         repo.save_status(session, asset_id, version,
-                         {_FP_KEY: analytics_fingerprint(), "rows": status})
+                         {_FP_KEY: analytics_fingerprint(), _MODELS_KEY: token,
+                          "rows": status})
 
 
 def _cache_key(asset_id: str, name: str) -> str:
@@ -158,7 +186,8 @@ def load_cached_result(asset_id: str, name: str, version: int):
             return None
         doc = json.loads(raw)
         ok = (doc.get("version") == version and doc.get("created") == stamp[1]
-              and doc.get("code") == analytics_fingerprint())
+              and doc.get("code") == analytics_fingerprint()
+              and doc.get("models") == models_token(asset_id))
         return doc["result"] if ok else None
     except Exception:  # a cache must never break the request
         log.exception("reading cached %s of %s failed", name, asset_id)
@@ -167,11 +196,14 @@ def load_cached_result(asset_id: str, name: str, version: int):
 
 def save_cached_result(asset_id: str, name: str, version: int, result) -> None:
     try:
+        if not _may_cache(asset_id):
+            return
+        token = models_token(asset_id)
         with session_scope() as session:
             stamp = _cache_stamp(session, asset_id)
             if stamp is not None and stamp[0] == version:
                 payload = json.dumps({"version": version, "created": stamp[1],
-                                      "code": analytics_fingerprint(),
+                                      "code": analytics_fingerprint(), "models": token,
                                       "result": result}, default=str)
                 repo.set_meta(session, _cache_key(asset_id, name), payload)
     except Exception:
@@ -385,6 +417,8 @@ def create_asset(body: s.AssetCreate, asset_id: str | None = None,
                                     expected=dict(e.expected_cause),
                                     sensor_onsets=_onsets(e))
                 for e in gen.events])
+    # an id reused after a deletion starts with an empty model registry
+    model_registry.on_asset_created(aid, before=asset.created_at)
     log.info("created asset %s (%s): generate %.1fs, %d readings, total %.1fs", aid,
              body.type, t_gen, n_readings, time.perf_counter() - t0)
     return get_asset(aid) if detail else aid
@@ -419,6 +453,10 @@ def delete_asset(asset_id: str) -> None:
     from ..sensors import service as sensors
 
     sensors.forget(asset_id)
+    try:
+        model_registry.on_asset_deleted(asset_id)   # artifacts -> stale, files removed
+    except Exception:
+        log.exception("model store clean-up of %s failed", asset_id)
 
 
 # --------------------------------------------------------------------------- seeding

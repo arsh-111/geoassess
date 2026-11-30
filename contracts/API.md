@@ -32,6 +32,8 @@ Generated from `src/sensorsense/contracts/` by `scripts/export_contract.py`. Err
 | analytics | GET | `/api/v1/assets/{asset_id}/alerts` | AlertTimeline | 200 | 404, 422 |
 | analytics | POST | `/api/v1/assets/{asset_id}/alerts/{alert_id}/ack` | AlertEpisode | 200 | 404, 422 |
 | analytics | GET | `/api/v1/assets/{asset_id}/behaviour` | BehaviourAssessment | 200 | 404, 422 |
+| analytics | GET | `/api/v1/assets/{asset_id}/models` | ModelStoreSummary | 200 | 404 |
+| analytics | POST | `/api/v1/assets/{asset_id}/models/retrain` | RetrainResult | 202 | 404, 422 |
 | assets | GET | `/api/v1/model-library` | list[LibraryModel] | 200 | 422 |
 | assets | POST | `/api/v1/assets/{asset_id}/external-models` | ExternalModel | 201 | 404, 409, 422 |
 | assets | DELETE | `/api/v1/assets/{asset_id}/external-models/{model_id}` | - | 204 | 404 |

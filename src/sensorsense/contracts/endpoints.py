@@ -109,6 +109,13 @@ ENDPOINTS: list[Endpoint] = [
              "Asset-wide behavioural assessment: MSPC (PCA T2/SPE), PCA + UMAP embeddings, "
              "clusters, transitions, early warnings, self-corrections and model health",
              s.BehaviourAssessment, query={"window_days": (int, 14)}, errors=(404, 422)),
+    # ---------------------------------------------------------------- model store
+    Endpoint("analytics", "GET", A + "/models", "list_models",
+             "Fitted models persisted for this asset (versions, freshness, metrics)",
+             s.ModelStoreSummary, errors=(404,)),
+    Endpoint("analytics", "POST", A + "/models/retrain", "retrain_models",
+             "Queue a refit of this asset's models (runs in the background)",
+             s.RetrainResult, status_code=202, body=s.RetrainRequest, errors=(404, 422)),
     # ---------------------------------------------------------------- model library
     Endpoint("assets", "GET", "/model-library", "list_model_library",
              "Freely licensed 3D models that can be placed on assets", list[s.LibraryModel],

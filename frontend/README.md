@@ -88,13 +88,19 @@ features/
               underground, section, exaggeration), CameraRig (orbit controller, presets,
               fit, fly-to), Interaction; HTML overlays ViewCube + InspectPanel; helpers gltf.ts,
               localModel.ts, inspection.ts, orbitMath.ts, geometry.ts
-  asset/      AssetDock (?view=alerts|behaviour) with AlertsView (timeline, filters, ack dialog)
+  asset/      AssetDock (?view=alerts|behaviour|models) with AlertsView (timeline, filters, ack dialog)
               and BehaviourView ordered by the engineer's questions: Status (summary + model
               health), Findings (FindingCards, sensor chips select + fly to, evidence chart,
               verdicts -> POST AlertAck{verdict} for every related alert), Where and when
               (DepartureHeatmap; optional 3D colouring by departure), Track record, Advanced
               (MSPC, embedding, swimlane, warnings, self-corrections); "How to read this" help.
               timeDomain.ts binds charts to the time slider (+ shared zoom); ackName.ts
+  modelstore/ ModelsView (?view=models, Investigate -> More analysis: stored fitted models table,
+              plain-language stale/failed reasons, Retrain with confirm + reason, polling state),
+              ModelHealthLine (Investigate home), modelText.ts (labels, reasons, metrics).
+              Hooks api/hooks/modelStore.ts: useModels, useRetrainModels (polls /models every
+              3 s until nothing is stale or 2 min, then invalidates status/behaviour/alerts).
+              Mock: mocks/modelStoreFixtures.ts (refit completes on the 2nd poll after a POST).
   models/     ModelsDialog (library: licence/attribution/source; placed models + remove),
               PlaceModelSheet, CreditsOverlay
   dev/        ComponentCatalogue at /dev/components (every chart with fixtures)

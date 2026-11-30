@@ -256,9 +256,13 @@ def _forecast(ad: AssetData, code: str, horizon_hours: int, alpha: float) -> dic
             "points": points}
 
 
-def forecast(ad: AssetData, code: str, horizon_hours: int = 72) -> dict:
+def forecast(ad: AssetData, code: str, horizon_hours: int = 72, store=None) -> dict:
     """schemas.Forecast entry point (round 2): quantile regression averaging of four members
-    with conformal calibration (see ``qra``). ``forecast_cqr`` stays available."""
+    with conformal calibration (see ``qra``). ``forecast_cqr`` stays available.
+
+    ``store`` (``store.ModelStoreProtocol``, default ``ad.model_store``): the fitted forecast
+    (kind ``forecast``) is loaded from it and applied to the latest data until it is due for
+    refit (7 days of new data), then refitted and put."""
     from .qra import forecast as qra_forecast
 
-    return qra_forecast(ad, code, horizon_hours)
+    return qra_forecast(ad, code, horizon_hours, store=store)

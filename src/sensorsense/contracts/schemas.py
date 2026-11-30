@@ -647,6 +647,59 @@ class BehaviourAssessment(Open):
     track_record: TrackRecord | None = None
 
 
+# =========================================================================== model store
+ModelKind = Literal["baseline", "behaviour_reference", "departure_reference", "lag", "forecast"]
+
+
+class ModelArtifact(Model):
+    """A fitted model persisted in the model store (parameters only, safe formats: JSON + npz).
+    Reused until its code fingerprint, sensor set or training-window data change, or it is due
+    for a scheduled refit."""
+
+    id: str                              # content-addressed, e.g. "ma-<12 hex>"
+    asset_id: str
+    kind: ModelKind
+    subject: str                         # sensor code, "asset", or "SENSOR|driver" for lag
+    version: int                         # increments per (asset, kind, subject)
+    status: Literal["active", "superseded", "stale", "failed"]
+    trained_at: datetime
+    train_start: datetime | None = None
+    train_end: datetime | None = None
+    n_samples: int | None = None
+    code_fingerprint: str
+    data_fingerprint: str                # hash of training-window readings + sensor set
+    size_bytes: int
+    sha256: str
+    metrics: dict[str, float] = {}       # e.g. cv_rmse, explained_variance, false_alarm_rate
+    reason: str                          # why it was (re)trained: "first_fit", "code_changed", ...
+    stale_reason: str | None = None
+
+
+class ModelStoreSummary(Model):
+    asset_id: str
+    artifacts: list[ModelArtifact]       # active and stale first, newest first
+    active: int
+    stale: int
+    total_bytes: int
+    next_scheduled_refit: datetime | None = None
+    last_hit_ratio: float | None = None  # share of model loads served from the store
+    hits: int | None = None              # persisted counters (survive restarts)
+    misses: int | None = None
+    counters_since: datetime | None = None
+
+
+class RetrainRequest(Model):
+    kinds: list[ModelKind] | None = None  # None = all kinds for the asset
+    reason: str = Field("manual", max_length=200)
+
+
+class RetrainResult(Model):
+    asset_id: str
+    queued_kinds: list[ModelKind]
+    queued_at: datetime
+    message: str
+
+
 # =========================================================================== model library
 ModelFormat = Literal["glb", "gltf", "3dtiles"]
 

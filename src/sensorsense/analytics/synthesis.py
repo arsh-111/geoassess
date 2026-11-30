@@ -51,8 +51,13 @@ def ljung_box(r: np.ndarray, lags: int = 10) -> tuple[float, float]:
     return q, float(chi2.sf(q, lags))
 
 
-def synthesize(ad: AssetData, code: str) -> dict:
-    """schemas.AnalysisSynthesis for one response instrument (memoised)."""
+def synthesize(ad: AssetData, code: str, store=None) -> dict:
+    """schemas.AnalysisSynthesis for one response instrument (memoised).
+
+    ``store`` (``store.ModelStoreProtocol``, default ``ad.model_store``): attached to the
+    accessor when it has none, so the lag, forecast and baseline models are loaded from it."""
+    if store is not None and getattr(ad, "model_store", None) is None:
+        ad.model_store = store
     if ad.spec(code).role == "driver":
         raise ValueError(f"{code} measures a driver; synthesis applies to response instruments")
     return ad.memo(("synthesis", code), lambda: _synthesize(ad, code))

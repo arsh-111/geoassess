@@ -19,6 +19,7 @@ import { FindingFocus, InvestigateHome } from '../investigate/InvestigatePanel';
 import { CreditsOverlay } from '../models/CreditsOverlay';
 import { ModelsDialog } from '../models/ModelsDialog';
 import { PlaceModelSheet } from '../models/PlaceModelSheet';
+import { RetrainChip } from '../modelstore/RetrainChip';
 import { ReplayPanel } from '../replay/ReplayPanel';
 import { AssetViewer } from '../viewer3d/AssetViewer';
 import { localExtent } from '../viewer3d/geometry';
@@ -391,6 +392,7 @@ export function WorkspacePage() {
             <span aria-current="page">{asset.data?.name ?? assetId}</span>
           </nav>
           <ModeSwitch mode={mode} onMode={setMode} />
+          <RetrainChip assetId={assetId} onOpen={() => setView('models')} />
           <span className="ws-spacer" />
           <div className="ws-tools" role="toolbar" aria-label="3D view tools">
             <button

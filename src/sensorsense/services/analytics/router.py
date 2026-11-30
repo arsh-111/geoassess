@@ -76,3 +76,13 @@ def acknowledge_alert(asset_id: str, alert_id: str, body: s.AlertAck):
 @contract_route(router, "get_behaviour")
 def get_behaviour(asset_id: str, window_days: int = Query(14)):
     return service.behaviour_of(asset_id, window_days)
+
+
+@contract_route(router, "list_models")
+def list_models(asset_id: str):
+    return service.list_models(asset_id)
+
+
+@contract_route(router, "retrain_models")
+def retrain_models(asset_id: str, body: s.RetrainRequest):
+    return service.retrain_models(asset_id, body)

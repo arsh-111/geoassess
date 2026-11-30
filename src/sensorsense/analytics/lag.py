@@ -21,16 +21,22 @@ Pipeline
                   methods' intervals clipped to the consensus lag +- tolerance; confidence
                   high / medium / low / none
                   (``grade``); the CCF correlogram is returned for plotting.
+
+Model store (kind ``lag``, subject ``"SENSOR|driver"``): ``fit_state`` keeps the per-method
+estimates, the bootstrap resamples, the correlogram and the point-estimate LightGBM booster
+(``model_to_string`` text, never pickle); ``result_from_state`` turns a state into the result
+(consensus, intervals, grade), so a stored state gives exactly the result of its fit.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass, field
 
 import numpy as np
 import pandas as pd
 from scipy import stats
 
+from . import store as ms
 from .accessor import AssetData
 
 
@@ -245,7 +251,7 @@ def granger_lag(x: np.ndarray, y: np.ndarray, max_lag: int, ar_order: int = 3) -
 
 
 def ml_lag(x: np.ndarray, y: np.ndarray, max_lag: int, seed: int = 0,
-           n_estimators: int = 200) -> dict:
+           n_estimators: int = 200, keep_model: bool = False) -> dict:
     """Gradient-boosted model of y from lagged x; the most important lag wins."""
     start = max_lag
     features = np.column_stack([x[start - k : len(x) - k] for k in range(max_lag + 1)]
@@ -260,7 +266,16 @@ def ml_lag(x: np.ndarray, y: np.ndarray, max_lag: int, seed: int = 0,
     importance = np.asarray(model.feature_importances_, dtype=float)[: max_lag + 1]
     share = importance / (importance.sum() or 1.0)
     best = int(np.argmax(importance))
-    return {"lag": best, "importance_share": round(float(share[best]), 3)}
+    out = {"lag": best, "importance_share": round(float(share[best]), 3)}
+    if keep_model:
+        out["_booster"] = model.booster_.model_to_string()
+    return out
+
+
+def booster_lag(booster, max_lag: int) -> int:
+    """Lag of a fitted (e.g. stored) LightGBM booster: largest gain among the lag features."""
+    gain = np.asarray(booster.feature_importance(importance_type="gain"), dtype=float)
+    return int(np.argmax(gain[: max_lag + 1]))
 
 
 # --------------------------------------------------------------------------- uncertainty
@@ -345,23 +360,56 @@ def consensus(estimates: dict[str, int], tolerance_steps: int = 1,
             "tolerance_steps": round(tol, 2)}
 
 
-def analyze_lag(ad: AssetData, code: str, driver: str) -> dict:
-    """Estimate how long ``code`` lags ``driver`` (a catalogue driver measured on the asset)."""
-    if driver not in SETTINGS:
-        raise ValueError(f"driver must be one of {', '.join(SETTINGS)}")
-    if driver not in ad.driver_sensors:
-        raise ValueError(f"asset {ad.asset_id} does not measure {driver} "
-                         f"(drivers: {', '.join(ad.drivers) or 'none'})")
-    if ad.spec(code).role == "driver":
-        raise ValueError(f"{code} measures a driver; lag applies to response instruments")
-    return ad.memo(("lag", code, driver), lambda: _analyze(ad, code, driver))
+# --------------------------------------------------------------------------- state
+SCHEMA_VERSION = 1
 
 
-def _analyze(ad: AssetData, code: str, driver: str) -> dict:
-    settings = SETTINGS[driver]
-    control = settings.control_rainfall and "rainfall" in ad.driver_sensors \
+@dataclass
+class LagState:
+    """Fitted lag analysis of one (instrument, driver) pair (model store kind ``lag``)."""
+    code: str
+    driver: str
+    methods: dict[str, dict]                  # point estimate per method (JSON-safe)
+    boots: dict[str, np.ndarray]              # bootstrap lags per method (steps)
+    correlogram: dict
+    block: int
+    n_samples: int
+    booster: str = ""                         # point LightGBM model, model_to_string() text
+    train_end: str | None = None              # last reading the fit read (iso)
+    extra: dict = field(default_factory=dict)
+
+
+def subject(code: str, driver: str) -> str:
+    return f"{code}|{driver}"
+
+
+def _controls_rain(ad: AssetData, driver: str) -> bool:
+    return SETTINGS[driver].control_rainfall and "rainfall" in ad.driver_sensors \
         and driver != "rainfall"
-    rain = ad.driver_series("rainfall", settings.freq).fillna(0.0) if control else None
+
+
+def inputs_of(ad: AssetData, code: str, driver: str) -> list[str]:
+    """Instruments the lag fit reads: the sensor, the driver instrument and the rain gauge
+    when rain effects are removed first."""
+    codes = {code, ad.driver_sensors[driver]}
+    if _controls_rain(ad, driver):
+        codes.add(ad.driver_sensors["rainfall"])
+    return sorted(codes)
+
+
+def fingerprint_inputs(ad: AssetData, code: str, driver: str) -> dict:
+    hyper = {"settings": asdict(SETTINGS[driver]), "boot_n": dict(BOOT_N),
+             "boot_dtw_points": BOOT_DTW_POINTS, "boot_lgb_trees": BOOT_LGB_TREES,
+             "rain_control_hours": RAIN_CONTROL_HOURS, "prewhiten_hours": PREWHITEN_HOURS}
+    return ms.fingerprint_inputs(ad, "lag", subject(code, driver), SCHEMA_VERSION, hyper,
+                                 inputs=inputs_of(ad, code, driver))
+
+
+def fit_state(ad: AssetData, code: str, driver: str) -> LagState:
+    """Point estimates, bootstrap resamples and correlogram of ``code`` vs ``driver``."""
+    settings = SETTINGS[driver]
+    rain = ad.driver_series("rainfall", settings.freq).fillna(0.0) \
+        if _controls_rain(ad, driver) else None
     x, y = prepare(ad.driver_series(driver, settings.freq), ad.as_series(code, settings.freq),
                    settings, rainfall=rain)
     if len(x) < 5 * settings.max_lag or np.std(x) == 0 or np.std(y) == 0:
@@ -369,9 +417,8 @@ def _analyze(ad: AssetData, code: str, driver: str) -> dict:
 
     L = settings.max_lag
     methods = {"ccf": ccf_lag(x, y, L), "dtw": dtw_lag(x, y, L),
-               "granger": granger_lag(x, y, L), "lightgbm": ml_lag(x, y, L)}
-    verdict = consensus({name: m["lag"] for name, m in methods.items()})
-    step = settings.step_hours
+               "granger": granger_lag(x, y, L), "lightgbm": ml_lag(x, y, L, keep_model=True)}
+    booster = methods["lightgbm"].pop("_booster")
 
     # moving-block bootstrap per method (seeded: results are reproducible)
     rng = np.random.default_rng(0)
@@ -380,9 +427,25 @@ def _analyze(ad: AssetData, code: str, driver: str) -> dict:
                   "dtw": lambda a, b: dtw_lag(a, b, L, max_points=BOOT_DTW_POINTS)["lag"],
                   "granger": lambda a, b: granger_lag(a, b, L)["lag"],
                   "lightgbm": lambda a, b: ml_lag(a, b, L, n_estimators=BOOT_LGB_TREES)["lag"]}
+    boots = {name: np.asarray(block_bootstrap(x, y, est, block, rng, n_target=BOOT_N[name]),
+                              dtype=float)
+             for name, est in estimators.items()}
+    last = ms.last_reading(ad, inputs_of(ad, code, driver))
+    return LagState(code=code, driver=driver, methods=methods, boots=boots,
+                    correlogram=correlogram(x, y, L, settings.step_hours), block=int(block),
+                    n_samples=int(len(x)), booster=booster,
+                    train_end=None if last is None else pd.Timestamp(last).isoformat())
+
+
+def result_from_state(state: LagState) -> dict:
+    """schemas.LagResult from a fitted (or stored) state: consensus, intervals, grade."""
+    settings = SETTINGS[state.driver]
+    step = settings.step_hours
+    methods = {name: dict(m) for name, m in state.methods.items()}
+    verdict = consensus({name: m["lag"] for name, m in methods.items()})
     lo_q, hi_q = (1 - CI_LEVEL) / 2, 1 - (1 - CI_LEVEL) / 2
-    for name, est in estimators.items():
-        boots = block_bootstrap(x, y, est, block, rng, n_target=BOOT_N[name])
+    for name in methods:
+        boots = state.boots.get(name, np.zeros(0))
         if len(boots):
             lo, hi = np.quantile(boots, [lo_q, hi_q])
             # the point estimate is always inside its own interval
@@ -401,16 +464,115 @@ def _analyze(ad: AssetData, code: str, driver: str) -> dict:
         ci_steps = (max(min(lows), med - tol), min(max(highs), med + tol))
     confidence = grade(verdict, ci_steps, len(methods))
     lag_h = None if verdict["lag_steps"] is None else verdict["lag_steps"] * step
-    return {"code": code, "sensor_id": code, "driver": driver, "resolution": settings.freq,
+    return {"code": state.code, "sensor_id": state.code, "driver": state.driver,
+            "resolution": settings.freq,
             "lag_hours": lag_h, "accepted": verdict["accepted"],
             "agreement": verdict["agreement"], "agreeing_methods": verdict["agreeing_methods"],
             "methods": {name: {**m, "lag_hours": m["lag"] * step} for name, m in methods.items()},
             "consensus_ci_hours": None if ci_steps is None
             else (ci_steps[0] * step, ci_steps[1] * step),
             "confidence": confidence,
-            "correlogram": correlogram(x, y, L, step),
-            "ci_level": CI_LEVEL, "bootstrap_block_steps": int(block),
+            "correlogram": {k: list(v) if isinstance(v, list) else v
+                            for k, v in state.correlogram.items()},
+            "ci_level": CI_LEVEL, "bootstrap_block_steps": int(state.block),
             "bootstrap_note": f"moving-block bootstrap, fixed counts {BOOT_N}; DTW resamples "
                               f"on the last {BOOT_DTW_POINTS} pairs, LightGBM resamples with "
                               f"{BOOT_LGB_TREES} trees",
-            "n_samples": int(len(x))}
+            "n_samples": int(state.n_samples)}
+
+
+def state_to_payload(state: LagState) -> tuple[dict, dict[str, np.ndarray]]:
+    """(meta, arrays): estimates / correlogram in meta, bootstrap lags as float64 arrays, the
+    LightGBM booster as its ``model_to_string`` text (uint8)."""
+    meta = {"code": state.code, "driver": state.driver, "methods": state.methods,
+            "correlogram": state.correlogram, "block": int(state.block),
+            "n_samples": int(state.n_samples), "train_end": state.train_end,
+            "boot_methods": sorted(state.boots), "extra": state.extra}
+    arrays = {f"boots_{k}": np.asarray(v, dtype=np.float64) for k, v in state.boots.items()}
+    arrays["booster_lightgbm"] = ms.text_to_array(state.booster)
+    return ms.json_safe(meta), arrays
+
+
+def state_from_payload(meta: dict, arrays: dict[str, np.ndarray]) -> LagState:
+    return LagState(code=meta["code"], driver=meta["driver"],
+                    methods={k: dict(v) for k, v in meta["methods"].items()},
+                    boots={k: np.asarray(arrays[f"boots_{k}"], dtype=float)
+                           for k in meta["boot_methods"]},
+                    correlogram=dict(meta["correlogram"]), block=int(meta["block"]),
+                    n_samples=int(meta["n_samples"]),
+                    booster=ms.array_to_text(arrays["booster_lightgbm"]),
+                    train_end=meta.get("train_end"), extra=dict(meta.get("extra") or {}))
+
+
+def validate_state(state: LagState) -> None:
+    """Raise ``store.InvalidState`` unless ``state`` is complete: all four methods with an
+    integer lag in [0, max_lag], finite bootstrap lags, a correlogram of max_lag + 1 values, a
+    LightGBM model text; and it must turn into a result."""
+    ms.need(isinstance(state, LagState) and state.driver in SETTINGS, "not a LagState")
+    L = SETTINGS[state.driver].max_lag
+    ms.need(isinstance(state.methods, dict) and set(state.methods) == set(BOOT_N), "methods")
+    for name, m in state.methods.items():
+        lag_ = m.get("lag") if isinstance(m, dict) else None
+        ms.need(isinstance(lag_, int) and not isinstance(lag_, bool) and 0 <= lag_ <= L,
+                f"{name}: lag")
+    ms.need(isinstance(state.boots, dict) and set(state.boots) == set(BOOT_N), "boots")
+    for name, b in state.boots.items():
+        ms.need_array(b, f"boots_{name}", 1, "f", finite=True)
+        # a fixed number of resamples per method; only the odd failed resample is dropped
+        ms.need(BOOT_N[name] // 2 <= len(b) <= BOOT_N[name], f"boots_{name}: count")
+    cg = state.correlogram
+    ms.need(isinstance(cg, dict) and isinstance(cg.get("values"), list)
+            and isinstance(cg.get("lags_hours"), list)
+            and len(cg["values"]) == len(cg["lags_hours"]) == L + 1, "correlogram")
+    ms.need(isinstance(state.block, int) and state.block >= 2, "block")
+    ms.need(isinstance(state.n_samples, int) and state.n_samples > 0, "n_samples")
+    ms.need(isinstance(state.booster, str) and state.booster.startswith("tree"), "booster")
+    result_from_state(state)
+
+
+def train_window(ad: AssetData, state: LagState) -> dict:
+    """Training window: every reading of the inputs up to the day of the last one read."""
+    end = state.train_end or ad.data_range()[1]
+    return ms.make_train_window(ad, inputs_of(ad, state.code, state.driver), None, end,
+                                state.n_samples)
+
+
+def _metrics(state: LagState) -> dict:
+    return {"n_samples": float(state.n_samples)} | {
+        f"lag_steps_{k}": float(m["lag"]) for k, m in state.methods.items()}
+
+
+def lag_state(ad: AssetData, code: str, driver: str, store=None) -> LagState:
+    """Fitted state of (code, driver): loaded from ``store`` (default ``ad.model_store``) when it
+    holds a valid one, else fitted (and put when there is a store)."""
+    store = ms.resolve(ad, store)
+
+    def build() -> LagState:
+        state, _ = ms.load_or_fit(
+            store, ad, "lag", subject(code, driver), fingerprint_inputs(ad, code, driver),
+            lambda: fit_state(ad, code, driver), state_to_payload, state_from_payload,
+            lambda st: train_window(ad, st), _metrics, validate_state)
+        return state
+    return ad.memo(("lag_state", code, driver, store is not None), build)
+
+
+def analyze_lag(ad: AssetData, code: str, driver: str, store=None) -> dict:
+    """Estimate how long ``code`` lags ``driver`` (a catalogue driver measured on the asset).
+
+    ``store`` (``store.ModelStoreProtocol``, default ``ad.model_store``): the fitted state is
+    loaded from it when valid, else fitted and put. Without a store the analysis is fitted in
+    memory, exactly as before."""
+    if driver not in SETTINGS:
+        raise ValueError(f"driver must be one of {', '.join(SETTINGS)}")
+    if driver not in ad.driver_sensors:
+        raise ValueError(f"asset {ad.asset_id} does not measure {driver} "
+                         f"(drivers: {', '.join(ad.drivers) or 'none'})")
+    if ad.spec(code).role == "driver":
+        raise ValueError(f"{code} measures a driver; lag applies to response instruments")
+    return ad.memo(("lag", code, driver),
+                   lambda: result_from_state(lag_state(ad, code, driver, store)))
+
+
+def _analyze(ad: AssetData, code: str, driver: str) -> dict:
+    """Fresh, unmemoised fit (no store): the result ``analyze_lag`` gives without a store."""
+    return result_from_state(fit_state(ad, code, driver))

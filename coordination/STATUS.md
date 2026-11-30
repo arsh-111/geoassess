@@ -1005,3 +1005,377 @@ behaviour.assess(ad, window_days=14)              -> dict  schemas.BehaviourAsse
   frontend/src/features/workspace/round5.test.tsx.
 - Note: the mock sensors have no host_element, so the screenshot used the asset-size fallback (60 m on Alpine Dam).
   Host-based framing is covered by the unit test only.
+
+## 2026-11-29 backend-engineer - started: model store (backend part, skill model-store)
+- Scope: src/sensorsense/modelstore/** (filesystem store + registry adapter), db `model_artifact` + migration 0005,
+  services (GET /assets/{id}/models, POST /assets/{id}/models/retrain 202, scheduler refit), tests/backend.
+- Store object handed to analytics (`store=`), bound to one asset's AssetData; I adapt to ml-engineer's
+  `ModelStoreProtocol` when it is posted. Until then it offers:
+  `store.get(kind, subject, *, schema_version, data_fingerprint=None, code_fingerprint=None) -> (meta, arrays) | None`
+  `store.put(kind, subject, meta, arrays, *, schema_version, data_fingerprint=None, train_start=None, train_end=None,
+  n_samples=None, metrics=None, inputs=None) -> artifact id`
+  (`arrays` = dict[str, ndarray], numeric/bool/str dtypes only; `inputs` = sensor codes whose training-window readings
+  the model depends on; without `data_fingerprint` the store hashes those readings itself). Extra kwargs are ignored.
+
+## 2026-11-29 ml-engineer - started: model store (ML part, skill model-store)
+- Scope: analytics/** only. Fit/apply split + safe payloads (JSON meta + numeric arrays) for `baseline` (per sensor),
+  `behaviour_reference` and `departure_reference` (per asset); `analytics/store.py` with `ModelStoreProtocol`,
+  fingerprint / training-window helpers and an in-memory test store. lag / forecast: not planned (see done entry).
+  interface-ready entry follows once the protocol is fixed.
+
+## 2026-11-29 frontend-engineer - done: model store UI (Models section, retrain, mocks)
+- `npm run gen:api` from the updated contract (then prettier, as the committed file was): adds `/assets/{id}/models`
+  and `/models/retrain`. Aliases ModelArtifact / ModelKind / ModelStoreSummary / RetrainRequest / RetrainResult in
+  `api/types.ts`; query key `qk.modelStore(id)` = `['asset', id, 'model-store']` (kept apart from the BIM `model` key).
+- Hooks (`frontend/src/api/hooks/modelStore.ts`): `useModels(assetId)` (staleTime 60 s) and
+  `useRetrainModels(assetId, {pollMs = 3000, timeoutMs = 120000})` -> `{retrain, phase, result, error, isPending,
+  reset}`; phase idle -> queued -> running -> done | timeout | error. Polls `/models` until no artifact is stale or
+  2 min passed, then invalidates status, behaviour (all windows) and alerts.
+- UI: `?view=models` dock tab "Models", reached from Investigate -> More analysis -> Models and from the compact line
+  in Investigate home ("Models: 7 active, 1 stale · trained 3 d ago" + Details). Table: kind, subject, version, status
+  (Active/Superseded neutral grey; Stale amber and Failed red, both icon + text), trained date + age + why trained,
+  training window, samples, up to 3 key metrics. Stale/failed reason in plain language under the status. Problems
+  sort first, superseded versions behind a toggle. Summary: counts, age, size, next scheduled refit, reuse ratio.
+  Retrain button -> confirm dialog with an optional reason (max 200) -> live status line (queued / running / finished
+  + server message / still running after 2 min) and an inline error on failure. Empty state: "No stored models yet:
+  they are created the first time an analysis runs."
+- Mocks (`frontend/src/mocks/modelStoreFixtures.ts` + handlers): a baseline per response sensor, behaviour_reference
+  and departure_reference per asset; on alpine-dam PZ-03's baseline is stale (`code_changed`, v1, 41 d old). Retrain
+  marks the queued artifacts stale (`manual`) and completes on the 2nd GET: old -> superseded, new version active.
+  `setMockModelStore(id, [])` for the empty state.
+- Tests (`frontend/src/features/modelstore/modelstore.test.tsx`, 8): table rows/columns/metrics, stale row first with
+  icon and plain reason, Retrain confirm -> POST body -> polling -> finished + status/alerts invalidated + superseded
+  toggle, empty state, health line, hook timeout and POST error, text helpers.
+- Checks (sequential): typecheck 0, lint 0 warnings, `npm test -- --run` 11 files / 107 tests, build OK, prettier
+  clean, check_ownership OK. Ports 8000/5173 not touched; no browser screenshots taken this round.
+- Known gaps: the backend endpoints are not implemented yet, so only the mocks were exercised. Polling stops if the
+  Models view is closed (it lives in the view). "Asset settings" placement from the skill is not built (only
+  Investigate). Retrain always covers all kinds (no per-kind picker). R-frontend-1 filed for the backend (mark queued
+  artifacts stale so the poll has something to wait for).
+- Files: frontend/src/api/{schema.d.ts (generated), types.ts, keys.ts, hooks/modelStore.ts (new)},
+  frontend/src/features/modelstore/{ModelsView.tsx, ModelHealthLine.tsx, modelText.ts, modelstore.css,
+  modelstore.test.tsx} (new), frontend/src/features/asset/{assetView.ts, AssetDock.tsx},
+  frontend/src/features/investigate/InvestigatePanel.tsx, frontend/src/mocks/{handlers.ts, modelStoreFixtures.ts (new)},
+  frontend/README.md. Also coordination/REQUESTS.md (R-frontend-1) and this entry.
+
+## 2026-11-29 ml-engineer - interface-ready: model store protocol (analytics side)
+- Module `sensorsense.analytics.store` (pure, no I/O). Protocol the analytics call:
+  ```
+  class ModelStoreProtocol(Protocol):
+      def get(self, kind: str, subject: str, fingerprint_inputs: dict) -> tuple[dict, dict[str, np.ndarray]] | None
+      def put(self, kind: str, subject: str, payload: tuple[dict, dict[str, np.ndarray]],
+              train_window: dict, metrics: dict[str, float]) -> None
+  ```
+  `fingerprint_inputs` = {"kind", "subject", "schema_version": int, "inputs": [codes read], "sensor_set": hex,
+  "drivers": {driver: code}, "hyper": {...}, "key": hex (sha over all of these)}.
+  `train_window` = {"start": iso|None, "end": iso day label (whole day counts, same convention as your
+  `fingerprints.window_bounds`), "inputs": [codes], "n_samples": int, "data_fingerprint": hex (same algorithm as
+  your `fingerprints.data_fingerprint`, "data-v1")}.
+  payload meta = {"kind", "subject", "schema_version", "fingerprint_key", "hyper", "inputs", "train_window",
+  "metrics", "arrays": {name: [dtype, shape]}, "state": {...kind-specific, JSON-safe, no NaN}}; arrays are
+  float64/int64/bool only (np.load(allow_pickle=False) safe). Extra meta keys you add on get (e.g. "_artifact") are ignored.
+- Adapter onto your current ModelStore API (suggested):
+  `get(kind, subject, fi)` -> `self.get(kind, subject, schema_version=fi["schema_version"], inputs=fi["inputs"])`
+  (+ return None if `meta.get("fingerprint_key") != fi["key"]`, optional - analytics re-checks anyway);
+  `put(kind, subject, (meta, arrays), tw, metrics)` -> `self.put(kind, subject, meta, arrays,
+  schema_version=meta["schema_version"], train_start=tw["start"], train_end=tw["end"], inputs=tw["inputs"],
+  n_samples=tw["n_samples"], metrics=metrics, data_fingerprint=tw["data_fingerprint"])`.
+- On every hit the analytics re-validate the payload (`store.check_payload`: kind/subject, schema version,
+  fingerprint key, training-window data fingerprint recomputed from the accessor, array manifest); any mismatch or
+  unreadable payload = miss -> fit -> put (so put also follows a stale/tampered artifact).
+- Kinds / subjects / schema versions (kind `lag`, `forecast`: not stored):
+  `baseline` | subject = sensor code | `baseline.SCHEMA_VERSION` = 1 | inputs = sensor + all driver instruments
+  `behaviour_reference` | subject `"asset"` (window 14 d), `"asset@w<N>"` otherwise | `behaviour.SCHEMA_VERSION` = 1 | inputs = all instruments
+  `departure_reference` | same subjects | `explain.SCHEMA_VERSION` = 1 | inputs = all instruments
+  Training windows: baseline = first reading .. its reference end; behaviour/departure = first reading .. day of
+  the last scheduled rolling refit at fit time (readings after that do not invalidate).
+- Entry points (store optional; `store=None` and no `ad.model_store` -> identical in-memory fit, verified JSON-equal on
+  all 5 demo types, seed 7):
+  `behaviour.assess(ad, window_days=14, reference="rolling", verdicts=None, store=None)` (explicit store is attached to
+  `ad.model_store` when that is None, so all baselines of that accessor use it);
+  `baseline.fit_baseline(ad, code, ..., store=None)`, `baseline.cv_residuals(ad, code, ..., store=None)`,
+  `baseline.baseline_state(ad, code, store)`; `explain.explain(ctx, result, store=None)`.
+  Simplest backend wiring: `ad.model_store = ModelStoreAdapter(...)` once per accessor -> health/alerts/rca/qra
+  baselines and behaviour all go through it.
+- Helpers for registry / scheduler (all pure): `store.subjects(ad, kind, window_days=14)`,
+  `store.default_inputs(ad, kind, subject)`, `store.sensor_set(ad, codes)`, `store.data_fingerprint(ad, codes, start, end)`,
+  `store.check_payload(ad, payload, fingerprint_inputs) -> stale reason | None`
+  (reasons: kind_or_subject_mismatch, schema_changed, inputs_changed, training_data_changed, arrays_mismatch, unreadable);
+  fingerprint inputs per kind: `baseline.fingerprint_inputs(ad, code)`, `behaviour.behaviour_inputs(ad, window_days)`,
+  `explain.departure_inputs(ad, window_days)`; training windows: `baseline.train_window(ad, state)`,
+  `behaviour.behaviour_window(ad, state, inputs)`, `explain.departure_window(ctx, state, inputs)`.
+  Per kind: `state_to_payload(state) -> (state_meta, arrays)` / `state_from_payload(state_meta, arrays)` in
+  baseline.py, behaviour.py, explain.py. Test store: `store.InMemoryModelStore` (json + npz round trip).
+- Retrain = call `assess` with a store whose `get` returns None for the kinds to refit (your force_kinds already does that).
+
+## 2026-11-29 ml-engineer - done: model store (ML part)
+- Fit/apply split + safe payloads (JSON meta without NaN + float64/int64/bool arrays; npz with allow_pickle=False),
+  `SCHEMA_VERSION` = 1 per kind, protocol and helpers as in the interface-ready entry above (unchanged):
+  - `baseline` (per sensor): `BaselineState` = feature columns/groups, standardisation, ridge coef + intercept,
+    reference end, sigma/rho/R2, design constants (water-level mean, traffic total, time origin - so readings appended
+    later cannot shift a stored model's features) and the cross-validated reference residuals (6 blocked refits,
+    the expensive part of `cv_residuals`). `fit_state` / `apply_state` / `cv_from_state` / `baseline_state(ad, code, store)`.
+  - `behaviour_reference` (per asset): frozen first-year MSPC model incl. CV folds and limit cache, every rolling
+    refit so far (models deduplicated, rows, guard counts), window-feature scaling, PCA embedding, UMAP-lite
+    training state (`UMAPLite.to_state/from_state`), reference GMM parameters (restored into a GaussianMixture
+    without refit), novelty threshold. Refits scheduled after the stored ones are fitted on the fly from the last
+    stored model (`rolling_reference(..., previous=)`); a stored state that no longer fits the record (instruments,
+    window, features) is a miss.
+  - `departure_reference` (per asset): first-year out-of-sample z/scores, threshold, per-instrument reference after
+    every scheduled refit (`explain.fit_departure` / `departure(ctx, F, state)`).
+  - lag / forecast: not stored (lag consensus is per request and bootstrap-heavy; forecast members are refitted on
+    the latest data by design; neither is on the cold `assess` path).
+- `store=None` (and no `ad.model_store`): JSON-identical to the pre-change outputs on all 5 demo types (seed 7),
+  baselines bit-identical. Cold store (fit + put) and warm store (load) results equal the in-memory ones exactly
+  (tolerance 1e-9 in the tests; observed: equal).
+- Timings, seed 7, `behaviour.assess` on a new accessor, same process after imports (median of 3; machine under load):
+  dam 6.04 s empty store -> 2.09 s warm (17 artifacts, 1.1 MB); metro_station 4.97 s -> 2.15 s (15 artifacts, 0.9 MB).
+  Fresh process (store read from json+npz files): dam 6.24 s -> 2.78 s, metro 5.14 s -> 2.69 s.
+  Remaining warm cost: ~45 % is the health-check alert replay for the MSPC guard (`alerts.daily_status`, 1.2 s on the
+  dam) - not a model; a candidate for a results cache next.
+- Tests: tests/ml 72 passed (new tests/ml/test_model_store.py: 20 - exact payload round trip per kind, loaded ==
+  fresh on all 5 types, one put per subject then hits only, UMAP-lite transform after loading, schema-version /
+  inputs / training-data / unreadable payload = miss, later readings do not invalidate); tests/backend 135 passed;
+  ruff clean; check_ownership OK.
+- Files: src/sensorsense/analytics/store.py (new), baseline.py, behaviour.py, explain.py, health.py
+  (`get_baseline/try_baseline(..., store=None)`), umap_lite.py, accessor.py (`ad.model_store`), __init__.py;
+  tests/ml/test_model_store.py (new).
+
+## 2026-11-29 backend-engineer - done: model store (backend part)
+- `src/sensorsense/modelstore/`: `files` writes `<SENSORSENSE_MODEL_DIR|data/models>/<asset>/<kind>/<subject>/v<N>-<sha12>/
+  {meta.json, arrays.npz}` into a temp dir and then renames it into place. Object dtypes are refused. Loads use
+  `np.load(allow_pickle=False)`, and sha256 over meta+arrays is checked on every load. `store.ModelStore` implements
+  ml-engineer's `ModelStoreProtocol` (`get(kind, subject, fingerprint_inputs)`, `put(kind, subject, payload,
+  train_window, metrics)`) and also accepts keyword calls. One store per AssetData, attached in
+  `sensors.load_asset_data` as `ad.model_store`, and passed as `store=` wherever an entry point accepts it.
+- Validity on get: schema version, code fingerprint (`services/common/fingerprint.py`), sensor set
+  (`analytics.store.sensor_set`), sha256 of the readings of the model's inputs inside its training window, the ML
+  fingerprint key, and file integrity. A failure marks the row stale/failed with a reason and returns a miss. A due model
+  (wall-clock or data cadence, baseline 90 d, others 30 d, `SENSORSENSE_MODEL_REFIT_DAYS[_<KIND>]`) is still served,
+  and a background refit is queued. Readings appended after the window do not invalidate (tested; live: 0 refits).
+- Registry: `model_artifact` table (migration **0005**, no FK, reversible) and `modelstore/repository.py`. Retention
+  keeps the active version + 2 older per subject; older rows and files are deleted. Deleting a sensor marks its
+  artifacts stale `sensor_deleted` and removes their files, and asset-level ones become stale `sensor_set_changed`.
+  Deleting an asset marks everything stale `asset_deleted` and removes the asset folder. A re-created id is purged.
+- API: GET /assets/{id}/models (ModelStoreSummary: active/stale first, total_bytes, next_scheduled_refit,
+  last_hit_ratio = process hits/(hits+misses)); POST /models/retrain -> 202, one job per asset (`modelstore/jobs.py`,
+  thread pool, `SENSORSENSE_RETRAIN_WORKERS`=1). A second request while pending -> 202, `queued_kinds: []`, "already ...".
+  R-frontend-1 is done (queued kinds are stale "manual" until refitted, leftovers become failed/fit_failed). See REQUESTS.md.
+- Caches: persisted status / behaviour / alert results now also carry the active-models token (hash of active ids). A refit
+  makes them misses, and the job then recomputes and persists them (`evaluate_asset`). Results computed while a job runs
+  are not persisted. The scheduler (every 15 min) refits due kinds before evaluating each asset. Status computation is
+  now single-flight per asset (a concurrent gallery request + seeding warm-up fitted every baseline twice).
+- Numbers. Cold start = accessor dropped and the persisted results caches deleted. Empty -> warm store, status +
+  behaviour + alerts, 730-d demo assets: dam 6.50 -> 2.89 s (17 artifacts, 17/17 hits), mine 7.22 -> 3.41,
+  lake 6.03 -> 1.92, metro 4.07 -> 2.06, airport 4.69 -> 1.88. Store about 0.9-1.2 MB per asset.
+  Live gateway (:8766, temp DB): 5 assets seeded in 25 s, first evaluation done at 58 s, 77 artifacts, no duplicates.
+  Manual retrain of demo-dam: 17 refits + re-evaluation in 6.4 s. After a reading appended past the data end
+  (warm store, 0 refits): status 1.43 s, rca 0.26 s, forecast 3.77 s, behaviour 2.68 s. Behaviour was 11.0 s
+  when the models had to be refit (code changed). Cached repeats about 0.21-0.25 s.
+- Checks: `pytest tests/backend` 135 passed (new tests/backend/test_model_store.py: 27); `pytest tests/contract` 37
+  passed; `ruff check .` clean; `check_ownership.py --since INDEX` OK.
+- Known gaps: per-subject fits are not single-flight across threads, beyond the status lock. Two concurrent cold
+  requests for different analyses may still both fit the same baseline (harmless, retention prunes it). Hit ratios
+  are per process, not persisted. lag/forecast kinds are supported by the store, but analytics do not store them.
+- Files: src/sensorsense/modelstore/{__init__,files,fingerprints,store,repository,registry,jobs}.py (new),
+  migrations/versions/0005_model_artifact.py (new), src/sensorsense/db/{models,__init__}.py,
+  src/sensorsense/services/analytics/{service,router}.py, src/sensorsense/services/assets/service.py,
+  src/sensorsense/services/sensors/service.py, src/sensorsense/services/gateway/scheduler.py,
+  tests/backend/{test_model_store.py (new), conftest.py, test_verdicts.py, test_verdict_author.py},
+  coordination/{STATUS,REQUESTS}.md.
+
+## 2026-11-29 frontend-engineer - done: retrain completion rule per R-frontend-1 answer
+- `retrainInProgress(summary, queued_kinds)` in `frontend/src/api/hooks/modelStore.ts` (the polling loop uses it):
+  with `queued_kinds` the retrain is in progress while an artifact of a queued kind is `stale` with any reason
+  except `sensor_deleted`; with `queued_kinds: []` (a job was already running) it is in progress while an artifact is
+  `stale` with reason `manual` or `refit_due`. `failed` / `fit_failed` ends it. The 2-minute timeout is unchanged.
+- With empty `queued_kinds` the status line says "A retrain is already running; waiting for it to finish…" plus the
+  server message, then "Retrain finished".
+- Plain language added: sensor_deleted "Instrument deleted; kept for history.", asset_deleted, inputs_changed; train
+  reasons schema_changed, checksum_mismatch, load_failed, restore_failed.
+- Mocks follow the backend: a second POST while a job is pending returns 202 with `queued_kinds: []`; deleting a sensor
+  leaves its models `stale` / `sensor_deleted`, and these are never refit.
+- Tests (+4, modelstore.test.tsx now 12): sensor_deleted and non-queued kinds ignored (done on poll 2); empty
+  queued_kinds waits through refit_due + manual and stops at code_changed, server message shown; pure rule cases;
+  mock end-to-end delete sensor -> retrain finishes with the deleted instrument's row still shown with its reason.
+- Checks (sequential): typecheck 0, lint 0 warnings, prettier clean, `npm test -- --run` 11 files / 111 tests, build
+  OK, check_ownership OK.
+- Files: frontend/src/api/hooks/modelStore.ts, frontend/src/features/modelstore/{ModelsView.tsx, modelText.ts,
+  modelstore.test.tsx}, frontend/src/mocks/{handlers.ts, modelStoreFixtures.ts}.
+
+## 2026-11-30 ml-engineer - started: model store round 2 (ML part)
+- Per-kind code dependencies (KIND_MODULES), stored `lag` and `forecast`, results_cache hook for the alert replay.
+
+## 2026-11-30 ml-engineer - interface-ready: model store round 2 (analytics side)
+For backend-engineer. Signatures are final; implementation lands in the same files shortly (watch for `done`).
+- `sensorsense.analytics.store.KIND_MODULES: dict[str, list[str]]`: kind -> sorted file names inside
+  `src/sensorsense/analytics/` that the kind's fit depends on (the transitive closure of the intra-analytics
+  imports of the kind's fit module, function-local imports included; a test keeps it honest). Hash exactly these
+  files (CRLF -> LF as today) + the kind's SCHEMA_VERSION. Current values:
+  - baseline: accessor.py, baseline.py, store.py
+  - lag: accessor.py, lag.py, store.py
+  - forecast: _json.py, accessor.py, baseline.py, conformal.py, health.py, qra.py, quality.py, store.py
+  - behaviour_reference, departure_reference: _json.py, accessor.py, alerts.py, baseline.py, behaviour.py,
+    changepoint.py, explain.py, faults.py, health.py, quality.py, rca.py, store.py, umap_lite.py
+  `store.kind_modules(kind) -> list[str]` returns the same list (ValueError for an unknown kind). store.py is in
+  every list (fingerprint and payload helpers), so editing store.py invalidates all kinds; explain.py, synthesis.py,
+  hysteresis.py, lag.py etc. do not invalidate baselines.
+- New kinds written by analytics: `lag` (subject `"<SENSOR>|<driver>"`, e.g. `PZ-03|water_level`) and `forecast`
+  (subject = sensor code). Same protocol as round 1: `get(kind, subject, fingerprint_inputs)` /
+  `put(kind, subject, (meta, arrays), train_window, metrics)`; `fingerprint_inputs["inputs"]` lists the
+  instruments read (lag: sensor + driver instrument (+ rain gauge when rain is controlled); forecast: sensor + all
+  driver instruments). LightGBM boosters are stored as `model_to_string()` text encoded as a uint8 array
+  (`arrays["booster_*"]`), loaded with `lgb.Booster(model_str=...)`. No pickle.
+- Refit rule (explicit for the scheduler): `store.REFIT_AFTER_NEW_DAYS = {"forecast": 7}` and
+  `store.refit_due(kind, train_window, data_end) -> bool` (True when `data_end - train_window["end"]` >= the kind's
+  days; kinds not listed -> False, i.e. your own cadence). The forecast `train_window` also carries
+  `"refit_after_days": 7` and `"refit_due_at": <iso, train end day + 7 d, data time>` - please use them
+  (`refit_after_days=` in your put) instead of the 30 d default for `forecast`. Analytics itself will not use a
+  stored forecast that is past due: it refits synchronously and puts (so a forecast never runs on a model older
+  than 7 days of data); between refits it applies the stored model to the latest data.
+- Results cache hook: `behaviour.assess(ad, ..., results_cache=None)` and
+  `alerts.alert_history(ad, include_behaviour=True, results_cache=None)` (also `synthesis.synthesize(ad, code,
+  store=None)` now accepts `store`). `results_cache` is any object with `get(key: str) -> value | None` and
+  `put(key: str, value) -> None`; values are JSON-safe (dict/list/str/int/float/bool/None, no NaN). When passed it is
+  attached as `ad.results_cache` (if the accessor has none), so every `alerts.daily_status` on that accessor uses it.
+  Keys look like `alerts.daily_status/v1/<code>/<sha32>`; the sha covers the sensor's and drivers' readings and the
+  identity of the baseline state used, so a key never maps to a stale value. Please namespace them with your data
+  version + active model token as planned. No cache -> behaviour unchanged.
+
+## 2026-11-30 backend-engineer - started: model store round 2 (backend part)
+- Persisted hit/miss counters, per-kind code fingerprint (KIND_MODULES), stored lag/forecast wiring + forecast
+  refit cadence, results_cache (alert replay) backed by the persisted results cache.
+
+## 2026-11-30 frontend-engineer - done: model store round 2 (app-level retrain tracker, counters, lag/forecast)
+- `npm run gen:api` (then prettier, as before): ModelStoreSummary has optional `hits`, `misses`, `counters_since`.
+- Retrain tracking is app-level now. A Zustand store `frontend/src/api/hooks/retrainJobs.ts` (`useRetrainJobs`) keeps one
+  job per asset. It runs the POST, and the polling runs on timers outside React, so it continues when the Models view
+  closes, when the mode changes, when the user navigates within the asset, and also after leaving the asset. Each job
+  has a token, so a newer job or a dismiss stops the old loop. The completion rule is unchanged (`retrainInProgress`, 2-min
+  timeout, then status, behaviour and alerts are invalidated). The polls write `/models` into the query cache, so an open
+  table updates live. `useRetrainModels` keeps its API as a thin reader of this store.
+- `RetrainChip` in the workspace header (next to the mode switch) shows "Retraining models…", "Models retrained" (hides
+  itself after 8 s), "Retrain still running" (timeout) or "Retrain failed". A click opens the Models view (`?view=models`,
+  Investigate). Finished chips have a dismiss ×. A polite live region announces each phase. The Models view's own status
+  line is no longer a live region, so nothing is announced twice.
+- Summary: "Reused stored models 1,240 times (96 %) since 28 Nov" (persisted counters). On an older server without
+  counters it falls back to `last_hit_ratio`.
+- Kinds: `lag` "Response lag" (subject `SENSOR|driver` shown as "PZ-01 ← RL-01"), `forecast` "Forecast". A forecast's
+  `refit_due` reads "Due for its scheduled refit: 7 days of new data (forecasts must use recent data)."
+  `refit_due: <detail>` style codes show the detail. Metric labels added for lag and forecast.
+- Mocks: lag per response sensor × first driver, forecast per response sensor, counters in the summary. Retrain queues
+  all 5 kinds. Deleting a sensor also marks its lag models `sensor_deleted`.
+- Tests: new `retrainTracker.test.tsx` (10): progress continues after closing the view; one job per asset; chip appears,
+  announces, finishes, opens Models and hides; timeout chip and dismiss; workspace flow (close dock + switch to Monitor ->
+  chip finishes -> click opens view=models); counters and fallback; lag/forecast rows, subject and refit-due text.
+  modelstore.test.tsx counts were updated for the new kinds.
+- Checks (sequential): typecheck 0, lint 0 warnings, prettier clean, `npm test -- --run` 12 files / 121 tests, build
+  OK, check_ownership OK.
+- Known gaps: after the 2-min timeout the tracker stops polling (same as before). The chip then says "Retrain still
+  running" until the Models view is reopened. Jobs live in memory, so a page reload forgets them.
+- Files: frontend/src/api/hooks/{retrainJobs.ts (new), modelStore.ts}, frontend/src/api/schema.d.ts,
+  frontend/src/features/modelstore/{RetrainChip.tsx (new), retrainTracker.test.tsx (new), ModelsView.tsx, modelText.ts,
+  modelstore.css, modelstore.test.tsx}, frontend/src/features/workspace/WorkspacePage.tsx,
+  frontend/src/mocks/{handlers.ts, modelStoreFixtures.ts}, frontend/src/test/setup.ts, coordination/STATUS.md.
+
+## 2026-11-30 frontend-engineer - done: retrain slow polling after the timeout (integrator follow-up)
+- `frontend/src/api/hooks/retrainJobs.ts`: after the 2-min timeout the job no longer stops. It becomes `timeout` ("Retrain
+  still running") and keeps polling slowly, every 15 s and then doubling up to 60 s (15, 30, 60, 60 ...), until the
+  completion rule holds (-> `done`, the chip turns into "Models retrained" by itself) or the user dismisses it. Status,
+  behaviour and alerts are invalidated at the timeout and again when done. The intervals can be set
+  (`RetrainPollOptions.slowPollMs` / `slowMaxMs`, defaults `RETRAIN_SLOW_POLL_MS` / `RETRAIN_SLOW_MAX_MS`).
+- Hidden tab: a due poll is skipped while `document.visibilityState === 'hidden'` (the job is marked `paused`). One
+  `visibilitychange` listener resumes every paused job with an immediate poll when the tab is visible again.
+- The chip's × now dismisses the job in the tracker, which stops a timed-out job's slow polling. Timeout texts were updated
+  (view: "Checking less often now (up to every minute)…", live region: "You will be told when it finishes.").
+- Tests (+2, retrainTracker.test.tsx now 12): a slow-poll completion with backoff (timeout -> 3 slow polls at
+  >= 40/80/80 ms -> "Models retrained", then no further polls); hidden tab: no poll while hidden, then it resumes and
+  finishes. The timeout-chip test now also checks that dismiss removes the job.
+- Checks (sequential): typecheck 0, lint 0 warnings, prettier clean, `npm test -- --run` 12 files / 123 tests, build
+  OK, check_ownership OK.
+- Known gap left: jobs live in memory (a page reload forgets them).
+- Files: frontend/src/api/hooks/{retrainJobs.ts, modelStore.ts}, frontend/src/features/modelstore/{RetrainChip.tsx,
+  ModelsView.tsx, retrainTracker.test.tsx, modelstore.test.tsx}, coordination/STATUS.md.
+
+## 2026-11-30 backend-engineer - done: model store round 2 (backend part)
+- **Persisted counters**: table `model_store_counter` (migration **0006**, reversible; asset_id, hits, misses, refits,
+  since, updated_at). `modelstore/hitcounts.py`: on the hot path `add` only bumps an in-process delta under a short lock.
+  Batches are written as atomic in-place increments (`hits = hits + :n`, so several processes are safe). A batch is
+  written by a background thread after 64 events or 5 s, before every read, at gateway shutdown and at exit. A failed
+  write keeps the deltas. GET /models now returns `hits`, `misses`, `counters_since` and `last_hit_ratio` from the
+  persisted row. Deleting an asset drops its counters.
+- **Per-kind code fingerprint**: `services/common/fingerprint.kind_fingerprint(kind, schema_version)` hashes only the
+  `analytics.store.KIND_MODULES[kind]` files (CRLF->LF), plus the kind and SCHEMA_VERSION and `sensorsense.__version__`.
+  The store uses it for validity and for new rows. A kind without a list falls back to the global fingerprint, which
+  the results caches keep using. `set_kind_fingerprint` (tests) and `set_fingerprint` (global) overrides are available.
+  Note: rows written before this change carry the global fingerprint and are refit once (`code_changed`).
+- **lag / forecast**: wired through `store=` (lag_of, forecast_of, synthesis). Forecast cadence = the ML metadata
+  (`train_window.refit_after_days`, else `store.REFIT_AFTER_NEW_DAYS`, default 7). A stored row's cadence is
+  `refit_due_at - trained_at`. A forecast with 7 days of new data is a miss and is refit synchronously (stale
+  `refit_due`, new version `scheduled_refit`). Between refits it is applied on the latest data. The scheduler's
+  `due_kinds` includes it. Retrain/scheduler refit lag and forecast for their stored subjects. An explicit `kinds`
+  with nothing stored fits every response sensor (x driver for lag).
+- **Replay cache**: `services/analytics/replay_cache.ReplayCache` (`get(key)`/`put(key, value)`/`get_or_compute`,
+  exact codec incl. DataFrames). It is passed as `results_cache=` to `behaviour.assess` / `alerts.alert_history` only
+  when the signature accepts it, one cache per accessor. Values sit in the persisted results cache (`cache:<asset>:
+  replay/<sha24>`), keyed by data version + analytics fingerprint + active-models token. Writes are deferred and
+  flushed after the call (also after status), so the stored token is the final one.
+- Numbers (`scratchpad/bench_store2.py`, seed 7, 730 d, accessor + persisted results dropped; the machine was
+  shared with other agents, so the absolute times are higher than in round 1). Columns: empty store -> warm store ->
+  warm store + persisted replays, for status + behaviour + alerts. Synthesis of one sensor: empty -> warm store.
+  dam 24.6 -> 10.2 -> 6.5 s (17/17 hits), synthesis CM-01 20.2 -> 2.2 s;
+  mine 36.0 -> 10.0 -> 9.6 s, EXT-01 48.9 -> 2.2 s; lake 21.9 -> 7.9 -> 5.8 s, GN-01 43.9 -> 1.4 s;
+  metro 11.1 -> 4.5 -> 2.6 s, CV-01 27.2 -> 1.3 s; airport 24.3 -> 3.3 -> 3.6 s, CM-01 19.7 -> 1.5 s.
+  The store holds 16-19 artifacts, 1.6-2.3 MB per asset (now including lag and forecast).
+- Checks: `pytest tests/backend` 148 passed (new tests/backend/test_model_store_round2.py: 13), `pytest
+  tests/contract` 37 passed, `ruff check .` clean, `check_ownership.py --since INDEX` OK.
+- Seen (ml-engineer): a background refit after the test session reached `behaviour.reconstruct` with `X=None`
+  (AttributeError) on a fake-template asset whose behaviour_reference had been written by a test double. That job
+  ran after the monkeypatches were undone, so it is probably test-only, but a malformed stored state should be a
+  miss, not a crash.
+- Files: src/sensorsense/modelstore/{hitcounts.py (new), store.py, registry.py, __init__.py},
+  migrations/versions/0006_model_store_counter.py (new), src/sensorsense/db/{models,__init__}.py,
+  src/sensorsense/services/common/fingerprint.py, src/sensorsense/services/analytics/{service.py,
+  replay_cache.py (new)}, src/sensorsense/services/gateway/lifespan.py,
+  tests/backend/{test_model_store_round2.py (new), test_verdicts.py}, coordination/STATUS.md.
+
+## 2026-11-30 ml-engineer - done: model store round 2 (ML part) + malformed-state hardening
+- KIND_MODULES / kind_modules / KIND_ROOTS in `analytics/store.py`, as announced in interface-ready (lists unchanged).
+  tests/ml/test_model_store_round2.py parses every analytics module's imports (AST, function-local imports
+  included), follows the closure from each kind's fit module and asserts the list is exactly that closure.
+- lag (kind `lag`, subject `SENSOR|driver`): `lag.LagState`, `fit_state`, `result_from_state`, `state_to_payload` /
+  `state_from_payload`, `validate_state`, `lag_state(ad, code, driver, store)`; `analyze_lag(..., store=None)`.
+  Stored: per-method estimates and correlogram (meta), bootstrap lags per method (float64), the point LightGBM
+  booster as `model_to_string()` text in a uint8 array (`booster_lightgbm`), never pickle. The 30 bootstrap
+  boosters per method are not stored: their lags (the only thing used) are. Fresh results equal the HEAD code exactly.
+- forecast (kind `forecast`, subject = code): `qra.ForecastState` (LightGBM member text, QRA coefficients
+  (12 horizons x 5 quantiles x 4), 50 % margins, ACI scores + working alpha per horizon, evaluation),
+  `forecast_state(ad, code, alpha, store, refit=False)`, `validate_state`; `conformal.forecast(..., store=None)` /
+  `qra.forecast(..., store=None)`. Between refits the stored state is applied to the latest data (latest origin
+  and members). Refit rule: `store.REFIT_AFTER_NEW_DAYS={"forecast": 7}`, `store.refit_due(kind, train_window,
+  data_end)`; the train_window carries `refit_after_days: 7` and `refit_due_at`. A due state is refitted
+  synchronously and put. The ACI state is the one from fit time (known limit). Fresh results equal HEAD exactly.
+- results_cache hook: `behaviour.assess(..., results_cache=None)`, `alerts.alert_history(..., results_cache=None)`,
+  `alerts.daily_status(ad, code, results_cache=None)`. Key `alerts.daily_status/v1/<code>/<sha32>`, value =
+  JSON (`status_to_json` / `status_from_json`, exact round trip incl. index unit). `synthesis.synthesize(..., store=None)`.
+- Hardening (integrator request): a malformed or incomplete stored state is a miss, refitted and put, never a crash.
+  `store.check_payload` rejects non-dict meta/state and non-ndarray or object arrays ("malformed") and treats any
+  exception as "unreadable". `store.load` / `load_or_fit` take `validate=` and turn any exception in
+  `from_payload` / `validate` into a miss. Every kind has `validate_state` (baseline, lag, qra, behaviour, explain):
+  required keys, array ndim/shape consistency, dtypes, finite values where the model needs them, counts. On top of that,
+  if applying a *loaded* state raises (behaviour `_assess`, explain `departure`, forecast `_apply`), it is dropped
+  and refitted. The `behaviour.reconstruct(X=None)` crash path is closed: a missing or None `umap.X` / fold X now fails
+  validation. Test `test_malformed_payload_is_a_miss_and_refit[kind]` covers all 5 kinds with drop-array,
+  wrong-shape, NaN, missing state key, garbage state and None array. Each case gives exactly one put of that kind,
+  equal to the original payload. `test_valid_stored_states_pass_validation` checks valid states pass.
+- Timings (dam seed 7, InMemoryModelStore, fresh accessor each run; the machine was shared and heavily loaded, so
+  look at the ratios): warm-store cold `assess` median 9.8 s -> 5.3 s with a warm results cache (min 6.0 -> 3.6 s;
+  profile: daily_status 4.2 s of 8.9 s uncached -> 0.2 s with hits). Sensor synthesis PZ-03, warm store:
+  before (lag/forecast not stored) median 58 s (min 44 s; 12.7 s on a quiet machine earlier) -> after 0.48 s
+  (min 0.39 s; 0.13 s on a quiet machine).
+- Checks: `pytest tests/ml` 105 passed; backend tests that import analytics (test_analytics_api, test_dam_ground_truth,
+  test_model_store, test_model_store_round2, test_round2) 112 passed; ruff clean; check_ownership OK.
+- Note for the backend: baseline.py, behaviour.py and explain.py changed (validators), so every kind's code
+  fingerprint changes once and all stored models refit one time.
+- Files: src/sensorsense/analytics/{store,lag,qra,conformal,alerts,behaviour,explain,baseline,synthesis,__init__}.py,
+  tests/ml/test_model_store_round2.py (new), coordination/STATUS.md.

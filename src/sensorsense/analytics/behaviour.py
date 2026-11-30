@@ -75,6 +75,7 @@ from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
 
+from . import store as ms
 from ._json import iso, rnd
 from .accessor import AssetData
 from .baseline import cv_residuals
@@ -463,18 +464,48 @@ def _pearson_cols_pairwise(A: np.ndarray, B: np.ndarray) -> np.ndarray:
 def _standardise(F: pd.DataFrame, cols: list[str], ref: np.ndarray) -> np.ndarray:
     """Robust z-scores of the features against each sensor's *own* reference windows, so a
     window is judged against how that instrument normally behaves."""
-    out = np.zeros((len(F), len(cols)))
+    return _scaling_apply(F, cols, _scaling_fit(F, cols, ref))
+
+
+def _scaling_fit(F: pd.DataFrame, cols: list[str], ref: np.ndarray) -> dict:
+    """Per-sensor median and spread of the reference windows (pooled reference for sensors
+    with fewer than 5 of them, ``fb_*``)."""
     values = F[cols].to_numpy(dtype=float)
     sensors = F["sensor"].to_numpy()
     pooled_scale = _robust_scale(values[ref])
-    for code in np.unique(sensors):
-        rows = sensors == code
-        r = values[rows & ref]
-        if len(r) < 5:
-            r = values[ref]
+
+    def stats(r: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         med = np.nanmedian(r, axis=0)
         scale = np.where(np.isfinite(_robust_scale(r)), _robust_scale(r), pooled_scale)
-        out[rows] = (values[rows] - med) / np.maximum(scale, 0.25 * pooled_scale)
+        return med, np.maximum(scale, 0.25 * pooled_scale)
+
+    fb_med, fb_denom = stats(values[ref])
+    table = {}
+    for code in np.unique(sensors):
+        r = values[(sensors == code) & ref]
+        if len(r) >= 5:
+            table[str(code)] = stats(r)
+    codes = sorted(table)
+    nf = len(cols)
+    return {"codes": codes,
+            "med": np.array([table[c][0] for c in codes], dtype=float).reshape(len(codes), nf),
+            "denom": np.array([table[c][1] for c in codes],
+                              dtype=float).reshape(len(codes), nf),
+            "fb_med": np.asarray(fb_med, dtype=float),
+            "fb_denom": np.asarray(fb_denom, dtype=float)}
+
+
+def _scaling_apply(F: pd.DataFrame, cols: list[str], sc: dict) -> np.ndarray:
+    out = np.zeros((len(F), len(cols)))
+    values = F[cols].to_numpy(dtype=float)
+    sensors = F["sensor"].to_numpy()
+    index = {c: i for i, c in enumerate(sc["codes"])}
+    for code in np.unique(sensors):
+        rows = sensors == code
+        i = index.get(str(code))
+        med, denom = (sc["fb_med"], sc["fb_denom"]) if i is None \
+            else (sc["med"][i], sc["denom"][i])
+        out[rows] = (values[rows] - med) / denom
     return np.clip(np.nan_to_num(out), -50, 50)
 
 
@@ -510,13 +541,17 @@ def _gmm(X: np.ndarray, kmax: int = 8, kmin: int = 2):
 
 def _umap(X_ref: np.ndarray, X_all: np.ndarray) -> np.ndarray | None:
     """UMAP fitted on reference windows, later windows placed with ``transform``."""
+    reducer = _umap_fit(X_ref)
+    return None if reducer is None else reducer.transform(X_all)
+
+
+def _umap_fit(X_ref: np.ndarray):
     from .umap_lite import UMAPLite
 
     if len(X_ref) < 5:
         return None
-    reducer = UMAPLite(n_neighbors=min(UMAP_NEIGHBORS, len(X_ref) - 1), min_dist=0.1,
-                       random_state=0).fit(X_ref)
-    return reducer.transform(X_all)
+    return UMAPLite(n_neighbors=min(UMAP_NEIGHBORS, len(X_ref) - 1), min_dist=0.1,
+                    random_state=0).fit(X_ref)
 
 
 def _label(centroid: dict[str, float], novel: bool) -> str:
@@ -568,7 +603,8 @@ def rolling_reference(codes: list[str], X: np.ndarray, cell_ok: np.ndarray,
                       day_known: np.ndarray, initial: Mspc, start: int, *,
                       window: int = REFERENCE_WINDOW_DAYS, every: int = REFIT_EVERY_DAYS,
                       guard: int = GUARD_BAND_DAYS,
-                      min_days: int = MIN_REFERENCE_DAYS) -> list[Refit]:
+                      min_days: int = MIN_REFERENCE_DAYS,
+                      previous: list[Refit] | None = None) -> list[Refit]:
     """Moving-window PCA (Wang, Kruger & Irwin 2005) refitted every ``every`` days from day
     index ``start`` (Li et al. 2000 update the model recursively; with p <= 20 variables a
     refit of the window covariance is exact and cheap).
@@ -582,11 +618,21 @@ def rolling_reference(codes: list[str], X: np.ndarray, cell_ok: np.ndarray,
                      deletion; an instrument with < MIN_VARIABLE_DAYS clean days keeps its
                      covariance from the previous model). Days with fewer than half of their
                      cells clean are dropped.
-    With fewer than ``min_days`` usable days the previous model is kept."""
+    With fewer than ``min_days`` usable days the previous model is kept.
+
+    ``previous``: refits of a stored state (first item = the initial model); those scheduled
+    on the same days are reused as they are, later ones are fitted from the last of them."""
     n = len(X)
     refits = [Refit(0, initial, "initial", (0, start))]
     prev = initial
-    for t in range(start, n, every):
+    stored = list(previous[1:]) if previous else []
+    for k, t in enumerate(range(start, n, every)):
+        if k < len(stored) and stored[k].at == t:
+            refits.append(stored[k])
+            if stored[k].status == "refit":
+                prev = stored[k].model
+            continue
+        stored = []                      # schedule differs: fit from here on
         hi = max(0, t - guard)
         lo = max(0, hi - window)
         rows = np.arange(lo, hi)
@@ -674,14 +720,26 @@ def slow_drift(codes: list[str], days: pd.DatetimeIndex, Z: np.ndarray, ok: np.n
 
 # =========================================================================== main
 def assess(ad: AssetData, window_days: int = 14, reference: str = "rolling",
-           verdicts: dict[str, str] | None = None) -> dict:
+           verdicts: dict[str, str] | None = None, store=None, results_cache=None) -> dict:
     """schemas.BehaviourAssessment for the asset (memoised per data version).
 
     ``reference`` = "rolling" (guarded moving-window MSPC reference, default) or "frozen"
     (first-year reference only; for comparison). ``verdicts`` = analyst verdicts
     {alert_id: confirmed | false_alarm | known_cause} for the track record when the asset has
     no ground truth (alert_id = the behaviour AlertEpisode id or the EarlyWarning id); they
-    change only ``track_record`` and are applied to the memoised result (cheap)."""
+    change only ``track_record`` and are applied to the memoised result (cheap).
+
+    ``store`` (``store.ModelStoreProtocol``, default ``ad.model_store``): fitted models are
+    loaded from it when valid, else fitted and put - ``baseline`` per instrument,
+    ``behaviour_reference`` and ``departure_reference`` per asset (rolling reference only;
+    ``reference="frozen"`` always fits). An explicit store is attached to the accessor when it
+    has none, so every baseline of this data version uses it. Results are the same with or
+    without a store (tests/ml/test_model_store.py).
+
+    ``results_cache`` (``get(key)`` / ``put(key, value)``, JSON-safe values; the backend's
+    persisted results cache): derived replays (``alerts.daily_status`` per instrument) are read
+    from / written to it; it is attached to the accessor. Without it nothing changes."""
+    ms.attach_results_cache(ad, results_cache)
     window_days = int(window_days)
     if not 7 <= window_days <= 90:
         raise ValueError("window_days must be between 7 and 90")
@@ -689,7 +747,11 @@ def assess(ad: AssetData, window_days: int = 14, reference: str = "rolling",
         raise ValueError(f"reference must be one of {REFERENCE_POLICIES}")
     key = ("behaviour", window_days) if reference == "rolling" \
         else ("behaviour", window_days, reference)
-    result = ad.memo(key, lambda: _assess(ad, window_days, reference))
+    if store is not None and getattr(ad, "model_store", None) is None:
+        ad.model_store = store
+    store = ms.resolve(ad, store)
+    result = ad.memo(key, lambda: _assess_with_store(ad, window_days, reference,
+                                                     store if reference == "rolling" else None))
     if verdicts and not ad.events and result.get("windows"):
         from .explain import track_record
 
@@ -721,17 +783,29 @@ def _empty(ad: AssetData, window_days: int, note: str) -> dict:
                              "false_alarms": 0, "missed": 0, "notes": [note]}}
 
 
-def _assess(ad: AssetData, window_days: int, reference: str = "rolling") -> dict:
+def _assess(ad: AssetData, window_days: int, reference: str = "rolling",
+            state: BehaviourState | None = None, store=None
+            ) -> tuple[dict, BehaviourState | None]:
+    """(result, state). ``state``: a stored behaviour reference to apply instead of fitting
+    (raises ``_Incompatible`` when it does not fit this record); the returned state is that
+    one or the newly fitted one (None without enough data). ``store`` is passed on to the
+    departure reference (``explain``)."""
     built = residual_matrix(ad)
     if built is None:
-        return _empty(ad, window_days, "fewer than 3 response instruments with a baseline")
+        return _empty(ad, window_days,
+                      "fewer than 3 response instruments with a baseline"), None
     Z, base_ref_end = built
     codes = list(Z.columns)
     days = Z.index
+    st = state
+    if st is not None and (st.codes != codes or st.window_days != window_days
+                           or st.ref_end > days[-1]):
+        raise _Incompatible("instruments, window or record changed")
     # Phase I = baseline reference year + a calibration period whose residuals are already
     # out-of-sample for the baseline.
     span = days[-1] - days[0]
-    ref_end = min(base_ref_end + pd.Timedelta(days=CALIBRATION_DAYS), days[0] + 0.75 * span)
+    ref_end = st.ref_end if st is not None else \
+        min(base_ref_end + pd.Timedelta(days=CALIBRATION_DAYS), days[0] + 0.75 * span)
     ref = np.asarray(days <= ref_end)
     faulty, periods = _faulty_days(ad, Z)
 
@@ -739,7 +813,7 @@ def _assess(ad: AssetData, window_days: int, reference: str = "rolling") -> dict
     # behaviour features (and so the clusters) and is the long-term drift indicator.
     clean_ref = ref & ~faulty.any(axis=1).to_numpy()
     X_ref = Z.loc[clean_ref].to_numpy()
-    frozen = fit_mspc(codes, X_ref)
+    frozen = st.frozen if st is not None else fit_mspc(codes, X_ref)
 
     # ---- 2. self-correction: reconstruct faulty / missing values (data level only)
     X = Z.to_numpy().copy()
@@ -794,8 +868,10 @@ def _assess(ad: AssetData, window_days: int, reference: str = "rolling") -> dict
     drivers = ad.driver_frame("D").reindex(days) if ad.driver_sensors else pd.DataFrame()
     F = window_features(Zc, rbc_frame, drivers, ends, window_days)
     if F.empty:
-        return _empty(ad, window_days, "no complete windows")
+        return _empty(ad, window_days, "no complete windows"), None
     feat_cols = [c for c in F.columns if c not in ("sensor", "window")]
+    if st is not None and st.feat_cols != feat_cols:
+        raise _Incompatible("window features changed")
     # share of reconstructed days per (window, instrument), from cumulative sums
     cum = np.vstack([np.zeros((1, len(codes))), np.cumsum(corr_mask, axis=0, dtype=float)])
     end_pos = days.get_indexer(pd.DatetimeIndex(ends))
@@ -803,16 +879,19 @@ def _assess(ad: AssetData, window_days: int, reference: str = "rolling") -> dict
     share = (cum[end_pos + 1] - cum[start_pos]) / (end_pos - start_pos + 1)[:, None]
     F["reconstructed"] = share[F["window"].to_numpy(), [codes.index(c) for c in F["sensor"]]]
     is_ref = F["window"].map(lambda w: ends[w] <= ref_end).to_numpy()
-    S = _standardise(F, feat_cols, is_ref)
+    scaling = st.scaling if st is not None else _scaling_fit(F, feat_cols, is_ref)
+    S = _scaling_apply(F, feat_cols, scaling)
 
     # ---- 4. embeddings (fitted on reference windows)
-    mean, comps, k = _pca_fit(S[is_ref])
+    mean, comps, k = st.pca if st is not None else _pca_fit(S[is_ref])
     E = (S - mean) @ comps
-    U = _umap(S[is_ref], S)
+    reducer = st.umap if st is not None else _umap_fit(S[is_ref])
+    U = None if reducer is None else reducer.transform(S)
 
     # ---- 5. clustering: reference mixture + cross-validated novelty threshold
-    gmm = _gmm(E[is_ref])
-    threshold = _novelty_threshold(E, is_ref, F["window"].to_numpy(), gmm.n_components)
+    gmm = st.gmm if st is not None else _gmm(E[is_ref])
+    threshold = st.novelty_threshold if st is not None else \
+        _novelty_threshold(E, is_ref, F["window"].to_numpy(), gmm.n_components)
     loglik = gmm.score_samples(E)
     labels = gmm.predict(E).copy()
     novel = (loglik < threshold) & ~is_ref
@@ -906,7 +985,8 @@ def _assess(ad: AssetData, window_days: int, reference: str = "rolling") -> dict
     if reference == "rolling":
         refits = rolling_reference(codes, X_filled, cell_ok, day_known, frozen, start,
                                    window=REFERENCE_WINDOW_DAYS, every=REFIT_EVERY_DAYS,
-                                   guard=GUARD_BAND_DAYS, min_days=MIN_REFERENCE_DAYS)
+                                   guard=GUARD_BAND_DAYS, min_days=MIN_REFERENCE_DAYS,
+                                   previous=st.refits if st is not None else None)
         tr = _track(refits, X_filled, row_sets, codes)
     else:
         refits = [Refit(0, frozen, "initial", (0, start))]
@@ -1013,9 +1093,15 @@ def _assess(ad: AssetData, window_days: int, reference: str = "rolling") -> dict
         "model_health": health,
     }
     # ---- 11. explainable output: departures, findings, summary, track record (explain.py)
-    result.update(explain(ctx, result))
+    result.update(explain(ctx, result, store=store))
     result["track_record"] = track_record(ad, result)
-    return result
+    if st is None:
+        last = refits[-1].at if len(refits) > 1 else None
+        train_end = days[min(last, n - 1)] if last is not None else pd.Timestamp(ref_end)
+        st = BehaviourState(codes, window_days, pd.Timestamp(ref_end), feat_cols, frozen,
+                            refits, scaling, (mean, comps, k), reducer, gmm,
+                            float(threshold), pd.Timestamp(train_end))
+    return result, st
 
 
 def _novelty_threshold(E: np.ndarray, is_ref: np.ndarray, window: np.ndarray,
@@ -1273,3 +1359,295 @@ def _model_health(refits: list[Refit], reference: str, days, Zc: pd.DataFrame, w
             "explained_variance_ratio": round(ev, 4),
             "reference_false_alarm_rate": round(far, 4), "last_updated": iso(days[-1]),
             "notes": notes}
+
+
+# =========================================================================== fitted state
+SCHEMA_VERSION = 1
+HYPER = {"window_stride_days": WINDOW_STRIDE_DAYS, "ewma_lambda": EWMA_LAMBDA,
+         "limit_quantile": LIMIT_QUANTILE, "variance_target": VARIANCE_TARGET,
+         "calibration_days": CALIBRATION_DAYS, "novelty_quantile": NOVELTY_QUANTILE,
+         "reg_covar": REG_COVAR, "max_embed_dims": MAX_EMBED_DIMS,
+         "umap_neighbors": UMAP_NEIGHBORS, "cv_folds": CV_FOLDS,
+         "cv_buffer_days": CV_BUFFER_DAYS, "reference_window_days": REFERENCE_WINDOW_DAYS,
+         "refit_every_days": REFIT_EVERY_DAYS, "guard_band_days": GUARD_BAND_DAYS,
+         "min_reference_days": MIN_REFERENCE_DAYS, "min_variable_days": MIN_VARIABLE_DAYS}
+
+
+class _Incompatible(Exception):
+    """A stored behaviour reference does not apply to the current record."""
+
+
+@dataclass
+class BehaviourState:
+    """Fitted behaviour reference of an asset (model store kind ``behaviour_reference``):
+    frozen first-year MSPC model, rolling refits so far, window-feature scaling, PCA
+    embedding, UMAP-lite training state, reference Gaussian mixture and novelty threshold."""
+    codes: list[str]
+    window_days: int
+    ref_end: pd.Timestamp
+    feat_cols: list[str]
+    frozen: Mspc
+    refits: list[Refit]               # [initial, refit / kept_previous ...]
+    scaling: dict                     # codes, med, denom, fb_med, fb_denom
+    pca: tuple                        # (mean, components, k)
+    umap: object | None               # umap_lite.UMAPLite
+    gmm: object                       # sklearn GaussianMixture (parameters only)
+    novelty_threshold: float
+    train_end: pd.Timestamp
+
+
+def _assess_with_store(ad: AssetData, window_days: int, reference: str, store) -> dict:
+    """``_assess`` with the behaviour reference loaded from / put to ``store``."""
+    if store is None:
+        return _assess(ad, window_days, reference)[0]
+    inputs = behaviour_inputs(ad, window_days)
+    state = ms.load(store, ad, "behaviour_reference", inputs["subject"], inputs,
+                    state_from_payload, validate_state)
+    try:
+        result, fitted = _assess(ad, window_days, reference, state, store)
+    except Exception:
+        if state is None:
+            raise
+        # a stored reference that does not fit this record (or cannot be applied at all)
+        # counts as a miss: refit and put, never fail the request because of it
+        state = None
+        result, fitted = _assess(ad, window_days, reference, None, store)
+    if state is None and fitted is not None:
+        body, arrays = state_to_payload(fitted)
+        ms.save(store, "behaviour_reference", inputs["subject"], inputs, body, arrays,
+                behaviour_window(ad, fitted, inputs["inputs"]), _metrics(fitted))
+    return result
+
+
+def behaviour_inputs(ad: AssetData, window_days: int = 14) -> dict:
+    """``fingerprint_inputs`` of the behaviour reference of the asset."""
+    return ms.fingerprint_inputs(ad, "behaviour_reference", ms.asset_subject(window_days),
+                                 SCHEMA_VERSION, {**HYPER, "window_days": int(window_days)})
+
+
+def behaviour_window(ad: AssetData, state: BehaviourState, inputs: list[str]) -> dict:
+    """Training window: first reading to the day of the last scheduled refit (a refit on day
+    t reads the guard information known by t), the first-year reference end without refits."""
+    start = ms.first_reading(ad, inputs)
+    n = 0
+    if start is not None:
+        n = int((state.train_end.normalize() - pd.Timestamp(start).normalize()).days) + 1
+    return ms.make_train_window(ad, inputs, start, state.train_end, n)
+
+
+def _metrics(state: BehaviourState) -> dict:
+    latest = state.refits[-1].model if state.refits else state.frozen
+    return {"explained_variance": float(np.sum(state.frozen.explained[: state.frozen.k])),
+            "reference_false_alarm_rate": state.frozen.in_sample_rate,
+            "refits": float(sum(r.status == "refit" for r in state.refits)),
+            "refits_kept_previous": float(sum(r.status == "kept_previous"
+                                              for r in state.refits)),
+            "gmm_components": float(state.gmm.n_components),
+            "novelty_threshold": state.novelty_threshold,
+            "latest_t2_limit": latest.t2_limit, "latest_spe_limit": latest.spe_limit}
+
+
+# --------------------------------------------------------------------------- serialisation
+def _mspc_put(m: Mspc, prefix: str, arrays: dict[str, np.ndarray]) -> dict:
+    arrays[f"{prefix}.loadings"] = np.asarray(m.loadings, dtype=float)
+    arrays[f"{prefix}.eigvals"] = np.asarray(m.eigvals, dtype=float)
+    arrays[f"{prefix}.explained"] = np.asarray(m.explained, dtype=float)
+    if m.cov is not None:
+        arrays[f"{prefix}.cov"] = np.asarray(m.cov, dtype=float)
+    meta = {"t2_limit": float(m.t2_limit), "spe_limit": float(m.spe_limit),
+            "ew_limits": [float(v) for v in m.ew_limits],
+            "in_sample_rate": float(m.in_sample_rate), "has_cov": m.cov is not None,
+            "limits": [[sorted(k), float(v[0]), float(v[1])] for k, v in m.limits.items()],
+            "n_folds": len(m.folds)}
+    if m.folds:
+        arrays[f"{prefix}.fold_loadings"] = np.stack([f.loadings for f, _ in m.folds])
+        arrays[f"{prefix}.fold_eigvals"] = np.stack([f.eigvals for f, _ in m.folds])
+        arrays[f"{prefix}.fold_explained"] = np.stack([f.explained for f, _ in m.folds])
+        arrays[f"{prefix}.fold_cov"] = np.stack([f.cov for f, _ in m.folds])
+        arrays[f"{prefix}.fold_X"] = np.concatenate([x for _, x in m.folds], axis=0)
+        arrays[f"{prefix}.fold_rows"] = np.array([len(x) for _, x in m.folds], dtype=np.int64)
+        meta["fold_meta"] = [[float(f.t2_limit), float(f.spe_limit)] for f, _ in m.folds]
+    return meta
+
+
+def _mspc_get(meta: dict, prefix: str, arrays: dict[str, np.ndarray],
+              codes: list[str]) -> Mspc:
+    m = Mspc(list(codes), np.asarray(arrays[f"{prefix}.loadings"]),
+             np.asarray(arrays[f"{prefix}.eigvals"]), np.asarray(arrays[f"{prefix}.explained"]),
+             float(meta["t2_limit"]), float(meta["spe_limit"]),
+             cov=np.asarray(arrays[f"{prefix}.cov"]) if meta["has_cov"] else None,
+             ew_limits=(float(meta["ew_limits"][0]), float(meta["ew_limits"][1])),
+             in_sample_rate=float(meta["in_sample_rate"]))
+    m.limits = {frozenset(k): (float(a), float(b)) for k, a, b in meta["limits"]}
+    if meta["n_folds"]:
+        L = arrays[f"{prefix}.fold_loadings"]
+        E = arrays[f"{prefix}.fold_eigvals"]
+        R = arrays[f"{prefix}.fold_explained"]
+        C = arrays[f"{prefix}.fold_cov"]
+        X = arrays[f"{prefix}.fold_X"]
+        edges = np.concatenate([[0], np.cumsum(arrays[f"{prefix}.fold_rows"])])
+        for i in range(int(meta["n_folds"])):
+            t2l, spel = meta["fold_meta"][i]
+            fold = Mspc(list(codes), np.asarray(L[i]), np.asarray(E[i]), np.asarray(R[i]),
+                        float(t2l), float(spel), cov=np.asarray(C[i]))
+            m.folds.append((fold, np.asarray(X[edges[i]:edges[i + 1]])))
+    return m
+
+
+def _gmm_put(g, arrays: dict[str, np.ndarray]) -> dict:
+    for name in ("weights_", "means_", "covariances_", "precisions_cholesky_", "precisions_"):
+        arrays[f"gmm.{name.rstrip('_')}"] = np.asarray(getattr(g, name), dtype=float)
+    arrays["gmm.lower_bound"] = np.array([float(g.lower_bound_)])
+    return {"n_components": int(g.n_components), "covariance_type": g.covariance_type,
+            "reg_covar": float(g.reg_covar), "converged": bool(g.converged_),
+            "n_iter": int(g.n_iter_), "random_state": 0}
+
+
+def _gmm_get(meta: dict, arrays: dict[str, np.ndarray]):
+    """A fitted GaussianMixture from its parameters (no refit; scores are exact)."""
+    from sklearn.mixture import GaussianMixture
+
+    g = GaussianMixture(int(meta["n_components"]), covariance_type=meta["covariance_type"],
+                        reg_covar=float(meta["reg_covar"]), random_state=meta["random_state"])
+    for name in ("weights_", "means_", "covariances_", "precisions_cholesky_", "precisions_"):
+        setattr(g, name, np.asarray(arrays[f"gmm.{name.rstrip('_')}"], dtype=float))
+    g.converged_ = bool(meta["converged"])
+    g.n_iter_ = int(meta["n_iter"])
+    g.lower_bound_ = float(arrays["gmm.lower_bound"][0])
+    g.n_features_in_ = int(g.means_.shape[1])
+    return g
+
+
+def _validate_mspc(m: Mspc, p: int, name: str) -> None:
+    ms.need(isinstance(m, Mspc) and len(m.codes) == p, f"{name}: codes")
+    L = ms.need_array(m.loadings, f"{name}.loadings", 2, "f", (p, None), finite=True)
+    k = L.shape[1]
+    ev = ms.need_array(m.eigvals, f"{name}.eigvals", 1, "f", (k,), finite=True)
+    ms.need(bool((ev > 0).all()), f"{name}.eigvals <= 0")
+    ms.need_array(m.explained, f"{name}.explained", 1, "f", finite=True)
+    ms.need_float(m.t2_limit, f"{name}.t2_limit")
+    ms.need_float(m.spe_limit, f"{name}.spe_limit")
+    if m.cov is not None:
+        ms.need_array(m.cov, f"{name}.cov", 2, "f", (p, p), finite=True)
+    for i, (f, x) in enumerate(m.folds):
+        _validate_mspc(f, p, f"{name}.fold{i}")
+        ms.need_array(x, f"{name}.fold{i}.X", 2, "f", (None, p))
+
+
+def validate_state(state: BehaviourState) -> None:
+    """Raise ``store.InvalidState`` unless ``state`` is complete and consistent: MSPC models
+    over the stored instruments, scaling / PCA / UMAP-lite / GMM arrays of matching shapes and
+    finite values, a finite novelty threshold."""
+    ms.need(isinstance(state, BehaviourState), "not a BehaviourState")
+    p = len(ms.need_codes(state.codes, "codes"))
+    ms.need(p >= 3, "fewer than 3 instruments")
+    ms.need(isinstance(state.window_days, int) and 7 <= state.window_days <= 90, "window")
+    ms.need(isinstance(state.ref_end, pd.Timestamp)
+            and isinstance(state.train_end, pd.Timestamp), "timestamps")
+    nf = len(ms.need_codes(state.feat_cols, "feat_cols"))
+    ms.need(nf > 0, "no feature columns")
+    _validate_mspc(state.frozen, p, "frozen")
+    ms.need(isinstance(state.refits, list) and len(state.refits) > 0, "refits")
+    for i, r in enumerate(state.refits):
+        ms.need(isinstance(r, Refit) and isinstance(r.at, int | np.integer), f"refit{i}")
+        _validate_mspc(r.model, p, f"refit{i}")
+        if r.rows is not None:
+            ms.need_array(r.rows, f"refit{i}.rows", 1, "iu")
+    sc = state.scaling
+    ms.need(isinstance(sc, dict), "scaling")
+    n_sc = len(ms.need_codes(sc.get("codes"), "scaling.codes"))
+    ms.need_array(sc.get("med"), "scaling.med", 2, "f", (n_sc, nf))
+    ms.need_array(sc.get("denom"), "scaling.denom", 2, "f", (n_sc, nf))
+    ms.need_array(sc.get("fb_med"), "scaling.fb_med", 1, "f", (nf,))
+    ms.need_array(sc.get("fb_denom"), "scaling.fb_denom", 1, "f", (nf,))
+    mean, comps, k = state.pca
+    ms.need_array(mean, "pca.mean", 1, "f", finite=True, min_size=1)
+    C = ms.need_array(comps, "pca.components", 2, "f", (len(mean), None), finite=True)
+    ms.need(isinstance(k, int) and 1 <= k <= C.shape[1], "pca.k")
+    if state.umap is not None:
+        X = ms.need_array(getattr(state.umap, "X_", None), "umap.X", 2, "f", finite=True,
+                          min_size=1)
+        ms.need_array(getattr(state.umap, "embedding_", None), "umap.embedding", 2, "f",
+                      (X.shape[0], None), finite=True)
+    g = state.gmm
+    means = ms.need_array(getattr(g, "means_", None), "gmm.means", 2, "f", finite=True,
+                          min_size=1)
+    ms.need_array(getattr(g, "weights_", None), "gmm.weights", 1, "f", (means.shape[0],),
+                  finite=True)
+    for name in ("covariances_", "precisions_cholesky_", "precisions_"):
+        ms.need_array(getattr(g, name, None), f"gmm.{name}", None, "f", finite=True,
+                      min_size=1)
+    ms.need_float(state.novelty_threshold, "novelty_threshold")
+
+
+def state_to_payload(state: BehaviourState) -> tuple[dict, dict[str, np.ndarray]]:
+    arrays: dict[str, np.ndarray] = {}
+    models: list[Mspc] = []
+    index: dict[int, int] = {}
+    for m in [state.frozen] + [r.model for r in state.refits]:
+        if id(m) not in index:
+            index[id(m)] = len(models)
+            models.append(m)
+    model_meta = [_mspc_put(m, f"m{i}", arrays) for i, m in enumerate(models)]
+    rows = [r.rows for r in state.refits]
+    arrays["refit_rows"] = np.concatenate([np.asarray(r, dtype=np.int64) for r in rows
+                                           if r is not None] or [np.zeros(0, np.int64)])
+    arrays["refit_rows_len"] = np.array([-1 if r is None else len(r) for r in rows],
+                                        dtype=np.int64)
+    refits = [{"at": int(r.at), "model": index[id(r.model)], "status": r.status,
+               "window": [int(r.window[0]), int(r.window[1])], "days_used": int(r.days_used),
+               "days_excluded": int(r.days_excluded), "cells_excluded": int(r.cells_excluded),
+               "kept_variables": list(r.kept_variables)} for r in state.refits]
+    sc = state.scaling
+    arrays["scaling.med"] = np.asarray(sc["med"], dtype=float)
+    arrays["scaling.denom"] = np.asarray(sc["denom"], dtype=float)
+    arrays["scaling.fb_med"] = np.asarray(sc["fb_med"], dtype=float)
+    arrays["scaling.fb_denom"] = np.asarray(sc["fb_denom"], dtype=float)
+    mean, comps, k = state.pca
+    arrays["pca.mean"] = np.asarray(mean, dtype=float)
+    arrays["pca.components"] = np.asarray(comps, dtype=float)
+    umap_meta = None
+    if state.umap is not None:
+        umap_meta, ua = state.umap.to_state()
+        arrays.update({f"umap.{k_}": v for k_, v in ua.items()})
+    body = {"codes": list(state.codes), "window_days": int(state.window_days),
+            "ref_end": int(state.ref_end.value), "train_end": int(state.train_end.value),
+            "feat_cols": list(state.feat_cols), "models": model_meta,
+            "frozen_model": index[id(state.frozen)], "refits": refits,
+            "scaling_codes": list(sc["codes"]), "pca_k": int(k), "umap": umap_meta,
+            "gmm": _gmm_put(state.gmm, arrays),
+            "novelty_threshold": float(state.novelty_threshold)}
+    return body, arrays
+
+
+def state_from_payload(meta: dict, arrays: dict[str, np.ndarray]) -> BehaviourState:
+    from .umap_lite import UMAPLite
+
+    codes = list(meta["codes"])
+    models = [_mspc_get(mm, f"m{i}", arrays, codes) for i, mm in enumerate(meta["models"])]
+    lens = np.asarray(arrays["refit_rows_len"])
+    flat = np.asarray(arrays["refit_rows"], dtype=np.int64)
+    offs = np.concatenate([[0], np.cumsum(np.maximum(lens, 0))])
+    refits = []
+    for i, r in enumerate(meta["refits"]):
+        rows = None if lens[i] < 0 else flat[offs[i]:offs[i + 1]].copy()
+        refits.append(Refit(int(r["at"]), models[int(r["model"])], r["status"],
+                            (int(r["window"][0]), int(r["window"][1])), int(r["days_used"]),
+                            int(r["days_excluded"]), int(r["cells_excluded"]),
+                            list(r["kept_variables"]), rows))
+    scaling = {"codes": list(meta["scaling_codes"]),
+               "med": np.asarray(arrays["scaling.med"], dtype=float),
+               "denom": np.asarray(arrays["scaling.denom"], dtype=float),
+               "fb_med": np.asarray(arrays["scaling.fb_med"], dtype=float),
+               "fb_denom": np.asarray(arrays["scaling.fb_denom"], dtype=float)}
+    pca = (np.asarray(arrays["pca.mean"], dtype=float),
+           np.asarray(arrays["pca.components"], dtype=float), int(meta["pca_k"]))
+    umap = None
+    if meta["umap"] is not None:
+        umap = UMAPLite.from_state(meta["umap"], {"X": arrays["umap.X"],
+                                                  "embedding": arrays["umap.embedding"]})
+    return BehaviourState(codes, int(meta["window_days"]), pd.Timestamp(int(meta["ref_end"])),
+                          list(meta["feat_cols"]), models[int(meta["frozen_model"])], refits,
+                          scaling, pca, umap, _gmm_get(meta["gmm"], arrays),
+                          float(meta["novelty_threshold"]),
+                          pd.Timestamp(int(meta["train_end"])))

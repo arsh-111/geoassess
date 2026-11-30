@@ -196,7 +196,7 @@ def test_migration_0004_upgrade_and_downgrade_on_existing_0003_database(tmp_path
                 {"t": now})
 
         with eng.begin() as conn:
-            command.upgrade(_alembic(conn), "head")
+            command.upgrade(_alembic(conn), "0004")
         cols = _cols(eng)
         assert cols["verdict_by"]["nullable"] and cols["verdict_at"]["nullable"]
         with eng.connect() as conn:

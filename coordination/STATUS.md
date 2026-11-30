@@ -1379,3 +1379,22 @@ For backend-engineer. Signatures are final; implementation lands in the same fil
   fingerprint changes once and all stored models refit one time.
 - Files: src/sensorsense/analytics/{store,lag,qra,conformal,alerts,behaviour,explain,baseline,synthesis,__init__}.py,
   tests/ml/test_model_store_round2.py (new), coordination/STATUS.md.
+
+## 2026-11-30 | integrator | v0.6 baseline (branch feat/v0.6-industry-upgrades, from main 41515df)
+- ruff check . : clean
+- pytest tests/contract + tests/ml: 142 passed
+- pytest tests/backend: 148 passed
+- pytest tests (other: scenario, model_library, legacy): 119 passed, 1 xfailed (pre-existing test_research)
+- Python total: 409 passed, 1 xfailed
+- frontend vitest: 12 files, 123 passed
+
+## 2026-11-30 | integrator | v0.6 Phase 0 done
+- Fresh `python -m sensorsense.validation --jobs 2 --no-grid` (232 s) reproduces the committed
+  eval/analytics_report.md (only runtimes differ). RCA dev 59/67; held-out seed 11 61/67, seed 23 60/67.
+- README.md rewritten: it was v0.1-era (12 instruments, 63 tests, RCA 12/12 and 34/36 on seeds 11/23/42,
+  legacy web/, SENSOR_DATA_DIR loader that no longer exists). It now states v0.5.0, the per-asset numbers
+  from the fresh run, the instrument counts per demo asset, 409+1xfail / 123 tests, current run commands
+  and MCP tools.
+- PROJECT.md: totals row, instrument counts and test counts added; agrees with README.
+- CI badge `<your-username>` placeholder removed; replaced by a TODO comment.
+- docs/V0.6_PLAN.md written; ownership.json extended for the new v0.6 packages.

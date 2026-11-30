@@ -16,7 +16,8 @@
     "Dockerfile",
     "docker-compose.yml",
     ".github/**",
-    ".gitignore"
+    ".gitignore",
+    "PROJECT.md"
   ],
   "scenario-engineer": [
     "src/sensorsense/scenario/**",
@@ -26,7 +27,9 @@
     "eval/baseline.json",
     "src/sensorsense/model_library/**",
     "scripts/fetch_model_library.py",
-    "tests/model_library/**"
+    "tests/model_library/**",
+    "src/sensorsense/scenario/blind/**",
+    "eval/blind/**"
   ],
   "backend-engineer": [
     "src/sensorsense/services/**",
@@ -48,13 +51,23 @@
     "tests/test_research.py",
     "eval/report.md",
     "eval/report_heldout.md",
-    "src/sensorsense/modelstore/**"
+    "src/sensorsense/modelstore/**",
+    "src/sensorsense/ingest/**",
+    "src/sensorsense/auth/**",
+    "src/sensorsense/reporting/**",
+    "src/sensorsense/notify/**"
   ],
   "ml-engineer": [
     "src/sensorsense/analytics/**",
     "src/sensorsense/validation.py",
     "eval/analytics_report.md",
-    "tests/ml/**"
+    "tests/ml/**",
+    "src/sensorsense/reduction/**",
+    "tests/reduction/**",
+    "src/sensorsense/geotech/**",
+    "tests/geotech/**",
+    "src/sensorsense/realdata/**",
+    "tests/realdata/**"
   ],
   "frontend-engineer": [
     "frontend/**"

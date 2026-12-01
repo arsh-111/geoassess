@@ -256,3 +256,28 @@ reading/residual line, alert + incident jumps with one tab stop, imperative curs
 | drag-zoom: mouseup -> next frame | 18.5 ms |
 | time bar sweep, 240 days (status colours / departure colours) | 30 / 31 fps, input handler p50 0.8 ms, max frame gap 61 / 63 ms (Cesium render bound, as in round 2) |
 | dev-mode bundle for comparison | hover 32 fps, ctrl+wheel 13 fps (React development build) |
+
+## v0.6 Phase 1 - instrument data reduction (UI)
+- `components/viz/InclinometerProfile.tsx` (+ pure helpers `profile.ts`): displacement (x) against depth (y,
+  increasing downward) for every survey of `GET …/profile`, single-hue ramp old -> new with the latest survey thick
+  and labelled, A / B / resultant and cumulative / incremental toggles, shear-zone dashed line with its ± uncertainty
+  band and label (e.g. "Shear zone 12.5 m ± 0.5 m, 0.8 mm/day"), checksum-flag indicator (icon + text), hover tooltip,
+  keyboard (focus the plot; Up/Down, PageUp/PageDown, Home/End, Escape), "Show data" table. In `/dev/components`.
+- `TimeSeriesChart` gained `gapMask` (gap bins become line breaks + a shaded column + "gap (n)" legend; never
+  interpolated; expected series are not masked), `markers` (hand-taken readings as hollow dots, reader / probe / notes
+  in the tooltip) and `changes` (dashed lines labelled "known instrument change").
+- `features/analytics/AnalyticsTabs.tsx::ReadingChart`: raw / reduced toggle (reduced by default; shown for
+  vibrating-wire sensors and for scalar sensors whose reduction is not `identity`), "Provenance" disclosure
+  (`features/reduction/ProvenanceDisclosure.tsx`: layer, method, version, computed, parameters, inputs, notes).
+  Known changes = calibration-certificate boundaries + probe-serial changes of manual readings
+  (`features/reduction/knownChanges.ts`).
+- Investigate (`features/sensors/SensorDetail.tsx`): for `data_type == "profile"` the summary shows the shear-zone
+  line and the profile plot is the main chart; the shear-zone displacement time series sits behind a disclosure.
+  More analysis has a new **Calibrations** tab (`features/reduction/CalibrationsTab.tsx`, `?tab=calibrations`).
+- Hooks: `api/hooks/reduction.ts` (`useProfile`, `useCalibrations`, `useAddCalibration`, `useManualReadings`);
+  `readingsQuery(asset, code, freq, layer)` sends `layer` only when it is `raw`.
+- Mocks: `mocks/reductionFixtures.ts` - IP-01 on the dam (60 depths at 0.5 m, 12 monthly surveys, slip at 12.5 m,
+  one checksum-outlier survey, one bias-shift-corrected survey) and VW-01 (digits on the raw layer, two polynomial
+  certificates with a probe swap, a 12-day logger gap, monthly manual readings).
+- Manual readings come from `GET …/sensors/{code}/readings/manual` (`list_manual_readings`, R-frontend-2) through the
+  typed client; errors surface like any other query.

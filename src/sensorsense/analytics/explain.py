@@ -117,15 +117,16 @@ NOUN = {"piezometer": "pore pressure", "standpipe": "groundwater level",
         "prism": "prism displacement", "extensometer": "extensometer opening",
         "settlement_point": "settlement", "convergence": "tunnel convergence",
         "tiltmeter": "tilt", "joint_meter": "joint opening", "strain_gauge": "strain",
-        "vibration": "vibration"}
+        "vibration": "vibration", "vw_piezometer": "pore pressure",
+        "inclinometer_profile": "shear-zone displacement"}
 DRIVER_LABEL = {"rainfall": "rainfall", "water_level": "water level",
                 "temperature": "temperature", "excavation": "excavation",
                 "traffic": "traffic"}
-HYDRAULIC = {"piezometer", "standpipe"}
+HYDRAULIC = {"piezometer", "standpipe", "vw_piezometer"}
 SEEPAGE = {"seepage_weir"}
 MOISTURE = {"soil_moisture"}
 DEFORMATION = {"inclinometer", "gnss", "prism", "extensometer", "settlement_point",
-               "convergence", "tiltmeter"}
+               "convergence", "tiltmeter", "inclinometer_profile"}
 SETTLEMENT = {"settlement_point", "tiltmeter", "gnss", "extensometer"}
 STRUCTURAL = {"strain_gauge", "joint_meter"}
 

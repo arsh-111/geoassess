@@ -12,6 +12,7 @@ from datetime import UTC, datetime
 from sqlalchemy import (
     JSON,
     BigInteger,
+    Boolean,
     DateTime,
     Float,
     ForeignKey,
@@ -93,6 +94,82 @@ class Reading(Base):
                                            primary_key=True)
     ts: Mapped[int] = mapped_column(BigInteger, primary_key=True)        # UNIX seconds, UTC
     value: Mapped[float] = mapped_column(Float)
+
+
+# --------------------------------------------------------------------------- v0.6 reduction layer
+# Raw instrument data that is not a single engineering value per timestamp (migration 0007).
+# These rows are only ever inserted or upserted by ingest; reduction reads them and never
+# writes back (reduced values are computed on read, see ``sensorsense.reduction``).
+class ProfileSurveyRow(Base):
+    """One traversing-inclinometer survey: depth x (A0, A180, B0, B180) in instrument units."""
+
+    __tablename__ = "profile_survey"
+    __table_args__ = (UniqueConstraint("sensor_id", "ts", name="uq_profile_survey_ts"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    sensor_id: Mapped[int] = mapped_column(ForeignKey("sensor.id", ondelete="CASCADE"),
+                                           index=True)
+    ts: Mapped[int] = mapped_column(BigInteger)                          # UNIX seconds, UTC
+    probe_serial: Mapped[str] = mapped_column(String(80))
+    reader_id: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    depths: Mapped[list] = mapped_column(JSON)
+    a0: Mapped[list] = mapped_column(JSON)
+    a180: Mapped[list] = mapped_column(JSON)
+    b0: Mapped[list] = mapped_column(JSON)
+    b180: Mapped[list] = mapped_column(JSON)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class RawUnitReadingRow(Base):
+    """Vibrating-wire raw reading (frequency and/or digits, gauge temperature)."""
+
+    __tablename__ = "raw_unit_reading"
+
+    sensor_id: Mapped[int] = mapped_column(ForeignKey("sensor.id", ondelete="CASCADE"),
+                                           primary_key=True)
+    ts: Mapped[int] = mapped_column(BigInteger, primary_key=True)        # UNIX seconds, UTC
+    digits: Mapped[float | None] = mapped_column(Float, nullable=True)
+    frequency_hz: Mapped[float | None] = mapped_column(Float, nullable=True)
+    temperature_c: Mapped[float | None] = mapped_column(Float, nullable=True)
+    reader_id: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    probe_serial: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    manual: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class CalibrationRow(Base):
+    """Calibration certificate of an instrument, valid on [valid_from, valid_to)."""
+
+    __tablename__ = "calibration"
+
+    id: Mapped[str] = mapped_column(String(20), primary_key=True)          # "cal-<12 hex>"
+    sensor_id: Mapped[int] = mapped_column(ForeignKey("sensor.id", ondelete="CASCADE"),
+                                           index=True)
+    serial: Mapped[str] = mapped_column(String(80))
+    method: Mapped[str] = mapped_column(String(16))                      # linear|polynomial
+    coefficients: Mapped[list] = mapped_column(JSON)
+    zero_reading: Mapped[float | None] = mapped_column(Float, nullable=True)
+    thermal_factor: Mapped[float | None] = mapped_column(Float, nullable=True)
+    zero_temperature_c: Mapped[float | None] = mapped_column(Float, nullable=True)
+    zero_barometric_kpa: Mapped[float | None] = mapped_column(Float, nullable=True)
+    valid_from: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    valid_to: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    source: Mapped[str] = mapped_column(String(200), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class ReadingMetaRow(Base):
+    """Audit metadata of a hand-taken scalar reading (the value itself is in ``reading``)."""
+
+    __tablename__ = "reading_meta"
+
+    sensor_id: Mapped[int] = mapped_column(ForeignKey("sensor.id", ondelete="CASCADE"),
+                                           primary_key=True)
+    ts: Mapped[int] = mapped_column(BigInteger, primary_key=True)        # UNIX seconds, UTC
+    reader_id: Mapped[str] = mapped_column(String(80))
+    probe_serial: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
 class BimModelRow(Base):

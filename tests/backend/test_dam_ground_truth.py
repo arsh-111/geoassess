@@ -44,8 +44,10 @@ def test_dam_asset_shape(ad):
     assert ad.driver_sensors == {"rainfall": "RG-01", "water_level": "RL-01",
                                  "temperature": "AT-01"}
     # 15 since v0.4 (erosion precursor chain SM-03, SW-02, PZ-06; scenario-engineer R8)
-    assert len(ad.list_codes(include_drivers=False)) == 15
-    assert {"SM-03", "SW-02", "PZ-06"} <= set(ad.sensors)
+    # 17 since v0.6 (reduction layer: VW-01 vibrating-wire gauge, IP-01 traversing
+    # inclinometer); BP-01 is a driver instrument but not a load driver (compensation input)
+    assert len(ad.list_codes(include_drivers=False)) == 17
+    assert {"SM-03", "SW-02", "PZ-06", "VW-01", "IP-01", "BP-01"} <= set(ad.sensors)
     gap = ad.get_series("GN-01")
     assert len(gap) < len(ad.get_series("PZ-01"))            # EV-GAP: missing rows
 

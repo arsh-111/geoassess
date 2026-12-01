@@ -1398,3 +1398,335 @@ For backend-engineer. Signatures are final; implementation lands in the same fil
 - PROJECT.md: totals row, instrument counts and test counts added; agrees with README.
 - CI badge `<your-username>` placeholder removed; replaced by a TODO comment.
 - docs/V0.6_PLAN.md written; ownership.json extended for the new v0.6 packages.
+
+## 2026-11-30 backend-engineer - started: v0.6 Phase 1 (backend part: reduction-layer persistence + API)
+- Migration 0007 (profile_survey, raw_unit_reading, calibration, reading_meta), ingest endpoints
+  (/readings/raw, /readings/manual, /readings/profile), GET /readings?layer=, GET /profile, GET/POST /calibrations,
+  seeding of the new GeneratedAsset fields, data-version bumps. Reduced values come from ml-engineer's
+  `sensorsense.reduction` (adapter in services/sensors/reduction_io.py until its interface-ready).
+
+## 2026-11-30 ml-engineer - started: v0.6 Phase 1 reduction layer (ML part)
+- Building `src/sensorsense/reduction/` (inclinometer, vibrating_wire, calibration, irregular, provenance),
+  tests/reduction (hand-computed cases), AssetData reduced-series view, known_instrument_change attribution,
+  validation section. Working against own fixtures until scenario-engineer posts IP-01/VW-01/BP-01.
+
+## 2026-11-30 | scenario-engineer | started: v0.6 Phase 1 scenario (dam reduction-layer instruments)
+- Adding BP-01 (barometer driver), IP-01 (traversing inclinometer profile), VW-01 (unvented VW piezometer,
+  raw digits + 2 certificates + probe swap) and manual readings on one piezometer to the dam. Existing
+  instruments, events and readings stay byte-identical (snapshot hashes taken before any change).
+
+## 2026-11-30 ml-engineer - interface-ready: reduction package (v0.6 Phase 1)
+Package `sensorsense.reduction` (pure, no I/O, inputs never mutated), `reduction.REDUCTION_VERSION = "0.6.0-r1"`
+(also `reduction.provenance.REDUCTION_VERSION`). The adapters already looked up by
+`services/sensors/reduction_io.py` now exist with the signatures it calls:
+- `reduction.vibrating_wire.reduce_frame(raw_df, certs, baro_series=None, *, thermal=True, barometric=True)`
+  -> `(values ndarray aligned to raw_df rows, NaN = not reducible, meta)`; `meta = {"method", ...provenance
+  parameters, "flags": {no_calibration, no_digits, no_temperature, no_barometer}, "notes", "known_changes"}`.
+  `raw_df` columns: timestamp, digits and/or frequency_hz, temperature_c, probe_serial (optional).
+  `baro_series`: kPa Series indexed by timestamp, interpolated linearly to each reading when barometer readings
+  lie within 6 h on both sides, else that reading is NaN (unvented gauge cannot be compensated).
+  A certificate without `zero_barometric_kpa` = vented gauge = no barometric term (same as the scenario).
+  Certificate validity `valid_from <= t < valid_to`; an open-ended certificate is closed by the next one's
+  `valid_from` (not an overlap).
+- `reduction.inclinometer.reduce_surveys(surveys, certs=(), **kw)` -> InclinometerProfile dict without
+  `sensor_code`/`provenance`, plus `method` and `parameters` (pop both, as reduction_io does). kw:
+  `probe_constant=25000`, `interval_m` (default = survey depth spacing), `stable_depth_m=(lo, hi)` (default deepest
+  quarter, >= 4 intervals), `correct_bias`, `correct_rotation`, `rotation_deg={timestamp: deg}`,
+  `rotation_surveys=[timestamps]`, `start`, `end`, `max_surveys` (thinning only; baseline/corrections/shear zone always
+  use the whole record). Full form with provenance: `reduce_profile(code, surveys, **kw)` (InclinometerProfile dict),
+  `reduce_profile_full(...)` (+ `series`, `metric`, `known_changes`, `all_surveys`).
+- **Scalar series of a profile instrument for the analytics**: please use
+  `reduction.inclinometer.profile_series(surveys, **kw) -> (frame[timestamp, value], metric)`: shear-zone
+  displacement (incremental resultant summed over the shear zone +- 1 interval, per survey) when a shear zone exists,
+  else the top resultant. Your `profile_scalar` (top resultant of the thinned survey list) differs from what
+  `AssetData.from_generated` uses, so service and validation numbers would disagree.
+- `reduction.calibration`: `sort_certificates`, `find_overlaps(existing, new) -> [(i, j)]` (non-empty = 409),
+  `certificate_index(certs, timestamps)`, `select_certificate(certs, t)`,
+  `known_changes(certs, [(timestamp, probe_serial), ...])` -> `[{timestamp, kind: calibration|probe|calibration+probe,
+  label, description, certificate, serial, previous}]` (one marker per instant).
+- `reduction.irregular`: `resample_irregular(ts, values, freq, max_gap=40 d, start, end)` -> `{timestamps, values (None in
+  gaps), gap_mask, observed}`; `gap_intervals(ts, max_gap)`; `reduce_manual(code, readings, freq, max_gap)`.
+  No interpolation across consecutive readings more than max_gap apart; inside it time-weighted linear only.
+- `reduction.series.reduce_sensor(code, data_type, *, readings, surveys, raw_units, calibrations, barometer (frame),
+  barometer_code, manual, options)` -> `{frame, provenance, known_changes, gaps, metric, profile, flags}` and
+  `reduction.series.to_series(code, unit, frame, freq, layer, provenance, gaps, max_gap, start, end)` -> schemas.Series
+  dict (bin means, no interpolation, gap_mask).
+- Provenance builders: `reduction.provenance.make_provenance(layer, method, parameters, inputs, notes, computed_at=None)`,
+  `raw_provenance(code)`, `identity_provenance(code)` (computed_at is left to the service clock).
+- Accessor: `AssetData(..., known_changes={code: [markers]}, reduction_meta={code: {provenance, metric, gaps, raw_frame}})`
+  (your `_ACCESSOR_TAKES_CHANGES` probe now finds `known_changes`). Markers need `timestamp` and `label` (or
+  `description`). `ad.known_changes(code)`, `ad.known_change_near(code, t, tol)`, `ad.raw_frame(code)`;
+  `AssetData.from_generated(gen, ..., reduction_options=None)` reduces IP/VW/manual instruments itself.
+  Barometer sensors (kind `barometer`) are NOT registered as a load driver in `ad.driver_sensors`: barometric pressure
+  is a compensation input, and keeping it out keeps every existing load model unchanged.
+- quality: a step within 2 days of a known change gets `step["known_change"] = {timestamp, kind, label}`;
+  RCA adds evidence `known_instrument_change` (+8 known_instrument_change, -3 calibration_offset, -2 structural).
+
+## 2026-11-30 | scenario-engineer | interface-ready: dam v0.6 reduction-layer data (for ml-engineer, backend-engineer)
+`get_template("dam").generate(name, origin, seed)` now fills the new `GeneratedAsset` fields. Existing 18
+instruments' readings are byte-identical to before (seed 7, all five assets hashed); the dam now has 21
+instruments (3 appended last). Other assets: unchanged, new fields empty.
+- **BP-01** kind `barometer`, role driver, `driver_sensors["barometric_pressure"] = "BP-01"`, hourly kPa
+  (station pressure, mean ~101, synoptic +-1-2 kPa, tide, seasonal, dips in storms). Host `weather_station`.
+- **IP-01** kind `inclinometer_profile`, zone downstream_shell, host `ip01_casing` (new BIM element).
+  `profile_surveys["IP-01"]`: 24 dicts shaped like `schemas.ProfileSurvey` (timestamp, probe_serial,
+  reader_id, depths 0.5..30.0 step 0.5 (60), a0/a180/b0/b180 in units, notes). K = 25000, L = 0.5 m,
+  reading at z covers [z-0.5, z]; A+ = downstream (local north), B+ = local east.
+  `readings["IP-01"]` = **true top-of-casing resultant (mm) vs the baseline survey, on the survey dates only**
+  (24 irregular rows, not hourly; ml/backend: treat as a reduced/derived series, or replace it with your own
+  reduction).
+  `reduction_truth["IP-01"]` keys: unit, k, interval_m, depth_m, n_depths, `shear_zone_depth_m` (12.5 = reading
+  depth of the interval 12.0-12.5 m), slip_surface_depth_m (12.25), shear_zone_interval_m, `stable_section_m`
+  [20, 30] (true movement exactly 0), a_axis, movement_azimuth_deg (15.11), baseline_timestamp, onset,
+  zero_offsets {serial: [zA, zB]}, `bias_shift_surveys` [{timestamp, axis A|B, face "0", error_units,
+  error_mm_per_interval}] (2 surveys), `rotation_deg` (2.0), `rotation_from` (survey timestamp of the probe
+  change PRB-0417 -> PRB-0582; rotation applies to that and all later surveys, A'=A cos d + B sin d,
+  B'=-A sin d + B cos d), probe_serial_before/after, `true_profiles` [{timestamp, incremental_a_mm,
+  incremental_b_mm, cumulative_a_mm, cumulative_b_mm}] per survey (vs baseline, cumulative from the fixed
+  bottom), true_top_resultant (frame). The new probe also has a different zero offset (checksum shift, no
+  deviation error).
+- **VW-01** kind `vw_piezometer`, unvented, clay core, host `core`. `raw_units["VW-01"]`: hourly frame
+  [timestamp, digits (0.1), temperature_c (0.1)]. `calibrations["VW-01"]`: 2 dicts shaped like
+  `schemas.CalibrationCreate`: 4500S-21-4417 linear G=-0.14215, R0=8752.4, K=0.048, T0=21.3, B0=100.62,
+  valid to the swap; 4500S-25-0932 polynomial [A, B, C], zero_reading 8789.8, K=0.051, T0/B0 at the swap,
+  valid_from = swap. P = cert(R) + K(T-T0) - (B-B0) with B = BP-01 reproduces the true pressure to 0.03 kPa
+  std (max 0.12).
+  `readings["VW-01"]` = what the logger stored: kPa from the **installation certificate only, no thermal or
+  barometric correction** (so it carries barometric swings, std vs truth ~2.8 kPa, and a -6.0 kPa step at the swap).
+  `reduction_truth["VW-01"]`: true_pressure (hourly frame, kPa), unvented, barometer "BP-01", swap_at,
+  probe_serial_before/after, zero_shift_digits, raw_step_digits, logger_step_kpa, digit_noise,
+  thermistor_resolution_c, readings_layer.
+- **Manual readings** `manual_readings["PZ-05"]`: 38 rows [timestamp (not on the hour), value kPa, reader_id,
+  probe_serial DIP-112 -> DIP-207, notes], weekly to monthly, 4 gaps > 30 d (longest 62 d). They read the
+  true pressure, so they disagree with the PZ-05 logger after EV-OFFSET (+6 kPa wrong zero).
+  `reduction_truth["PZ-05"]`: probe_changes, gaps_over_30_days, logger_offset_from, logger_offset_kpa.
+- **Events**: new `EV-SWAP` (instrument) at the swap, `{"VW-01": "known_instrument_change"}`. `EV-DRAIN` now
+  also has `IP-01: pore_pressure_driven_movement`, onset = drain start + 14 d. EV-STORM stays unflagged.
+- true_lag_hours: (IP-01, rainfall)=30, (IP-01, water_level)=48, (VW-01, rainfall)=12, (VW-01, water_level)=84.
+- `simulate_sensor` handles every kind including barometer / inclinometer_profile / vw_piezometer.
+
+## 2026-11-30 | frontend-engineer | started: v0.6 Phase 1 UI (reduction layer)
+- InclinometerProfile viz, profile-first Investigate panel for `data_type == "profile"`, raw/reduced toggle +
+  provenance + gap_mask gaps + manual markers + known-change markers on the readings chart, Calibrations under
+  More analysis, MSW mocks (IP-01, VW-01). Filed R-frontend-2 (GET manual readings).
+
+## 2026-11-30 | scenario-engineer | done: v0.6 Phase 1 scenario (dam reduction-layer data)
+What: BP-01 barometer driver, IP-01 traversing inclinometer profile, VW-01 unvented VW piezometer (raw digits,
+thermistor, 2 certificates, logger swap), manual dip readings on PZ-05, EV-SWAP event, IP-01 in EV-DRAIN,
+BIM casing `ip01_casing`, knowledge runbook. Field / key details: see my interface-ready entry above.
+Other assets unchanged (new fields empty).
+- Unchanged guarantee: tests/scenario/test_reduction_data.py::test_existing_instruments_and_events_unchanged
+  compares every pre-v0.6 series and event list (all 5 assets, seed 7) with snapshot hashes taken before the change
+  (tests/scenario/snapshot_v05_seed7.json). New data uses its own random stream `[seed, 606]`.
+- Effects to expect elsewhere: the dam now has 21 instruments (BP-01, IP-01, VW-01 appended last), so
+  dam-wide analytics (behaviour/MSPC, validation RCA case count) see 3 more sensors and one more instrument
+  event (EV-SWAP -> known_instrument_change on VW-01). `readings["IP-01"]` has 24 irregular rows (survey dates);
+  `readings["VW-01"]` is the uncorrected logger kPa (barometric swings + -6.0 kPa step at the swap).
+  `driver_sensors` includes `barometric_pressure` (not in `ASSET_TYPE_INFO["dam"]["drivers"]`; the analytics
+  accessor's DRIVER_KINDS does not map `barometer`, so it is not yet a regression driver there: ml's choice).
+- simulate_sensor: engine maps `barometer -> barometric_pressure` (synthesised when absent), `vw_piezometer`
+  / `inclinometer_profile` model like piezometer / inclinometer (scalar reduced value).
+
+| asset | instruments | events | BIM triangles | generation (s, seed 7, loaded machine) |
+|---|---|---|---|---|
+| dam | 21 (was 18) | 8 (was 7) | 3036 | 1.46 |
+| mine | 18 | 7 | 1412 | 1.09 |
+| lake | 16 | 7 | 3244 | 1.66 |
+| metro_station | 17 | 7 | 784 | 2.51 |
+| airport | 16 | 6 | 908 | 1.32 |
+
+Checks: `pytest tests/scenario` 94 passed; ruff (scenario, bim, tests/scenario) clean; check_ownership OK;
+`research.evaluation --check`: no regression (it rewrites eval/report.md as a side effect; I restored that
+backend-owned file to HEAD content).
+Files: src/sensorsense/scenario/{loads.py, engine.py, templates/dam.py} (modified), src/sensorsense/scenario/
+{raw_units.py, profiles.py, dam_reduction.py} (new), src/sensorsense/bim/dam.py, tests/scenario/{test_templates.py,
+test_precursors.py} (modified), tests/scenario/{test_reduction_data.py, snapshot_v05_seed7.json} (new),
+knowledge/instrument_data_reduction.md (new), coordination/STATUS.md.
+
+## 2026-11-30 | frontend-engineer | done: v0.6 Phase 1 UI (instrument data reduction)
+- `npm run gen:api` from the new contract (profiles, raw units, manual readings, calibrations, Series.layer /
+  provenance / gap_mask, Sensor.data_type, barometric_pressure driver). Driver label maps got `barometric_pressure`.
+- **InclinometerProfile** (`components/viz/InclinometerProfile.tsx`, helpers `profile.ts`): displacement x against
+  depth y (increasing downward), one line per survey on a single-hue ramp old -> new, latest thick + labelled;
+  A / B / resultant and cumulative / incremental toggles (incremental resultant = hypot of the A/B increments);
+  shear-zone dashed line + ±uncertainty band + label "Shear zone 12.5 m ± 0.5 m, x mm/day"; checksum-flag indicator
+  (⚑ + text, neutral, not a status colour); hover tooltip, keyboard (focus plot: Up/Down, PgUp/PgDn, Home/End, Esc)
+  with a polite live readout; "Show data" table. In /dev/components (plus a VW-01 gaps/manual/changes demo).
+- **TimeSeriesChart**: `gapMask` (bins become line breaks + shaded column + "gap (n)" legend, never interpolated,
+  expected not masked), `markers` (manual readings: hollow dots, reader/probe/notes in tooltip), `changes`
+  (dashed lines labelled "known instrument change").
+- **Readings chart** (`features/analytics/AnalyticsTabs.tsx::ReadingChart`): raw / reduced toggle (reduced default;
+  shown for vibrating-wire sensors and for scalar sensors whose reduction is not `identity`; raw shows digits for
+  VW); "Provenance" disclosure (layer, method, version, computed_at, parameters, inputs, notes); gaps; manual markers
+  (reduced layer only); known changes = certificate boundaries + manual-reading probe changes.
+- **Investigate**: for `data_type == "profile"` the summary shows the shear-zone line and the profile plot is the
+  main chart (the shear-zone displacement time series is behind a disclosure). **Calibrations** tab under More
+  analysis (`?tab=calibrations`): certificate table (serial, validity, method, formula, thermal, barometric B0,
+  source) with "known instrument change" on each later certificate; empty state for instruments without one.
+- Hooks `api/hooks/reduction.ts`: useProfile, useCalibrations, useAddCalibration, useManualReadings;
+  `readingsQuery(asset, code, freq, layer)` (sends `layer` only for raw, so cache keys and old servers are unchanged).
+- Mocks `mocks/reductionFixtures.ts` (+ handlers): dam IP-01 (60 depths at 0.5 m, 12 monthly surveys, slip at
+  12.5 m accelerating, one checksum-outlier survey, one bias-shift-corrected survey, provenance) and VW-01 (digits
+  raw layer from two polynomial certificates with a probe swap on day 200, thermal + barometric terms, a 12-day
+  logger gap in gap_mask, monthly manual readings by two readers with notes). GET/POST calibrations (409 on overlap,
+  422), GET profile (422 for non-profile sensors), POST raw/manual/profile ingest, GET readings?layer=.
+  IP-01/VW-01 sit before SP-01 in the dam seed so existing fixture picks are unchanged; modelstore test counts
+  updated (8 response sensors -> 26 stored models); one heavy BehaviourView test got a 30 s timeout.
+- Tests: `features/reduction/reduction.test.tsx` (15): depth downward, shear-zone marker + band, axis/mode toggles,
+  incremental resultant, checksum flag, keyboard readout, gap mask -> 2 path segments + gap legend, raw/reduced
+  toggle + provenance disclosure + manual + known change, no toggle for scalar sensors, calibration table + empty
+  state, knownChanges, profile-first Investigate panel, useProfile against MSW.
+- Checks (one after another): typecheck clean, lint clean, `npm test -- --run` 13 files / 138 passed (with
+  `--maxWorkers=2`; full-parallel runs on this loaded machine time out random slow tests at 15 s), build OK.
+  `check_ownership.py --since INDEX`: OK.
+- Known gaps: no GET for manual readings in the contract yet (R-frontend-2; the hook calls the proposed path and
+  treats 404/405 as none; backend has a guarded route ready); no "add certificate" form (hook exists); probe changes
+  of raw-unit readings are not readable, so known changes come from certificates + manual readings only; profile
+  sensors have no raw toggle on the time-series chart (their raw data are the surveys); no browser smoothness
+  measurement this round (ports 5173/8000 off limits).
+- Files: frontend/src/api/{schema.d.ts,types.ts,hooks/sensors.ts,hooks/reduction.ts},
+  frontend/src/components/viz/{InclinometerProfile.tsx,profile.ts,TimeSeriesChart.tsx,timeseries.ts,index.ts,viz.css},
+  frontend/src/features/reduction/{ProfileChart.tsx,ProvenanceDisclosure.tsx,CalibrationsTab.tsx,knownChanges.ts,
+  reduction.css,reduction.test.tsx}, frontend/src/features/analytics/{AnalyticsTabs.tsx,synthesisView.ts},
+  frontend/src/features/sensors/{SensorDetail.tsx,detailTabs.ts,SensorForm.tsx},
+  frontend/src/features/workspace/timebarModel.ts, frontend/src/features/dev/ComponentCatalogue.tsx,
+  frontend/src/mocks/{fixtures.ts,handlers.ts,reductionFixtures.ts},
+  frontend/src/features/{modelstore/modelstore.test.tsx,asset/round4.test.tsx}, frontend/README.md,
+  coordination/{STATUS.md,REQUESTS.md}.
+
+## 2026-11-30 backend-engineer - done: v0.6 Phase 1 (backend part: reduction-layer persistence + API)
+- **Migration 0007** (`migrations/versions/0007_reduction_layer.py`, revises 0006): `profile_survey` (sensor, ts, probe,
+  reader, notes, depths/a0/a180/b0/b180 JSON, unique (sensor, ts)), `raw_unit_reading` (PK sensor+ts; digits,
+  frequency_hz, temperature_c, reader, probe, notes, manual), `calibration` (`cal-<hex>` ids, validity
+  [valid_from, valid_to)), `reading_meta` (PK sensor+ts; reader, probe, notes of hand-taken scalar readings). All
+  cascade with the sensor. ORM models in db/models.py. Raw rows are insert/upsert only; reduction never writes.
+- **Endpoints** (contract, all problem+json): `POST …/readings/raw` (vibrating-wire only, frequency or digits required,
+  422 otherwise), `POST …/readings/manual` (scalar only; value -> `reading`, audit -> `reading_meta`),
+  `POST …/readings/profile` (profile only; equal array lengths, strictly ascending depths >= 0, finite -> else 422;
+  upsert by timestamp), `GET …/profile?start&end&max_surveys` (`reduction.inclinometer.reduce_profile`, cached per
+  data version; 422 for non-profile sensors / no surveys / empty window), `GET/POST …/calibrations` (linear needs [G]
+  + zero_reading, polynomial [A,B,C], thermal needs K and T0, valid_to > valid_from -> 422; overlap -> 409).
+  One rule beyond the spec: a new certificate starting after an **open-ended** latest certificate closes it at the
+  new valid_from (there is no PATCH for certificates, so otherwise no replacement could ever be recorded; same
+  semantics as `reduction.calibration`). `GET …/readings?layer=raw|reduced` (default reduced): raw = stored values
+  (digits for VW, f^2/1000 where only frequency was stored; 422 with a clear message for profiles), reduced = the
+  accessor's reduced series; both through `reduction.series.to_series` (bin means, no interpolation, gap_mask;
+  rainfall keeps daily sums) with provenance (`stored` / `identity` / `vw_linear+…` / `inclinometer_traversing`,
+  version 0.6.0-r1, certificate ids + barometer in inputs, known instrument changes in notes).
+  `POST …/readings` on a VW/profile sensor -> 422. `data_type` on Sensor and SensorKindInfo. VW/profile sensors
+  report their latest *reduced* value. Barometer: creatable on any asset type (compensation input, not a load
+  driver); deleting it while a VW gauge has an unvented certificate -> 409.
+- **Accessor**: `load_asset_data` reduces every instrument with `reduction.series.reduce_sensor` and passes
+  `known_changes` + `reduction_meta` to `AssetData`, mirroring `AssetData.from_generated` exactly (plain logger
+  instruments untouched; manual rows kept apart from the logger series). Test: the service accessor equals
+  `from_generated` on every instrument (fake reduction dam; also checked by hand on the real dam seed 7: 0 mismatches,
+  IP-01 shear zone 12.5 m = truth).
+- **Seeding**: `raw_service.persist_generated_extras` stores profile_surveys, raw_units, calibrations and
+  manual_readings in the asset-creation transaction (validated like the endpoints).
+- **Invalidation**: every write (raw, manual, profile, calibration) bumps the asset data version (accessor, results
+  caches, reduced state, profile cache). The model-store training-window fingerprint hashes `ad.get_series`, i.e. the
+  reduced series, so a certificate change affecting readings inside a window invalidates it, while raw rows or a
+  certificate after the window do not (test_calibration_change_invalidates_training_window_fingerprint).
+- **R-frontend-2**: `raw_service.list_manual` ready; the route self-registers once the contract has
+  `list_manual_readings` (answered in REQUESTS.md, needs the integrator).
+- Checks: `pytest tests/backend` 166 passed + the fixed test_dam_asset_shape (now 17 response instruments, an expected
+  scenario change) -> rerun of changed tests passes (full run 37 min: machine shared with a validation run);
+  `tests/backend/test_reduction_api.py` 19 passed; `pytest tests/contract` 43 passed; ruff clean for my files (the
+  only finding is E501 in ml-engineer's in-progress reduction/inclinometer.py); check_ownership --since INDEX OK.
+- Numbers (temp DB, real templates, loaded machine): seeding 5 demo assets 38.1 s; dam status cold 0.39 s / warm
+  0.04 s, rca VW-01 1.41 s, forecast VW-01 12.8 s (first fit), readings VW-01 raw 1.03 s / reduced 0.48 s,
+  profile IP-01 0.15 s.
+- Run: `PYTHONUTF8=1 PYTHONPATH=src .venv/Scripts/python.exe -m uvicorn sensorsense.services.gateway.app:app --port 8001`
+  (port 8000 left alone); existing DBs upgrade to 0007 on start.
+- Known gaps: rotation corrections need documented rotations (`rotation_deg`) that have no storage/API yet (reduction
+  defaults: estimates at probe-serial changes); GET raw-unit rows (probe serials) not exposed; profile reduction options
+  (probe constant, stable section) use the reduction defaults, not per-instrument settings.
+- Files: migrations/versions/0007_reduction_layer.py (new); src/sensorsense/db/{models,__init__}.py;
+  src/sensorsense/services/sensors/{raw_repository.py, raw_service.py, reduction_io.py (new), service.py, router.py};
+  src/sensorsense/services/assets/service.py; src/sensorsense/services/catalog/service.py;
+  tests/backend/{test_reduction_api.py (new), fakes.py, test_verdicts.py, test_dam_ground_truth.py};
+  coordination/STATUS.md, coordination/REQUESTS.md.
+
+## 2026-12-01 | frontend-engineer | done: R-frontend-2 (manual readings via the typed client)
+- `npm run gen:api` (Prettier-formatted) picked up `list_manual_readings`. `useManualReadings` now calls it through
+  the typed client; the 404/405 fallback is removed (errors surface normally). MSW handler filters by start/end.
+  Two new hook tests; README gap note replaced.
+- Checks, one after another: typecheck clean, lint clean, `npm test -- --run --maxWorkers=2` 13 files / 140 passed,
+  build OK.
+- Files: frontend/src/api/{schema.d.ts,hooks/reduction.ts}, frontend/src/mocks/handlers.ts,
+  frontend/src/features/reduction/reduction.test.tsx, frontend/README.md, coordination/{REQUESTS.md,STATUS.md}.
+
+## 2026-12-01 ml-engineer - done: v0.6 Phase 1 reduction layer (ML part)
+Built `src/sensorsense/reduction/` (pure, no I/O, inputs never mutated, `REDUCTION_VERSION = "0.6.0-r1"`):
+inclinometer (checksums, deviation, incremental/cumulative from the fixed bottom, bias-shift on the stable section with a
+"moving" guard, rotation only at known surveys (trimmed Procrustes estimate, or a documented angle), resultant/azimuth,
+shear zone +-1 interval and its rate, checksum/missing-depth flags), vibrating_wire (digits, linear/polynomial, thermal,
+barometric with <= 6 h interpolation, vented = no B0), calibration (half-open validity, open-ended closed by the next
+certificate, overlaps, known-change markers), irregular (bins + gap mask, no interpolation across gaps > max_gap, default
+40 d), series (reduce_sensor / to_series), provenance. API as in my interface-ready entry above.
+Rotation convention (aligned with the scenario): `corrections["rotation_deg"]` and the `rotation_deg` argument are the probe
+rotation d (A' = A cos d + B sin d); the correction applies -d.
+
+Analytics integration
+- AssetData: `known_changes=`, `reduction_meta=`, `from_generated(..., reduction_options=)` reduces IP/VW/manual itself;
+  `known_changes(code)`, `known_change_near`, `raw_frame`, `is_sparse` (median spacing > 1 d), `compensation_sensors`
+  (`{"barometric_pressure": "BP-01"}`). Per the integrator decision BP-01 is a compensation input and is NOT in
+  `driver_sensors` (no driver frame, load model, lag or model fingerprint changes). Gaps from manual readings are never
+  interpolated in `as_series`.
+- IP-01 analysed on shear-zone displacement per survey, VW-01 on compensated pressure; PZ-05 keeps its logger (manual
+  dip readings are check readings, their dip-meter change is not a change of the logger).
+- quality: step within 2 d of a known change gets `step["known_change"]`; sparse instruments use a cadence-aware gap check.
+  RCA: `known_instrument_change` evidence for a step at a recorded change in the last 180 d (in the analysed series: +8;
+  only in the stored raw series and removed by the reduction: +6). The hypothesis only ranks when evidence names it (no
+  zero-score ties, so pre-v0.6 rankings are unchanged). New kinds are aliased only for the analysed instrument's own
+  kind (`inclinometer_profile` -> inclinometer, `vw_piezometer` -> piezometer); as neighbours they keep their kind.
+- behaviour MSPC leaves out sparse instruments (IP-01 crashed the clean-reference selection: every day was a gap fault).
+
+Validation (`--no-grid --jobs 2`, 269 s; eval/analytics_report.md regenerated; new dam section "Reduction layer (v0.6)")
+- Shear-zone depth: 12.5 m estimated = truth 12.5 m on seeds 7, 11, 23 (error 0.00 m, PASS +-1 interval 0.5 m).
+- Cumulative profile error RMS / max mm (seed 7 dev; 11; 23): all corrections 0.116/0.39; 0.197/0.79; 0.107/0.41.
+  No bias-shift 0.589/5.35; 0.607/5.43; 0.589/5.47. No rotation 0.414/1.79; 0.661/3.46; 0.377/1.65.
+  None 2.011/8.17; 1.692/7.35; 1.417/5.47. Rotation estimate +2.03 / +2.03 / +1.94 deg (true 2.0). Bias estimates
+  0.0907/-0.0707 (true 0.09/-0.07) dev, held-out within 0.011 mm/interval.
+- VW-01 vs true pressure, RMSE kPa: compensated 0.030 / 0.030 / 0.031; barometric OFF 1.05 / 1.36 / 1.12; stored logger
+  2.93 / 2.10 / 2.63. Alert-replay WATCH/ALERT days after the reference: compensated 1/0, 0/0, 0/0; barometric OFF
+  29/0, 121/0, 0/0; logger 22/99, 121/0, 107/14. Honest: without compensation the health check flags extra WATCH days on
+  seeds 7 and 11 but NOT on 23, and the 90-day trend test is not significant on any variant; the clear effect is the
+  error (35-45x) and the residual sigma (0.79 -> 1.01 kPa dev).
+- Probe swap (EV-SWAP): VW-01 RCA top = known_instrument_change on all 3 seeds, both on the reduced series (raw step
+  -6.1 / -3.8 / -5.3 kPa removed by the new certificate) and on the stored logger series (step in the analysed series).
+- RCA v0.6 instruments 2/2 on every seed (IP-01 pore_pressure_driven_movement, VW-01 known_instrument_change).
+
+Pre-v0.6 instruments (reported separately)
+- Mine, lake, metro_station, airport: every row identical to the previous report (runtimes aside).
+- Dam RCA (pre-v0.6 columns) 15/15, 15/15, 14/15, false alarms 0/0/1: unchanged. Lag 6/7, forecast unchanged.
+- Dam with the three v0.6 instruments stripped (tests/ml fixture `dam_pre_v06`): RCA 15/15, EW 2/2, leads -36 and 1,
+  0 false warnings, MSPC 41/43/43 %: identical to before, so my code does not move them.
+- On the full 21-instrument dam, VW-01 joins the daily MSPC (a scenario change), and that moves behaviour numbers:
+  dev seed 1 false warning episode (2026-03-02 WATCH PZ-04 + VW-01, before any onset; was 0), MSPC share 36/44/44 %
+  (was 41/43/43), same EV-DRAIN / EV-EROSION warnings and leads. Held-out: 0 FW on both; seed 11 EV-EROSION warning 7 d
+  earlier (lead -3 -> +4), seed 23 EV-DRAIN warning 7 d earlier and names VW-01 (lead on pre-v0.6 instruments -15 -> -8).
+  New column "lead d (pre-v0.6 instruments)"; the "lead d" column now also counts IP-01's ALERT (affected in EV-DRAIN).
+  Not tuned away (it would be dev-seed fitting).
+- tests/ml: the two dev-seed behaviour snapshot tests now run on `dam_pre_v06` (unchanged assertions); a new test
+  covers the full dam; `test_summary` sensors_total 15 -> 16 (VW-01).
+
+Checks: tests/reduction 25 passed (hand-computed cases for every correction, gap rule, certificate boundaries, no
+mutation, accessor integration); tests/ml 106 passed (103 + 2 fixed in a rerun + 1 new); backend tests that import
+analytics (analytics_api, dam_ground_truth, model_store, model_store_round2, reduction_api, round2, verdict_author,
+verdicts) 149 passed; ruff clean; check_ownership OK.
+Note for the backend: accessor/baseline/behaviour/explain/quality changed, so every stored model kind refits once.
+Files: src/sensorsense/reduction/{__init__,provenance,calibration,inclinometer,vibrating_wire,irregular,series}.py (new),
+src/sensorsense/analytics/{accessor,baseline,behaviour,explain,quality,rca}.py, src/sensorsense/validation.py,
+eval/analytics_report.md, tests/reduction/{__init__,fixtures,test_inclinometer,test_vibrating_wire,test_irregular,
+test_accessor_integration}.py (new), tests/ml/{conftest,test_explain,test_ground_truth}.py, coordination/STATUS.md.
+
+## 2026-12-01 | integrator | v0.6 Phase 1 verified and committed
+- Ownership OK (89 files), contract up to date (44 contract tests), ruff clean.
+- pytest: contract+reduction+scenario+model_library+research 203 passed 1 xfailed; tests/ml 106 passed;
+  tests/backend 167 passed -> 476 passed, 1 xfailed (baseline 409 + 1 xfailed).
+- frontend: typecheck, lint, build OK; vitest 13 files / 140 passed (baseline 123).
+- Diff scanned for subprocess/eval/network/pickle/secrets: clean (only stdlib `secrets` for ids).
+- Validation highlights: shear zone 12.5 m = truth on seeds 7/11/23; VW RMSE 0.030 kPa compensated
+  (1.05-1.36 without barometric compensation); probe swap -> known_instrument_change on all seeds;
+  original 18 dam instruments and the other 4 assets unchanged.

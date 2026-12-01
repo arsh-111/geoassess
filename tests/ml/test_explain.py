@@ -90,7 +90,9 @@ def test_related_alert_ids_exist_in_alert_history(dam, dam_behaviour):
 def test_summary(dam_behaviour):
     s = dam_behaviour["summary"]
     assert s["status"] in ("changing", "abnormal")
-    assert 0 < s["sensors_departed"] <= s["sensors_total"] == 15
+    # 15 pre-v0.6 response instruments + VW-01 (v0.6); IP-01 is surveyed monthly (sparse) and
+    # stays out of the daily behaviour model
+    assert 0 < s["sensors_departed"] <= s["sensors_total"] == 16
     assert s["since"] is not None and s["headline"].endswith(".")
 
 
@@ -168,8 +170,11 @@ def test_instrument_with_quality_fault_is_not_evidence(dam_behaviour):
                for f in dam_behaviour["findings"] for r in f["confidence_reasons"])
 
 
-def test_first_sign_of_an_event_is_merged_into_its_finding(dam_behaviour):
-    """EV-EROSION: SM-03 departs first (10 Aug), SW-02 / PZ-06 later, GN-01 last: one finding."""
+def test_first_sign_of_an_event_is_merged_into_its_finding(dam_pre_v06_behaviour):
+    """EV-EROSION: SM-03 departs first (10 Aug), SW-02 / PZ-06 later, GN-01 last: one finding
+    (pre-v0.6 instruments; with VW-01 in the model the finding names SM-03, SW-02, IN-02 and
+    PZ-06, see the analytics report)."""
+    dam_behaviour = dam_pre_v06_behaviour
     erosion = [f for f in dam_behaviour["findings"] if {"SM-03", "SW-02"} & set(f["sensors"])
                and "storm" not in f["headline"]]
     assert len(erosion) == 1

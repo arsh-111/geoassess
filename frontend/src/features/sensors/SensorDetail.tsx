@@ -8,6 +8,8 @@ import { QualityTab, ReadingChart, RootCauseTab } from '../analytics/AnalyticsTa
 import { AnalysisTab } from '../analytics/AnalysisTab';
 import { useWorkspace } from '../workspace/workspaceStore';
 import { SettingsTab } from './SettingsTab';
+import { CalibrationsTab } from '../reduction/CalibrationsTab';
+import { ProfileChart, ShearZoneLine } from '../reduction/ProfileChart';
 
 const STATUS_SENTENCE: Record<Status, string> = {
   OK: 'Normal: the reading is within what the loads explain.',
@@ -59,6 +61,7 @@ function SensorSummary({ assetId, sensor }: { assetId: string; sensor: Sensor })
       <p className={`focus-status is-${h.status}`}>
         <StatusPill status={h.status} /> <span>{STATUS_SENTENCE[h.status]}</span>
       </p>
+      {sensor.data_type === 'profile' && <ShearZoneLine assetId={assetId} code={sensor.code} />}
       <dl className="focus-kv">
         <div>
           <dt>Latest</dt>
@@ -154,7 +157,17 @@ export function SensorDetail({
       </header>
 
       <SensorSummary {...props} />
-      <ReadingChart {...props} height={200} compact />
+      {sensor.data_type === 'profile' ? (
+        <>
+          <ProfileChart {...props} height={340} compact />
+          <details className="more-inline">
+            <summary>Shear-zone displacement over time</summary>
+            <ReadingChart {...props} height={180} compact title="Shear-zone displacement" />
+          </details>
+        </>
+      ) : (
+        <ReadingChart {...props} height={200} compact />
+      )}
 
       <div className="more">
         <button
@@ -165,7 +178,9 @@ export function SensorDetail({
           onClick={() => onTab(more ? 'overview' : 'rca')}
         >
           <span aria-hidden="true">{more ? '▾' : '▸'}</span> More analysis
-          <span className="muted small">root cause, lag, forecast, data quality, settings</span>
+          <span className="muted small">
+            root cause, lag, forecast, data quality, calibrations, settings
+          </span>
         </button>
         {more && (
           <div id="detail-more" className="more-body">
@@ -186,6 +201,7 @@ export function SensorDetail({
               {tab === 'rca' && <RootCauseTab {...props} />}
               {tab === 'analysis' && <AnalysisTab {...props} section={section} />}
               {tab === 'quality' && <QualityTab {...props} />}
+              {tab === 'calibrations' && <CalibrationsTab {...props} />}
               {tab === 'settings' && (
                 <SettingsTab
                   assetId={assetId}

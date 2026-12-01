@@ -21,6 +21,7 @@ const DRIVER_LABEL: Record<Driver, string> = {
   temperature: 'Temperature',
   excavation: 'Excavation',
   traffic: 'Traffic',
+  barometric_pressure: 'Barometric pressure',
 };
 
 type Props = {

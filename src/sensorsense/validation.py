@@ -157,21 +157,221 @@ def forecast_eval(ad: AssetData, with_cqr: bool) -> list[list]:
 
 
 def rca_eval(ad: AssetData) -> dict:
+    """RCA top hypothesis vs ground truth. ``hits`` / ``n`` / ``misses`` / ``false_alarms``
+    cover the pre-v0.6 instruments only, so the numbers stay comparable with earlier reports;
+    the v0.6 reduction-layer instruments (``V06_KINDS``) are reported separately in ``new``."""
     truth = expected_causes(ad)
-    hits, misses, false_alarms = 0, [], []
-    codes = ad.list_codes(include_drivers=False)
-    for code in codes:
+    out = {"hits": 0, "n": 0, "misses": [], "false_alarms": [],
+           "new": {"hits": 0, "n": 0, "misses": [], "false_alarms": [], "rows": []}}
+    for code in ad.list_codes(include_drivers=False):
         exp = truth.get(code, "normal_load_response")
         try:
             got = rca.analyze_root_cause(ad, code)["most_likely"]
         except ValueError:
             got = "n/a"
-        hits += got == exp
+        bucket = out["new"] if ad.spec(code).kind in V06_KINDS else out
+        bucket["n"] += 1
+        bucket["hits"] += got == exp
         if got != exp:
-            misses.append(f"{code}: {got} (expected {exp})")
-        if code not in truth and health.assess(ad, code)["status"] != "OK":
-            false_alarms.append(code)
-    return {"hits": hits, "n": len(codes), "misses": misses, "false_alarms": false_alarms}
+            bucket["misses"].append(f"{code}: {got} (expected {exp})")
+        status = health.assess(ad, code)["status"]
+        if code not in truth and status != "OK":
+            bucket["false_alarms"].append(code)
+        if bucket is out["new"]:
+            bucket["rows"].append([code, ad.spec(code).kind, exp, got,
+                                   "yes" if got == exp else "no", status])
+    return out
+
+
+V06_KINDS = {"inclinometer_profile", "vw_piezometer", "barometer"}
+
+
+def _has_reduction(gen) -> bool:
+    return bool(getattr(gen, "profile_surveys", None) or getattr(gen, "raw_units", None))
+
+
+def _profile_errors(full: dict, truth: dict) -> dict:
+    """Cumulative-profile error vs the true profiles (mm): RMS and max over every survey and
+    depth (A and B), and the top-of-casing resultant error on the latest survey."""
+    true = {pd.Timestamp(t["timestamp"]): t for t in truth.get("true_profiles", [])}
+    diffs, top = [], None
+    for sv in full["all_surveys"]:
+        t = true.get(pd.Timestamp(sv["timestamp"]))
+        if t is None:
+            continue
+        da = np.asarray(sv["cumulative_a"]) - np.asarray(t["cumulative_a_mm"])
+        db = np.asarray(sv["cumulative_b"]) - np.asarray(t["cumulative_b_mm"])
+        diffs.append(np.concatenate([da, db]))
+        top = float(np.hypot(sv["cumulative_a"][0], sv["cumulative_b"][0])
+                    - np.hypot(t["cumulative_a_mm"][0], t["cumulative_b_mm"][0]))
+    if not diffs:
+        return {"rms": None, "max": None, "top": None}
+    d = np.concatenate(diffs)
+    return {"rms": float(np.sqrt(np.mean(d * d))), "max": float(np.max(np.abs(d))),
+            "top": top}
+
+
+def _replay_days(ad: AssetData, code: str, since: pd.Timestamp | None = None) -> dict:
+    st = alerts.daily_status(ad, code)
+    if st.empty:
+        return {"watch": 0, "alert": 0, "days": 0}
+    lv = st["level"]
+    if since is not None:
+        lv = lv[lv.index >= since]
+    return {"watch": int((lv == 1).sum()), "alert": int((lv >= 2).sum()), "days": int(len(lv))}
+
+
+def reduction_eval(ad: AssetData, gen) -> dict:
+    """v0.6 reduction layer vs ``GeneratedAsset.reduction_truth``.
+
+    profile        shear-zone depth error (pass = within one probe interval); cumulative
+                   profile error with all corrections, without bias-shift, without rotation and
+                   without either; estimated rotation and bias shifts vs the injected faults
+    vibrating wire error of the reduced pressure vs the true pressure with and without
+                   barometric compensation and of the logger's stored values; health status,
+                   unexplained trend and alert-replay WATCH/ALERT days on each variant
+    known change   RCA on the VW instrument as reduced, and on the stored logger series (which
+                   steps at the swap) with the recorded change known: the step must be
+                   attributed to ``known_instrument_change``
+    """
+    from dataclasses import replace
+
+    from .reduction import inclinometer
+
+    out: dict = {"profiles": [], "vw": [], "attribution": []}
+    truth_all = getattr(gen, "reduction_truth", {}) or {}
+    for code, surveys in (getattr(gen, "profile_surveys", {}) or {}).items():
+        truth = truth_all.get(code, {})
+        variants = {"all corrections": {}, "no bias-shift": {"correct_bias": False},
+                    "no rotation": {"correct_rotation": False},
+                    "none": {"correct_bias": False, "correct_rotation": False}}
+        errs = {}
+        full = None
+        for name, kw in variants.items():
+            f = inclinometer.reduce_profile_full(code, surveys, **kw)
+            errs[name] = _profile_errors(f, truth)
+            full = f if name == "all corrections" else full
+        zone = full["profile"]["shear_zone"]
+        interval = full["profile"]["interval_m"]
+        true_depth = truth.get("shear_zone_depth_m")
+        err = None if zone is None or true_depth is None else zone["depth_m"] - true_depth
+        rot_from = truth.get("rotation_from")
+        rot = next((sv["corrections"].get("rotation_deg") for sv in full["all_surveys"]
+                    if rot_from is not None
+                    and pd.Timestamp(sv["timestamp"]) == pd.Timestamp(rot_from)), None)
+        bias = []
+        for b in truth.get("bias_shift_surveys", []):
+            sv = next((x for x in full["all_surveys"]
+                       if pd.Timestamp(x["timestamp"]) == pd.Timestamp(b["timestamp"])), None)
+            key = f"bias_shift_{str(b['axis']).lower()}"
+            got = None if sv is None else sv["corrections"].get(key)
+            bias.append((str(pd.Timestamp(b["timestamp"]).date()), b["axis"],
+                         b["error_mm_per_interval"], got))
+        out["profiles"].append({
+            "code": code, "depth": None if zone is None else zone["depth_m"],
+            "true_depth": true_depth, "error_m": err, "interval": interval,
+            "pass": err is not None and abs(err) <= interval + 1e-9,
+            "rate": None if zone is None else zone["rate_mm_per_day"],
+            "errors": errs, "rotation": rot, "true_rotation": truth.get("rotation_deg"),
+            "bias": bias})
+    raw_units = getattr(gen, "raw_units", {}) or {}
+    for code in raw_units:
+        truth = truth_all.get(code, {})
+        tp = truth.get("true_pressure")
+        off_ad = AssetData.from_generated(gen, f"{ad.asset_id}-nobaro",
+                                          reduction_options={code: {"vw": {"barometric":
+                                                                           False}}})
+        logger_ad = AssetData.from_generated(replace(gen, raw_units={
+            c: v for c, v in raw_units.items() if c != code}), f"{ad.asset_id}-logger")
+        logger_ad._known_changes[code] = list(ad.known_changes(code))   # recorded changes
+        ref_end = None
+        try:
+            ref_end = health.get_baseline(ad, code).reference_end
+        except ValueError:
+            pass
+        rows = []
+        for name, a in (("compensated", ad), ("barometric OFF", off_ad),
+                        ("stored logger values", logger_ad)):
+            err = None
+            if tp is not None:
+                red = a.get_series(code).set_index("timestamp")["value"]
+                t = tp.set_index("timestamp")["value"].reindex(red.index)
+                d = (red - t).dropna()
+                err = {"rmse": float(np.sqrt(np.mean(d * d))), "max": float(d.abs().max())}
+            h = health.assess(a, code)
+            trend = h.get("residual_trend") or {}
+            rows.append({"variant": name, "err": err, "status": h["status"],
+                         "z": h.get("residual_z_30d"), "sigma": h.get("residual_sigma"),
+                         "trend": trend.get("change"), "trend_sig": trend.get("significant"),
+                         "replay": _replay_days(a, code, ref_end)})
+        out["vw"].append({"code": code, "rows": rows,
+                          "barometer": ad.compensation_sensors.get("barometric_pressure")})
+        for name, a in (("reduced (new certificate applied)", ad),
+                        ("stored logger values (step at the swap)", logger_ad)):
+            r = rca.analyze_root_cause(a, code)
+            ev = [e for e in r["evidence"] if e["name"] == "known_instrument_change"]
+            out["attribution"].append([code, name, r["most_likely"],
+                                       "yes" if r["most_likely"] == "known_instrument_change"
+                                       else "no", ev[0]["finding"] if ev else "-"])
+    return out
+
+
+def reduction_section(results: list[tuple[int, dict]]) -> list[str]:
+    if not results:
+        return []
+    zrows, prow, brow, vrows, arows = [], [], [], [], []
+    for seed, res in results:
+        label = f"{seed} (dev)" if seed == DEV_SEED else f"{seed} (held out)"
+        for p in res["profiles"]:
+            zrows.append([label, p["code"], p["true_depth"], p["depth"],
+                          "-" if p["error_m"] is None else f"{p['error_m']:+.2f}",
+                          p["interval"], "PASS" if p["pass"] else "FAIL",
+                          "-" if p["rate"] is None else f"{p['rate']:.4f}",
+                          "-" if p["rotation"] is None else f"{p['rotation']:+.2f}",
+                          p["true_rotation"]])
+            for name, e in p["errors"].items():
+                prow.append([label, p["code"], name,
+                             "-" if e["rms"] is None else f"{e['rms']:.3f}",
+                             "-" if e["max"] is None else f"{e['max']:.2f}",
+                             "-" if e["top"] is None else f"{e['top']:+.2f}"])
+            for date, axis, true_b, got in p["bias"]:
+                brow.append([label, p["code"], date, axis, f"{true_b:+.4f}",
+                             "not corrected" if got is None else f"{got:+.4f}"])
+        for v in res["vw"]:
+            for r in v["rows"]:
+                e = r["err"] or {}
+                rp = r["replay"]
+                vrows.append([label, v["code"], r["variant"],
+                              "-" if not e else f"{e['rmse']:.3f}",
+                              "-" if not e else f"{e['max']:.2f}",
+                              r["status"], r["z"], r["sigma"],
+                              "-" if r["trend"] is None else
+                              f"{r['trend']:+.2f}{' (significant)' if r['trend_sig'] else ''}",
+                              f"{rp['watch']} / {rp['alert']} of {rp['days']}"])
+        arows += [[label, *row] for row in res["attribution"]]
+    return ["### Reduction layer (v0.6)", "",
+            "Shear zone = depth of the peak incremental resultant on the latest survey; pass = "
+            "within one probe interval of `reduction_truth`. Rotation = the probe-axis rotation "
+            "estimated at the probe-change survey (correction applies the inverse).", "",
+            *_table(["seed", "sensor", "true depth m", "estimated m", "error m", "interval m",
+                     "+-1 interval", "rate mm/d", "rotation est. deg", "rotation true deg"],
+                    zrows), "",
+            "Cumulative profile error vs the true profiles (mm, every survey and depth, A and "
+            "B), and the top-of-casing resultant error on the latest survey:", "",
+            *_table(["seed", "sensor", "corrections", "RMS mm", "max mm", "top resultant mm"],
+                    prow), "",
+            "Bias-shift surveys: injected error vs the estimate subtracted (mm per interval):",
+            "", *_table(["seed", "sensor", "survey", "axis", "true", "estimated"], brow), "",
+            "Vibrating wire: reduced pressure vs the true pressure, and the health check on "
+            "each variant (status, 30-day residual z, residual sigma, unexplained 90-day trend, "
+            "alert-replay WATCH / ALERT days after the baseline reference). 'stored logger "
+            "values' = the installation certificate only, no thermal / barometric terms.", "",
+            *_table(["seed", "sensor", "variant", "RMSE kPa", "max kPa", "health", "z 30 d",
+                     "sigma kPa", "trend 90 d", "replay WATCH / ALERT days"], vrows), "",
+            "Known instrument change (probe / readout swap with a new certificate): RCA top "
+            "hypothesis.", "",
+            *_table(["seed", "sensor", "series analysed", "top hypothesis",
+                     "known_instrument_change", "evidence"], arows), ""]
 
 
 def _onset(e) -> pd.Timestamp:
@@ -207,6 +407,12 @@ def early_warning_eval(ad: AssetData, reference: str = "rolling", beh: dict | No
         affected = set(e.expected_cause)
         hits = [(t, w) for t, w in warnings if t >= onset and affected & set(w["sensors"])]
         first_alert = alerts.first_alert(ad, sorted(affected), after=onset)
+        # the same, on the pre-v0.6 instruments only (comparable with earlier reports)
+        orig = sorted(c for c in affected if ad.has(c) and ad.spec(c).kind not in V06_KINDS)
+        if len(orig) == len(affected):
+            first_alert_orig = first_alert
+        else:
+            first_alert_orig = alerts.first_alert(ad, orig, after=onset) if orig else None
         if hits:
             t, w = hits[0]
             matched.update(x["id"] for _, x in hits)
@@ -218,12 +424,15 @@ def early_warning_eval(ad: AssetData, reference: str = "rolling", beh: dict | No
                                               f"{len(w['sensors'])})") if extra else "-",
                          "n_unaffected": len(extra), "n_named": len(w["sensors"]),
                          "first_alert": first_alert.date() if first_alert is not None else "-",
-                         "lead_vs_alert_d": lead_alert, "delay_vs_onset_d": (t - onset).days})
+                         "lead_vs_alert_d": lead_alert, "delay_vs_onset_d": (t - onset).days,
+                         "lead_vs_alert_orig_d": (first_alert_orig - t).days
+                         if first_alert_orig is not None else None})
         else:
             rows.append({"event": e.event_id, "onset": onset.date(), "warning": "missed",
                          "level": "-", "sensors": "-", "unaffected_named": "-",
                          "first_alert": first_alert.date() if first_alert is not None else "-",
-                         "lead_vs_alert_d": None, "delay_vs_onset_d": None})
+                         "lead_vs_alert_d": None, "delay_vs_onset_d": None,
+                         "lead_vs_alert_orig_d": None})
     # episodes: a WATCH and its ALERT name the same instruments
     episodes: dict[frozenset, list[dict]] = {}
     for _, w in warnings:
@@ -603,13 +812,18 @@ def evaluate_type(typ: str, seeds: tuple[int, ...], quick: bool, grid: bool = Fa
     """Every section for one asset type (runs in a worker process)."""
     t0 = time.perf_counter()
     rca_rows, ew_rows, ew_summary, policy_rows, totals = [], [], [], [], []
+    new_rows, reduction_rows = [], []
     explain_rows, explain_summary, explain_totals = [], [], []
     headlines: dict = {}
     for seed in seeds:
         ad, gen = generate(typ, seed)
         r = rca_eval(ad)
         label = f"{seed} (dev)" if seed == DEV_SEED else f"{seed} (held out)"
-        rca_rows.append([label, f"{r['hits']}/{r['n']}", len(r["false_alarms"]),
+        nw = r["new"]
+        new_rows += [[label, *row] for row in nw["rows"]]
+        rca_rows.append([label, f"{r['hits']}/{r['n']}",
+                         f"{nw['hits']}/{nw['n']}" if nw["n"] else "-",
+                         len(r["false_alarms"]),
                          ", ".join(r["false_alarms"]) or "-", "; ".join(r["misses"]) or "-"])
         beh = behaviour.assess(ad)
         ew = early_warning_eval(ad, beh=beh)
@@ -649,10 +863,14 @@ def evaluate_type(typ: str, seeds: tuple[int, ...], quick: bool, grid: bool = Fa
             ew_rows.append([label, row["event"], row["onset"], row["warning"], row["level"],
                             row["sensors"], row["unaffected_named"], row["first_alert"],
                             "-" if row["lead_vs_alert_d"] is None else row["lead_vs_alert_d"],
-                            "-" if row["delay_vs_onset_d"] is None else row["delay_vs_onset_d"]])
+                            "-" if row["delay_vs_onset_d"] is None else row["delay_vs_onset_d"],
+                            "-" if row.get("lead_vs_alert_orig_d") is None
+                            else row["lead_vs_alert_orig_d"]])
         if seed == DEV_SEED:
             dev_ad, dev_gen, dev_rca = ad, gen, r
             diagnosis = mspc_diagnosis(ad)
+        if _has_reduction(gen):
+            reduction_rows.append((seed, reduction_eval(ad, gen)))
     grid_rows = []
     if grid:
         for g in reference_grid(dev_ad):
@@ -664,8 +882,16 @@ def evaluate_type(typ: str, seeds: tuple[int, ...], quick: bool, grid: bool = Fa
     lines = [f"## {typ}", "",
              "### Root cause analysis", "",
              "Top hypothesis vs injected ground truth for every response instrument. "
-             "False alarm = an unaffected instrument not reported OK.", "",
-             *_table(["seed", "RCA correct", "false alarms", "which", "misses"], rca_rows), "",
+             "False alarm = an unaffected instrument not reported OK. 'RCA correct' and the "
+             "false alarms cover the pre-v0.6 instruments only (comparable with earlier "
+             "reports); the v0.6 reduction-layer instruments are counted in their own column "
+             "and listed below the table.", "",
+             *_table(["seed", "RCA correct (pre-v0.6)", "RCA v0.6 instruments", "false alarms",
+                      "which", "misses"], rca_rows), "",
+             *(["v0.6 reduction-layer instruments (analysed on their reduced series):", "",
+                *_table(["seed", "sensor", "kind", "expected", "top hypothesis", "correct",
+                         "health"], new_rows), ""] if new_rows else []),
+             *reduction_section(reduction_rows),
              "### Behavioural early warning", "",
              "Warnings of `behaviour.assess` vs structural events. Lead = first health-check "
              "ALERT on an affected instrument after the onset minus the warning (days, positive "
@@ -674,7 +900,8 @@ def evaluate_type(typ: str, seeds: tuple[int, ...], quick: bool, grid: bool = Fa
              "within 14 days of it. False warnings are counted per episode. 'unaffected named' "
              "lists instruments in the matching warning that the event does not affect.", "",
              *_table(["seed", "event", "onset", "warning", "level", "warning sensors",
-                      "unaffected named", "first health ALERT", "lead d", "delay d"], ew_rows),
+                      "unaffected named", "first health ALERT", "lead d", "delay d",
+                      "lead d (pre-v0.6 instruments)"], ew_rows),
              ""]
     for seed, ew in ew_summary:
         label = "dev" if seed == DEV_SEED else "held out"

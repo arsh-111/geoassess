@@ -8,7 +8,7 @@ import {
 } from '@tanstack/react-query';
 import { api, unwrap } from '../client';
 import { qk } from '../keys';
-import type { Sensor, SensorCreate, SensorUpdate } from '../types';
+import type { ReadingLayer, Sensor, SensorCreate, SensorUpdate } from '../types';
 
 export function useSensors(assetId: string) {
   return useQuery({
@@ -24,22 +24,42 @@ export function useSensors(assetId: string) {
 
 type Freq = 'h' | '6h' | 'D';
 
-/** Query options for a sensor's readings; shared by useReadings and useReadingsMany. */
-export function readingsQuery(assetId: string, code: string, freq: Freq = 'D') {
+/**
+ * Query options for a sensor's readings; shared by useReadings and useReadingsMany.
+ * `layer` (v0.6): `reduced` (default, engineering units) or `raw` (stored units, e.g. digits
+ * for vibrating-wire gauges). The default layer is not sent, so older servers keep working.
+ */
+export function readingsQuery(
+  assetId: string,
+  code: string,
+  freq: Freq = 'D',
+  layer: ReadingLayer = 'reduced',
+) {
   return queryOptions({
-    queryKey: qk.sensor(assetId, code, 'readings', freq),
+    queryKey:
+      layer === 'reduced'
+        ? qk.sensor(assetId, code, 'readings', freq)
+        : qk.sensor(assetId, code, 'readings', freq, layer),
     staleTime: 5 * 60 * 1000,
     queryFn: async () =>
       unwrap(
         await api.GET('/api/v1/assets/{asset_id}/sensors/{code}/readings', {
-          params: { path: { asset_id: assetId, code }, query: { freq } },
+          params: {
+            path: { asset_id: assetId, code },
+            query: layer === 'reduced' ? { freq } : { freq, layer },
+          },
         }),
       ),
   });
 }
 
-export function useReadings(assetId: string, code: string | undefined, freq: Freq = 'D') {
-  return useQuery({ ...readingsQuery(assetId, code ?? '', freq), enabled: Boolean(code) });
+export function useReadings(
+  assetId: string,
+  code: string | undefined,
+  freq: Freq = 'D',
+  layer: ReadingLayer = 'reduced',
+) {
+  return useQuery({ ...readingsQuery(assetId, code ?? '', freq, layer), enabled: Boolean(code) });
 }
 
 function combineData<T>(results: { data?: T }[]) {

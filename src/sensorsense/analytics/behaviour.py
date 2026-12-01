@@ -125,7 +125,9 @@ KIND_GROUP = {"piezometer": "hydraulic", "standpipe": "hydraulic", "seepage_weir
               "extensometer": "deformation", "settlement_point": "deformation",
               "convergence": "deformation", "tiltmeter": "deformation",
               "joint_meter": "structural", "strain_gauge": "structural",
-              "vibration": "dynamic"}
+              "vibration": "dynamic",
+              # v0.6 reduced instruments (analysed on their reduced series)
+              "vw_piezometer": "hydraulic", "inclinometer_profile": "deformation"}
 # Group pairs that are physically coupled (pore pressure drives movement).
 COUPLED_GROUPS = {frozenset({"hydraulic"}), frozenset({"deformation"}),
                   frozenset({"structural"}), frozenset({"hydraulic", "deformation"}),
@@ -316,6 +318,8 @@ def residual_matrix(ad: AssetData) -> tuple[pd.DataFrame, pd.Timestamp] | None:
     on them."""
     cols, ref_ends, sigmas = {}, [], {}
     for code in ad.list_codes(include_drivers=False):
+        if getattr(ad, "is_sparse", None) and ad.is_sparse(code):
+            continue        # surveyed / manual instruments (v0.6): no daily residual
         fit = try_baseline(ad, code)
         if fit is None:
             continue

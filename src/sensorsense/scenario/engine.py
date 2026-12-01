@@ -33,10 +33,10 @@ DEFAULT_DAYS = 730
 
 KIND_TO_DRIVER = {"rain_gauge": "rainfall", "water_level": "water_level",
                   "air_temperature": "temperature", "excavation_progress": "excavation",
-                  "traffic_load": "traffic"}
+                  "traffic_load": "traffic", "barometer": "barometric_pressure"}
 DRIVER_TO_KIND = {v: k for k, v in KIND_TO_DRIVER.items()}
 DRIVER_PREFIX = {"rainfall": "RG", "water_level": "WL", "temperature": "AT",
-                 "excavation": "EX", "traffic": "TL"}
+                 "excavation": "EX", "traffic": "TL", "barometric_pressure": "BP"}
 
 
 @dataclass(frozen=True)
@@ -182,6 +182,9 @@ KIND_MODELS: dict[str, dict] = {
                   "responses": {"excavation": (30.0, 0, 0.5, "rate"),
                                 "traffic": (0.02, 0, 0.5)}},
 }
+# v0.6 kinds: the reduced (engineering) value behaves like its scalar sibling
+KIND_MODELS["vw_piezometer"] = KIND_MODELS["piezometer"]
+KIND_MODELS["inclinometer_profile"] = KIND_MODELS["inclinometer"]
 
 
 def kind_response(kind: str, driver: str) -> Response | None:
@@ -305,7 +308,8 @@ class BaseTemplate:
             driver = KIND_TO_DRIVER[sensor.kind]
             if driver in frame.columns:
                 values = frame[driver].to_numpy(dtype=float).copy()
-                noise = {"water_level": 0.005, "temperature": 0.1}.get(driver, 0.0)
+                noise = {"water_level": 0.005, "temperature": 0.1,
+                         "barometric_pressure": 0.01}.get(driver, 0.0)
                 values += rng.normal(0, noise, n) if noise else 0.0
                 if driver in ("rainfall", "traffic"):
                     values = np.clip(values, 0, None)
@@ -361,7 +365,7 @@ class BaseTemplate:
         wl = self.references.get("water_level")
         if wl is None and "water_level" in frame.columns:
             wl = float(np.nanmedian(frame["water_level"]))
-        if sensor.kind == "piezometer" and wl is not None:
+        if sensor.kind in ("piezometer", "vw_piezometer") and wl is not None:
             return max(5.0, 9.81 * (wl - elevation)) if wl > elevation else 5.0
         if sensor.kind == "standpipe" and wl is not None:
             return wl
@@ -379,6 +383,8 @@ class BaseTemplate:
         if driver == "water_level":
             return loads.groundwater_level(index, None, rng,
                                            mean_level=self.datum_level - 3.0)
+        if driver == "barometric_pressure":
+            return loads.barometric_pressure(index, rng)
         if driver == "traffic":
             return loads.traffic_load(index, rng, profile="airport", peak=6.0)
         return np.zeros(len(index))  # no excavation on this asset

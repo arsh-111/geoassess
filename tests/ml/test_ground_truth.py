@@ -48,12 +48,12 @@ def test_raw_readings_unchanged_by_self_correction(dam, dam_behaviour):
     assert (ad.get_series("PZ-05")["value"].to_numpy() == raw[~pd.isna(raw)]).all()
 
 
-def test_early_warning_detects_dam_events(dam):
-    """Dev seed 7, round 3 (cross-validated inputs, rolling guarded MSPC reference):
-    EV-DRAIN detected (WATCH 2026-06-15, PZ-03 + SW-01, no unaffected instrument named),
-    EV-EROSION detected (2026-08-10, 1 day before the first health ALERT), no false warning
-    episode (the 2026-03-09 one is gone). Both escalated to ALERT."""
-    r = early_warning_eval(dam[0])
+def test_early_warning_detects_dam_events(dam_pre_v06):
+    """Dev seed 7, round 3 (cross-validated inputs, rolling guarded MSPC reference), on the
+    pre-v0.6 instruments: EV-DRAIN detected (WATCH 2026-06-15, PZ-03 + SW-01, no unaffected
+    instrument named), EV-EROSION detected (2026-08-10, 1 day before the first health ALERT),
+    no false warning episode (the 2026-03-09 one is gone). Both escalated to ALERT."""
+    r = early_warning_eval(dam_pre_v06[0])
     assert r["n_events"] == 2
     assert r["detected"] == 2
     drain = next(row for row in r["rows"] if row["event"] == "EV-DRAIN")
@@ -122,3 +122,17 @@ def test_rca_r10_mine_slope_failure():
     ad, _ = generate("mine", 7)
     for code in ("PR-01", "PR-02", "EXT-01"):
         assert rca.analyze_root_cause(ad, code)["most_likely"] == "progressive_slope_failure"
+
+
+def test_early_warning_with_v06_instruments(dam):
+    """Full v0.6 dam (VW-01 joins the daily behaviour model; IP-01 is surveyed monthly and stays
+    out of it): both events still detected with the same warnings as before. Measured, not
+    tuned: one false warning episode appears (2026-03-02 WATCH PZ-04 + VW-01, before any
+    onset); held-out seeds 11 and 23 have none."""
+    r = early_warning_eval(dam[0])
+    assert r["n_events"] == 2 and r["detected"] == 2
+    drain = next(row for row in r["rows"] if row["event"] == "EV-DRAIN")
+    assert drain["warning"] != "missed" and drain["n_unaffected"] == 0
+    assert drain["lead_vs_alert_orig_d"] == -36           # unchanged vs the pre-v0.6 dam
+    assert r["false_warnings"] <= 1
+    assert all("VW-01" in d for d in r["false_detail"])

@@ -73,6 +73,20 @@ def embankment_volume() -> float:
     return float(np.trapezoid(areas, STATIONS))
 
 
+def _ip01_casing() -> dict:
+    """v0.6: the traversing-inclinometer casing IP-01 (vertical, 30 m, A0 groove downstream)."""
+    from ..scenario import dam_reduction as dr
+
+    e, n, top = to_enu(dr.IP_STATION, dr.IP_OFFSET, dr.IP_TOP_LEVEL)
+    return element("ip01_casing", "Inclinometer casing IP-01", "IfcPipeSegment",
+                   box(e - 0.2, e + 0.2, n - 0.2, n + 0.2, top - dr.IP_DEPTH_M, top + 0.5),
+                   "#d9534f", 1.0,
+                   {"Description": "Grooved ABS inclinometer casing, traversing probe surveys",
+                    "Depth_m": dr.IP_DEPTH_M, "Interval_m": dr.IP_INTERVAL_M,
+                    "A0GrooveAzimuth": "downstream (local north)",
+                    "TopLevel_m": dr.IP_TOP_LEVEL})
+
+
 def build(name: str, origin: tuple[float, float, float]) -> dict:
     up = lambda level: level - FOUNDATION_LEVEL  # noqa: E731
     spill_st = 395.0
@@ -117,6 +131,7 @@ def build(name: str, origin: tuple[float, float, float]) -> dict:
                 box(379 - HALF, 381 - HALF, 2, 4, up(layout.CREST_LEVEL),
                     up(layout.CREST_LEVEL + 3.5)), "#555555", 1.0,
                 {"Description": "Rain gauge and air temperature mast"}),
+        _ip01_casing(),
         water_element("reservoir", "Reservoir", [(-330, -650), (330, -650), (230, -15),
                                                   (-230, -15)],
                       "RL-01", FOUNDATION_LEVEL,

@@ -60,6 +60,8 @@ def test_series_match_generated_readings(asset_type):
     index, dirty, _ = runs(asset_type)
     for code, frame in asset.readings.items():
         ref = pd.Series(np.round(dirty[code], 3), index=index).dropna()
+        if len(frame) < len(ref):   # profile instruments: readings on the survey dates only
+            ref = ref.reindex(pd.DatetimeIndex(frame["timestamp"]))
         assert np.allclose(frame["value"].to_numpy(), ref.to_numpy()), code
 
 
@@ -87,7 +89,7 @@ def test_deviation_starts_at_the_onset(asset_type):
 def test_onsets_ordered_like_real_failures():
     order = {
         ("dam", "EV-EROSION"): ["SM-03", "SW-02", "PZ-06", "GN-01"],
-        ("dam", "EV-DRAIN"): ["SW-01", "PZ-03", "PZ-04", "IN-02"],
+        ("dam", "EV-DRAIN"): ["SW-01", "PZ-03", "IP-01", "PZ-04", "IN-02"],
         ("mine", "EV-SLOPE"): ["PZ-03", "EXT-01", "PR-02", "PR-01", "GN-01", "IN-01"],
         ("lake", "EV-SLOPE"): ["PZ-05", "IN-02", "IN-01", "GN-01"],
         ("metro_station", "EV-LEAK"): ["SP-01", "ST-01", "ST-02", "TM-01"],
@@ -137,4 +139,6 @@ def test_new_precursor_instruments_appended_without_changing_others(asset_type):
     asset, _ = generated(asset_type)
     codes = [s.code for s in asset.sensors]
     new = {"dam": ["SM-03", "SW-02", "PZ-06"], "mine": ["PZ-03"]}[asset_type]
-    assert codes[-len(new):] == new
+    v06 = {"dam": ["BP-01", "IP-01", "VW-01"]}.get(asset_type, [])   # appended after them
+    assert codes[len(codes) - len(v06) - len(new): len(codes) - len(v06)] == new
+    assert codes[len(codes) - len(v06):] == v06

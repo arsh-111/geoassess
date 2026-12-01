@@ -58,6 +58,18 @@ class GeneratedAsset:
     bim_model: dict                               # validates against schemas.BimModel
     events: list[GroundTruthEvent] = field(default_factory=list)
     true_lag_hours: dict[tuple[str, str], float] = field(default_factory=dict)
+    # ---- v0.6 reduction layer (all optional; empty for assets without such instruments)
+    # profile instruments: code -> surveys, each a dict shaped like schemas.ProfileSurvey
+    profile_surveys: dict[str, list[dict]] = field(default_factory=dict)
+    # vibrating-wire instruments: code -> frame [timestamp, digits, temperature_c]
+    raw_units: dict[str, pd.DataFrame] = field(default_factory=dict)
+    # code -> certificates, each a dict shaped like schemas.CalibrationCreate
+    calibrations: dict[str, list[dict]] = field(default_factory=dict)
+    # code -> frame [timestamp, value, reader_id, probe_serial, notes] at irregular times
+    manual_readings: dict[str, pd.DataFrame] = field(default_factory=dict)
+    # ground truth for the reduction layer, e.g. {"IP-01": {"shear_zone_depth_m": 12.5,
+    # "bias_shift_surveys": [...], "rotation_deg": 1.5}, "VW-01": {"true_pressure": frame}}
+    reduction_truth: dict[str, dict] = field(default_factory=dict)
 
 
 @runtime_checkable

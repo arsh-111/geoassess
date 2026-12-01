@@ -214,3 +214,30 @@ function median(a: number[]) {
 function finite(v: number | null | undefined): number | null {
   return v === null || v === undefined || !Number.isFinite(v) ? null : v;
 }
+
+/** Runs [i0, i1] (inclusive) where `mask` is true (e.g. the `gap_mask` of a Series). */
+export function maskRuns(mask: readonly (boolean | null | undefined)[]): [number, number][] {
+  const runs: [number, number][] = [];
+  let s = -1;
+  for (let i = 0; i <= mask.length; i += 1) {
+    const on = mask[i] === true;
+    if (on && s < 0) s = i;
+    if (!on && s >= 0) {
+      runs.push([s, i - 1]);
+      s = -1;
+    }
+  }
+  return runs;
+}
+
+/**
+ * Values with every gap bin set to null, so the line breaks there instead of being drawn
+ * (interpolated) across the gap. Returns the input unchanged when there is no gap.
+ */
+export function applyGapMask(
+  values: (number | null)[],
+  mask: readonly (boolean | null | undefined)[] | null | undefined,
+): (number | null)[] {
+  if (!mask || !mask.some((m) => m === true)) return values;
+  return values.map((v, i) => (mask[i] === true ? null : v));
+}

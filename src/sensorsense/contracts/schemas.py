@@ -14,11 +14,19 @@ Conventions
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from .catalog import AssetType, DataSource, DriverName, SensorCategory, SensorRole, Status
+from .catalog import (
+    AssetType,
+    DataSource,
+    DriverName,
+    SensorCategory,
+    SensorDataType,
+    SensorRole,
+    Status,
+)
 
 SENSOR_CODE_PATTERN = r"^[A-Z]{2,3}-\d{2,3}$"
 ASSET_ID_PATTERN = r"^[a-z0-9][a-z0-9-]{1,62}$"
@@ -84,6 +92,7 @@ class SensorKindInfo(Model):
     prefix: str
     role: SensorRole
     default_drivers: list[DriverName]
+    data_type: SensorDataType = "scalar"
 
 
 # =========================================================================== assets
@@ -220,6 +229,7 @@ class Sensor(Model):
     latest_value: float | None
     latest_timestamp: datetime | None
     created_at: datetime
+    data_type: SensorDataType = "scalar"
 
 
 # =========================================================================== readings
@@ -240,6 +250,22 @@ class IngestResult(Model):
     updated: int
 
 
+ReadingLayer = Literal["raw", "reduced"]
+
+
+class Provenance(Model):
+    """Where a series came from. Raw readings are never modified; every reduced value is
+    derived from them by ``method`` with ``parameters`` (v0.6 reduction layer)."""
+
+    layer: ReadingLayer
+    method: str                          # e.g. "identity", "vw_polynomial+thermal+barometric"
+    version: str                         # reduction code version
+    parameters: dict[str, Any] = {}
+    computed_at: datetime | None = None
+    inputs: list[str] = []               # e.g. calibration ids, driver codes
+    notes: list[str] = []
+
+
 class Series(Model):
     sensor_code: str
     unit: str
@@ -247,6 +273,120 @@ class Series(Model):
     timestamps: list[datetime]
     values: list[float | None]
     expected: list[float | None] | None = None   # load-based expectation (response sensors)
+    layer: ReadingLayer = "reduced"
+    provenance: Provenance | None = None
+    gap_mask: list[bool] | None = None   # True where the bin lies inside a long gap
+
+
+# --------------------------------------------------------------------------- raw units (v0.6)
+class RawUnitReading(Model):
+    """Vibrating-wire style raw reading: frequency (Hz) or digits (f^2/1000), with the
+    gauge thermistor temperature."""
+
+    timestamp: datetime
+    frequency_hz: float | None = Field(None, gt=0)
+    digits: float | None = Field(None, gt=0)
+    temperature_c: float | None = None
+    reader_id: str | None = Field(None, max_length=80)
+    probe_serial: str | None = Field(None, max_length=80)
+    notes: str | None = Field(None, max_length=500)
+    manual: bool = False
+
+
+class RawUnitBatch(Model):
+    readings: list[RawUnitReading] = Field(min_length=1, max_length=10_000)
+
+
+class ManualReading(Model):
+    """A hand-taken reading at an irregular time, in engineering units."""
+
+    timestamp: datetime
+    value: float
+    reader_id: str = Field(min_length=1, max_length=80)
+    probe_serial: str | None = Field(None, max_length=80)
+    notes: str | None = Field(None, max_length=500)
+
+
+class ManualBatch(Model):
+    readings: list[ManualReading] = Field(min_length=1, max_length=10_000)
+
+
+class ProfileSurvey(Model):
+    """One traversing-inclinometer survey: readings at each depth in both probe orientations
+    (A0/A180 along the A axis, B0/B180 along B), in instrument units."""
+
+    timestamp: datetime
+    probe_serial: str = Field(min_length=1, max_length=80)
+    reader_id: str | None = Field(None, max_length=80)
+    depths: list[float] = Field(min_length=2)            # m below casing top, ascending
+    a0: list[float]
+    a180: list[float]
+    b0: list[float]
+    b180: list[float]
+    notes: str | None = Field(None, max_length=500)
+
+
+class ProfileBatch(Model):
+    surveys: list[ProfileSurvey] = Field(min_length=1, max_length=1_000)
+
+
+class ReducedSurvey(Model):
+    timestamp: datetime
+    probe_serial: str
+    checksum_a: list[float]              # A0 + A180 per depth (instrument units)
+    checksum_b: list[float]
+    incremental_a: list[float]           # mm per interval, after corrections, vs baseline
+    incremental_b: list[float]
+    cumulative_a: list[float]            # mm, summed from the fixed bottom
+    cumulative_b: list[float]
+    resultant: list[float]               # mm
+    azimuth_deg: list[float]             # direction of the resultant, clockwise from A+
+    corrections: dict[str, float] = {}   # e.g. bias_shift_a, bias_shift_b, rotation_deg
+    flags: list[str] = []                # e.g. "checksum_outlier", "bias_shift_corrected"
+
+
+class ShearZone(Model):
+    depth_m: float
+    depth_uncertainty_m: float           # at most one probe interval
+    displacement_mm: float               # incremental resultant at the shear zone (latest)
+    rate_mm_per_day: float | None = None
+    since: datetime | None = None
+
+
+class InclinometerProfile(Model):
+    sensor_code: str
+    interval_m: float
+    depths: list[float]
+    baseline_timestamp: datetime         # surveys are differenced against this survey
+    surveys: list[ReducedSurvey]
+    shear_zone: ShearZone | None = None
+    provenance: Provenance
+
+
+# --------------------------------------------------------------------------- calibration (v0.6)
+class CalibrationCreate(Model):
+    """A calibration certificate, with R in digits:
+    ``linear``: P = G * (R - R0), coefficients [G];
+    ``polynomial``: P = A*R^2 + B*R + C, coefficients [A, B, C].
+    Thermal correction adds K * (T - T0); barometric compensation subtracts (B - B0) for
+    unvented gauges."""
+
+    serial: str = Field(min_length=1, max_length=80)
+    method: Literal["linear", "polynomial"]
+    coefficients: list[float] = Field(min_length=1, max_length=3)
+    zero_reading: float | None = None          # R0 (digits), linear method
+    thermal_factor: float | None = None        # K, pressure units per degC
+    zero_temperature_c: float | None = None    # T0
+    zero_barometric_kpa: float | None = None   # B0 (unvented gauges)
+    valid_from: datetime
+    valid_to: datetime | None = None
+    source: str = Field("", max_length=200)     # certificate reference
+
+
+class Calibration(CalibrationCreate):
+    id: str
+    sensor_code: str
+    created_at: datetime
 
 
 class Timeline(Model):

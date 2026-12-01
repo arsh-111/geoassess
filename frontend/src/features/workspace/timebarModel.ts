@@ -6,6 +6,7 @@ export const DRIVER_LABEL: Record<Driver, string> = {
   temperature: 'Temperature',
   excavation: 'Excavation depth',
   traffic: 'Traffic',
+  barometric_pressure: 'Barometric pressure',
 };
 /** Fallback units when the asset has no driver sensor carrying one. */
 export const DRIVER_UNIT: Record<Driver, string> = {
@@ -14,6 +15,7 @@ export const DRIVER_UNIT: Record<Driver, string> = {
   temperature: '°C',
   excavation: 'm',
   traffic: 'per day',
+  barometric_pressure: 'kPa',
 };
 
 const KEY = (assetId: string) => `sensorsense:timebar-driver:${assetId}`;

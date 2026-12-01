@@ -15,6 +15,7 @@ import {
   FindingCard,
   ForestPlot,
   HysteresisLoop,
+  InclinometerProfile,
   IndexTable,
   PitHistogram,
   ReliabilityDiagram,
@@ -30,6 +31,13 @@ import {
 import type { Verdict } from '../../api/types';
 import { buildAlerts, buildBehaviour, buildSynthesis } from '../../mocks/analyticsFixtures';
 import { buildAsset, readingsSeries, seeds } from '../../mocks/fixtures';
+import {
+  buildProfile,
+  reductionSeries,
+  seedCalibrations,
+  seedManualReadings,
+} from '../../mocks/reductionFixtures';
+import { knownChanges, manualMarkers } from '../reduction/knownChanges';
 import { readingChartProps } from '../analytics/charts';
 import { lagRows } from '../analytics/synthesisView';
 import './dev.css';
@@ -109,6 +117,8 @@ const COMPONENTS = [
   ['swimlane', 'ClusterSwimlane'],
   ['alerts', 'AlertTimeline'],
   ['timeseries', 'TimeSeriesChart'],
+  ['profile', 'InclinometerProfile'],
+  ['reduced', 'TimeSeriesChart: gaps, manual, changes'],
   ['finding', 'FindingCard'],
   ['departure', 'DepartureHeatmap'],
   ['track', 'TrackRecordCard'],
@@ -134,6 +144,21 @@ export function ComponentCatalogue() {
     [asset, sensor, alerts],
   );
   const finding = beh.findings?.[0];
+  const profile = useMemo(() => buildProfile('IP-01'), []);
+  const vw = asset.sensors.find((s) => s.data_type === 'vibrating_wire');
+  const vwDemo = useMemo(() => {
+    if (!vw) return null;
+    const cals = seedCalibrations(vw.code);
+    const series = reductionSeries(vw, 'reduced', cals);
+    const manual = seedManualReadings(vw.code);
+    return series
+      ? {
+          series,
+          markers: manualMarkers(manual),
+          changes: knownChanges(cals, manual),
+        }
+      : null;
+  }, [vw]);
 
   const lag = syn.lag.water_level ?? Object.values(syn.lag)[0];
   const hyst = syn.hysteresis;
@@ -437,6 +462,41 @@ export function ComponentCatalogue() {
                 caption="Second chart linked to the same zoom: zoom either chart and both follow."
               />
             </>
+          )}
+        </Section>
+
+        <Section
+          id="profile"
+          name="InclinometerProfile"
+          use="Traversing-inclinometer profile: displacement against depth (downward) for monthly surveys, A / B / resultant and cumulative / incremental toggles, shear-zone marker with its ± interval band, checksum-flag indicator, hover or arrow keys to read a depth."
+        >
+          <InclinometerProfile profile={profile} title="IP-01 displacement profile" height={380} />
+        </Section>
+
+        <Section
+          id="reduced"
+          name="TimeSeriesChart: gaps, manual readings, known changes"
+          use="Reduced VW-01 pressure: gaps from gap_mask drawn as breaks (never interpolated), hand-taken readings as hollow markers (reader / probe / notes in the tooltip) and the certificate change as a known instrument change."
+        >
+          {vwDemo && (
+            <TimeSeriesChart
+              title="VW-01: reduced pore pressure"
+              height={220}
+              timestamps={vwDemo.series.timestamps}
+              series={[
+                { id: 'reading', label: 'Reading', values: vwDemo.series.values, role: 'primary' },
+                {
+                  id: 'expected',
+                  label: 'Expected',
+                  values: vwDemo.series.expected ?? [],
+                  role: 'expected',
+                },
+              ]}
+              unit={vwDemo.series.unit}
+              gapMask={vwDemo.series.gap_mask ?? null}
+              markers={vwDemo.markers}
+              changes={vwDemo.changes}
+            />
           )}
         </Section>
 

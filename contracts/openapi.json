@@ -759,7 +759,7 @@
         "tags": [
           "sensors"
         ],
-        "summary": "Readings, resampled",
+        "summary": "Readings, resampled. layer=raw returns stored values, layer=reduced the derived engineering values; both carry provenance and a gap mask",
         "operationId": "get_readings",
         "parameters": [
           {
@@ -825,6 +825,20 @@
                 }
               ],
               "title": "End"
+            }
+          },
+          {
+            "name": "layer",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "raw",
+                "reduced"
+              ],
+              "type": "string",
+              "default": "reduced",
+              "title": "Layer"
             }
           }
         ],
@@ -920,6 +934,575 @@
               }
             },
             "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/api/v1/assets/{asset_id}/sensors/{code}/readings/raw": {
+      "post": {
+        "tags": [
+          "sensors"
+        ],
+        "summary": "Insert raw-unit readings (vibrating-wire frequency/digits + temperature)",
+        "operationId": "ingest_raw_readings",
+        "parameters": [
+          {
+            "name": "asset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Asset Id"
+            }
+          },
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Code"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RawUnitBatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IngestResult"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/api/v1/assets/{asset_id}/sensors/{code}/readings/manual": {
+      "get": {
+        "tags": [
+          "sensors"
+        ],
+        "summary": "Hand-taken readings with reader, probe and notes (R-frontend-2)",
+        "operationId": "list_manual_readings",
+        "parameters": [
+          {
+            "name": "asset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Asset Id"
+            }
+          },
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Code"
+            }
+          },
+          {
+            "name": "start",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start"
+            }
+          },
+          {
+            "name": "end",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ManualReading"
+                  },
+                  "title": "Response List Manual Readings"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "sensors"
+        ],
+        "summary": "Insert hand-taken readings at irregular times (reader, probe, notes)",
+        "operationId": "ingest_manual_readings",
+        "parameters": [
+          {
+            "name": "asset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Asset Id"
+            }
+          },
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Code"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ManualBatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IngestResult"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/api/v1/assets/{asset_id}/sensors/{code}/readings/profile": {
+      "post": {
+        "tags": [
+          "sensors"
+        ],
+        "summary": "Insert traversing-inclinometer surveys (depth x A0/A180/B0/B180)",
+        "operationId": "ingest_profile_readings",
+        "parameters": [
+          {
+            "name": "asset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Asset Id"
+            }
+          },
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Code"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileBatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IngestResult"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/api/v1/assets/{asset_id}/sensors/{code}/profile": {
+      "get": {
+        "tags": [
+          "sensors"
+        ],
+        "summary": "Reduced inclinometer profile: corrected incremental and cumulative displacement against depth, resultant, azimuth and shear zone",
+        "operationId": "get_profile",
+        "parameters": [
+          {
+            "name": "asset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Asset Id"
+            }
+          },
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Code"
+            }
+          },
+          {
+            "name": "start",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start"
+            }
+          },
+          {
+            "name": "end",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End"
+            }
+          },
+          {
+            "name": "max_surveys",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 12,
+              "title": "Max Surveys"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InclinometerProfile"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
+    "/api/v1/assets/{asset_id}/sensors/{code}/calibrations": {
+      "get": {
+        "tags": [
+          "sensors"
+        ],
+        "summary": "Calibration certificates of an instrument, oldest first",
+        "operationId": "list_calibrations",
+        "parameters": [
+          {
+            "name": "asset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Asset Id"
+            }
+          },
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Code"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Calibration"
+                  },
+                  "title": "Response List Calibrations"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "sensors"
+        ],
+        "summary": "Add a calibration certificate. Readings are reduced with the certificate valid at their time; a new certificate marks a known instrument change",
+        "operationId": "add_calibration",
+        "parameters": [
+          {
+            "name": "asset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Asset Id"
+            }
+          },
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Code"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CalibrationCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Calibration"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Conflict"
           },
           "422": {
             "content": {
@@ -2743,7 +3326,8 @@
                 "water_level",
                 "temperature",
                 "excavation",
-                "traffic"
+                "traffic",
+                "barometric_pressure"
               ]
             },
             "type": "object",
@@ -2943,7 +3527,8 @@
                 "water_level",
                 "temperature",
                 "excavation",
-                "traffic"
+                "traffic",
+                "barometric_pressure"
               ]
             },
             "type": "array",
@@ -3460,6 +4045,229 @@
           "datum_level"
         ],
         "title": "BimSite"
+      },
+      "Calibration": {
+        "properties": {
+          "serial": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Serial"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "linear",
+              "polynomial"
+            ],
+            "title": "Method"
+          },
+          "coefficients": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "maxItems": 3,
+            "minItems": 1,
+            "title": "Coefficients"
+          },
+          "zero_reading": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zero Reading"
+          },
+          "thermal_factor": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thermal Factor"
+          },
+          "zero_temperature_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zero Temperature C"
+          },
+          "zero_barometric_kpa": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zero Barometric Kpa"
+          },
+          "valid_from": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Valid From"
+          },
+          "valid_to": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid To"
+          },
+          "source": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Source",
+            "default": ""
+          },
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "sensor_code": {
+            "type": "string",
+            "title": "Sensor Code"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "serial",
+          "method",
+          "coefficients",
+          "valid_from",
+          "id",
+          "sensor_code",
+          "created_at"
+        ],
+        "title": "Calibration"
+      },
+      "CalibrationCreate": {
+        "properties": {
+          "serial": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Serial"
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "linear",
+              "polynomial"
+            ],
+            "title": "Method"
+          },
+          "coefficients": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "maxItems": 3,
+            "minItems": 1,
+            "title": "Coefficients"
+          },
+          "zero_reading": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zero Reading"
+          },
+          "thermal_factor": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Thermal Factor"
+          },
+          "zero_temperature_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zero Temperature C"
+          },
+          "zero_barometric_kpa": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Zero Barometric Kpa"
+          },
+          "valid_from": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Valid From"
+          },
+          "valid_to": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Valid To"
+          },
+          "source": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Source",
+            "default": ""
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "serial",
+          "method",
+          "coefficients",
+          "valid_from"
+        ],
+        "title": "CalibrationCreate",
+        "description": "A calibration certificate, with R in digits:\n``linear``: P = G * (R - R0), coefficients [G];\n``polynomial``: P = A*R^2 + B*R + C, coefficients [A, B, C].\nThermal correction adds K * (T - T0); barometric compensation subtracts (B - B0) for\nunvented gauges."
       },
       "Changepoints": {
         "properties": {
@@ -4029,7 +4837,8 @@
                   "water_level",
                   "temperature",
                   "excavation",
-                  "traffic"
+                  "traffic",
+                  "barometric_pressure"
                 ]
               },
               {
@@ -4591,7 +5400,8 @@
               "water_level",
               "temperature",
               "excavation",
-              "traffic"
+              "traffic",
+              "barometric_pressure"
             ],
             "title": "Load"
           },
@@ -4678,6 +5488,61 @@
         ],
         "title": "HysteresisResult"
       },
+      "InclinometerProfile": {
+        "properties": {
+          "sensor_code": {
+            "type": "string",
+            "title": "Sensor Code"
+          },
+          "interval_m": {
+            "type": "number",
+            "title": "Interval M"
+          },
+          "depths": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Depths"
+          },
+          "baseline_timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Baseline Timestamp"
+          },
+          "surveys": {
+            "items": {
+              "$ref": "#/components/schemas/ReducedSurvey"
+            },
+            "type": "array",
+            "title": "Surveys"
+          },
+          "shear_zone": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ShearZone"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "provenance": {
+            "$ref": "#/components/schemas/Provenance"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "sensor_code",
+          "interval_m",
+          "depths",
+          "baseline_timestamp",
+          "surveys",
+          "provenance"
+        ],
+        "title": "InclinometerProfile"
+      },
       "IngestResult": {
         "properties": {
           "inserted": {
@@ -4746,7 +5611,8 @@
               "water_level",
               "temperature",
               "excavation",
-              "traffic"
+              "traffic",
+              "barometric_pressure"
             ],
             "title": "Driver"
           },
@@ -4954,6 +5820,77 @@
           "up"
         ],
         "title": "LocalPosition"
+      },
+      "ManualBatch": {
+        "properties": {
+          "readings": {
+            "items": {
+              "$ref": "#/components/schemas/ManualReading"
+            },
+            "type": "array",
+            "maxItems": 10000,
+            "minItems": 1,
+            "title": "Readings"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "readings"
+        ],
+        "title": "ManualBatch"
+      },
+      "ManualReading": {
+        "properties": {
+          "timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Timestamp"
+          },
+          "value": {
+            "type": "number",
+            "title": "Value"
+          },
+          "reader_id": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Reader Id"
+          },
+          "probe_serial": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Probe Serial"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "timestamp",
+          "value",
+          "reader_id"
+        ],
+        "title": "ManualReading",
+        "description": "A hand-taken reading at an irregular time, in engineering units."
       },
       "Mesh": {
         "properties": {
@@ -5411,6 +6348,176 @@
         ],
         "title": "Problem"
       },
+      "ProfileBatch": {
+        "properties": {
+          "surveys": {
+            "items": {
+              "$ref": "#/components/schemas/ProfileSurvey"
+            },
+            "type": "array",
+            "maxItems": 1000,
+            "minItems": 1,
+            "title": "Surveys"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "surveys"
+        ],
+        "title": "ProfileBatch"
+      },
+      "ProfileSurvey": {
+        "properties": {
+          "timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Timestamp"
+          },
+          "probe_serial": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Probe Serial"
+          },
+          "reader_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reader Id"
+          },
+          "depths": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "minItems": 2,
+            "title": "Depths"
+          },
+          "a0": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "A0"
+          },
+          "a180": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "A180"
+          },
+          "b0": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "B0"
+          },
+          "b180": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "B180"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "timestamp",
+          "probe_serial",
+          "depths",
+          "a0",
+          "a180",
+          "b0",
+          "b180"
+        ],
+        "title": "ProfileSurvey",
+        "description": "One traversing-inclinometer survey: readings at each depth in both probe orientations\n(A0/A180 along the A axis, B0/B180 along B), in instrument units."
+      },
+      "Provenance": {
+        "properties": {
+          "layer": {
+            "type": "string",
+            "enum": [
+              "raw",
+              "reduced"
+            ],
+            "title": "Layer"
+          },
+          "method": {
+            "type": "string",
+            "title": "Method"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "parameters": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Parameters",
+            "default": {}
+          },
+          "computed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Computed At"
+          },
+          "inputs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Inputs",
+            "default": []
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Notes",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "layer",
+          "method",
+          "version"
+        ],
+        "title": "Provenance",
+        "description": "Where a series came from. Raw readings are never modified; every reduced value is\nderived from them by ``method`` with ``parameters`` (v0.6 reduction layer)."
+      },
       "QualityReport": {
         "properties": {
           "code": {
@@ -5437,6 +6544,117 @@
           "issues"
         ],
         "title": "QualityReport"
+      },
+      "RawUnitBatch": {
+        "properties": {
+          "readings": {
+            "items": {
+              "$ref": "#/components/schemas/RawUnitReading"
+            },
+            "type": "array",
+            "maxItems": 10000,
+            "minItems": 1,
+            "title": "Readings"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "readings"
+        ],
+        "title": "RawUnitBatch"
+      },
+      "RawUnitReading": {
+        "properties": {
+          "timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Timestamp"
+          },
+          "frequency_hz": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Frequency Hz"
+          },
+          "digits": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Digits"
+          },
+          "temperature_c": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Temperature C"
+          },
+          "reader_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reader Id"
+          },
+          "probe_serial": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Probe Serial"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
+          },
+          "manual": {
+            "type": "boolean",
+            "title": "Manual",
+            "default": false
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "timestamp"
+        ],
+        "title": "RawUnitReading",
+        "description": "Vibrating-wire style raw reading: frequency (Hz) or digits (f^2/1000), with the\ngauge thermistor temperature."
       },
       "Reading": {
         "properties": {
@@ -5476,6 +6694,106 @@
           "readings"
         ],
         "title": "ReadingBatch"
+      },
+      "ReducedSurvey": {
+        "properties": {
+          "timestamp": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Timestamp"
+          },
+          "probe_serial": {
+            "type": "string",
+            "title": "Probe Serial"
+          },
+          "checksum_a": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Checksum A"
+          },
+          "checksum_b": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Checksum B"
+          },
+          "incremental_a": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Incremental A"
+          },
+          "incremental_b": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Incremental B"
+          },
+          "cumulative_a": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Cumulative A"
+          },
+          "cumulative_b": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Cumulative B"
+          },
+          "resultant": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Resultant"
+          },
+          "azimuth_deg": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Azimuth Deg"
+          },
+          "corrections": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Corrections",
+            "default": {}
+          },
+          "flags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Flags",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "timestamp",
+          "probe_serial",
+          "checksum_a",
+          "checksum_b",
+          "incremental_a",
+          "incremental_b",
+          "cumulative_a",
+          "cumulative_b",
+          "resultant",
+          "azimuth_deg"
+        ],
+        "title": "ReducedSurvey"
       },
       "ResearchResponse": {
         "properties": {
@@ -5685,7 +7003,8 @@
                 "water_level",
                 "temperature",
                 "excavation",
-                "traffic"
+                "traffic",
+                "barometric_pressure"
               ]
             },
             "type": "array",
@@ -5747,6 +7066,16 @@
             "type": "string",
             "format": "date-time",
             "title": "Created At"
+          },
+          "data_type": {
+            "type": "string",
+            "enum": [
+              "scalar",
+              "profile",
+              "vibrating_wire"
+            ],
+            "title": "Data Type",
+            "default": "scalar"
           }
         },
         "additionalProperties": false,
@@ -5875,7 +7204,8 @@
                     "water_level",
                     "temperature",
                     "excavation",
-                    "traffic"
+                    "traffic",
+                    "barometric_pressure"
                   ]
                 },
                 "type": "array"
@@ -5960,11 +7290,22 @@
                 "water_level",
                 "temperature",
                 "excavation",
-                "traffic"
+                "traffic",
+                "barometric_pressure"
               ]
             },
             "type": "array",
             "title": "Default Drivers"
+          },
+          "data_type": {
+            "type": "string",
+            "enum": [
+              "scalar",
+              "profile",
+              "vibrating_wire"
+            ],
+            "title": "Data Type",
+            "default": "scalar"
           }
         },
         "additionalProperties": false,
@@ -6138,7 +7479,8 @@
                     "water_level",
                     "temperature",
                     "excavation",
-                    "traffic"
+                    "traffic",
+                    "barometric_pressure"
                   ]
                 },
                 "type": "array"
@@ -6226,6 +7568,39 @@
               }
             ],
             "title": "Expected"
+          },
+          "layer": {
+            "type": "string",
+            "enum": [
+              "raw",
+              "reduced"
+            ],
+            "title": "Layer",
+            "default": "reduced"
+          },
+          "provenance": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Provenance"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "gap_mask": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "boolean"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gap Mask"
           }
         },
         "additionalProperties": false,
@@ -6238,6 +7613,53 @@
           "values"
         ],
         "title": "Series"
+      },
+      "ShearZone": {
+        "properties": {
+          "depth_m": {
+            "type": "number",
+            "title": "Depth M"
+          },
+          "depth_uncertainty_m": {
+            "type": "number",
+            "title": "Depth Uncertainty M"
+          },
+          "displacement_mm": {
+            "type": "number",
+            "title": "Displacement Mm"
+          },
+          "rate_mm_per_day": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rate Mm Per Day"
+          },
+          "since": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Since"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "depth_m",
+          "depth_uncertainty_m",
+          "displacement_mm"
+        ],
+        "title": "ShearZone"
       },
       "StatusCounts": {
         "properties": {
@@ -6302,7 +7724,8 @@
                 "water_level",
                 "temperature",
                 "excavation",
-                "traffic"
+                "traffic",
+                "barometric_pressure"
               ]
             },
             "type": "object",

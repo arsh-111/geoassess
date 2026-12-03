@@ -29,11 +29,13 @@ def list_sensor_kinds(asset_type: str | None = None) -> list[s.SensorKindInfo]:
     for kind, k in kinds.items():
         if drivers is not None:
             measured = DRIVER_KINDS.get(kind)
-            if k["role"] == "driver" and measured not in drivers:
+            # the barometer is a compensation input (vibrating-wire gauges) on any asset
+            if k["role"] == "driver" and measured not in drivers and kind != "barometer":
                 continue
             if k["role"] == "response" and not drivers & set(k["default_drivers"]):
                 continue
         out.append(s.SensorKindInfo(kind=kind, label=k["label"], unit=k["unit"],
                                     category=k["category"], prefix=k["prefix"], role=k["role"],
-                                    default_drivers=list(k["default_drivers"])))
+                                    default_drivers=list(k["default_drivers"]),
+                                    data_type=k.get("data_type", "scalar")))
     return out

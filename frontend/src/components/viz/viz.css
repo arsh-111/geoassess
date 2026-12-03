@@ -878,3 +878,104 @@ button.viz-bars-btn:hover,
   margin: 0;
   padding-left: 18px;
 }
+
+/* ------------------------------------------------------------------ InclinometerProfile (v0.6) */
+.ip-toggles {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+.ip-svg {
+  display: block;
+  outline: none;
+}
+.ip-svg:focus-visible {
+  box-shadow: var(--focus);
+  border-radius: var(--radius-sm);
+}
+.ip-line {
+  fill: none;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  opacity: 0.85;
+}
+.ip-line.is-latest {
+  stroke-width: 3;
+  opacity: 1;
+}
+.ip-zero {
+  stroke: var(--text-muted);
+  stroke-width: 1;
+}
+.ip-shear-band {
+  fill: var(--viz-band-neutral);
+  stroke: none;
+}
+.ip-shear-line {
+  stroke: var(--text-secondary);
+  stroke-width: 1.5;
+  stroke-dasharray: 6 4;
+}
+.ip-shear-label,
+.ip-latest-label {
+  font-size: var(--text-xs);
+  fill: var(--text-primary);
+  paint-order: stroke;
+  stroke: var(--surface-1);
+  stroke-width: 3px;
+}
+.ip-latest-label {
+  font-weight: 600;
+}
+.ip-flag-mark {
+  font-size: 11px;
+  fill: var(--text-primary);
+}
+.ip-flag {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  font-size: var(--text-xs);
+  color: var(--text-primary);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0 8px;
+}
+.ip-tip {
+  pointer-events: none;
+  min-width: 200px;
+}
+
+/* ------------------------------------------------------------------ TimeSeriesChart v0.6 layers */
+.ts-gap {
+  fill: var(--surface-3);
+  opacity: 0.6;
+  stroke: none;
+}
+.ts-gap-swatch {
+  fill: none;
+  stroke: var(--text-muted);
+  stroke-dasharray: 2 2;
+}
+.ts-change line {
+  stroke: var(--text-primary);
+  stroke-width: 1.2;
+  stroke-dasharray: 5 3;
+}
+.ts-change text {
+  font-size: 10px;
+  fill: var(--text-secondary);
+  paint-order: stroke;
+  stroke: var(--surface-1);
+  stroke-width: 3px;
+}
+.ts-marker {
+  fill: var(--surface-1);
+  stroke: var(--text-primary);
+  stroke-width: 1.5;
+}
+.ts-change-swatch {
+  stroke: var(--text-primary);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 2;
+}

@@ -14,8 +14,15 @@ ASSET_TYPES: tuple[str, ...] = ("dam", "mine", "lake", "metro_station", "airport
 
 # Environmental / operational loads an instrument can respond to. "water_level" covers a
 # reservoir, a lake or groundwater depending on the asset.
-DriverName = Literal["rainfall", "water_level", "temperature", "excavation", "traffic"]
-DRIVERS: tuple[str, ...] = ("rainfall", "water_level", "temperature", "excavation", "traffic")
+DriverName = Literal["rainfall", "water_level", "temperature", "excavation", "traffic",
+                     "barometric_pressure"]
+DRIVERS: tuple[str, ...] = ("rainfall", "water_level", "temperature", "excavation", "traffic",
+                            "barometric_pressure")
+# How an instrument's raw readings are shaped (v0.6 reduction layer):
+#   scalar          one value per timestamp (raw == reduced unless a calibration applies)
+#   profile         traversing inclinometer surveys: depth x (A0, A180, B0, B180) per timestamp
+#   vibrating_wire  frequency / digits (+ temperature) -> pressure via calibration certificates
+SensorDataType = Literal["scalar", "profile", "vibrating_wire"]
 
 Status = Literal["OK", "WATCH", "ALERT", "UNKNOWN"]
 SensorRole = Literal["driver", "response"]
@@ -98,7 +105,20 @@ SENSOR_KINDS: dict[str, dict] = {
     "vibration": {"label": "Vibration (PPV)", "unit": "mm/s", "category": "structural",
                   "prefix": "VB", "role": "response",
                   "default_drivers": ["excavation", "traffic"]},
+    # ---- v0.6 reduction layer
+    "barometer": {"label": "Barometer", "unit": "kPa", "category": "environmental",
+                  "prefix": "BP", "role": "driver", "default_drivers": []},
+    "inclinometer_profile": {"label": "Inclinometer (traversing probe profile)", "unit": "mm",
+                             "category": "deformation", "prefix": "IP", "role": "response",
+                             "default_drivers": ["rainfall", "water_level"],
+                             "data_type": "profile"},
+    "vw_piezometer": {"label": "Vibrating-wire piezometer", "unit": "kPa",
+                      "category": "hydraulic", "prefix": "VW", "role": "response",
+                      "default_drivers": ["rainfall", "water_level"],
+                      "data_type": "vibrating_wire"},
 }
+for _info in SENSOR_KINDS.values():
+    _info.setdefault("data_type", "scalar")
 
 # --------------------------------------------------------------------------- RCA hypotheses
 # applies_to: asset types where the hypothesis is meaningful ("*" = all).
@@ -107,6 +127,8 @@ RCA_HYPOTHESES: dict[str, dict] = {
                              "title": "Normal response to the loads"},
     "calibration_offset": {"category": "instrument", "applies_to": ["*"],
                            "title": "Instrument offset (re-zeroing, logger swap, cable)"},
+    "known_instrument_change": {"category": "instrument", "applies_to": ["*"],
+                                "title": "Recorded probe swap or new calibration certificate"},
     "stuck_sensor": {"category": "instrument", "applies_to": ["*"],
                      "title": "Stuck sensor or frozen logger"},
     "telemetry_spikes": {"category": "telemetry", "applies_to": ["*"],

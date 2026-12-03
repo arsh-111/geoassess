@@ -6,12 +6,16 @@ import {
   useQuality,
   useRootCause,
 } from '../../api/hooks/analytics';
+import { useCalibrations, useManualReadings } from '../../api/hooks/reduction';
 import { useReadings } from '../../api/hooks/sensors';
-import type { Sensor } from '../../api/types';
+import type { ReadingLayer, Sensor } from '../../api/types';
 import { ErrorBox, Pending } from '../../components/Feedback';
 import { StatusPill } from '../../components/StatusPill';
 import { TimeSeriesChart } from '../../components/viz';
 import { shortDate, useReadingChart } from './charts';
+import { knownChanges, manualMarkers } from '../reduction/knownChanges';
+import { ProvenanceDisclosure } from '../reduction/ProvenanceDisclosure';
+import '../reduction/reduction.css';
 import './analytics.css';
 
 interface TabProps {
@@ -24,37 +28,107 @@ function num(v: number | null | undefined, digits = 2) {
 }
 
 // ------------------------------------------------------------------ Reading chart
-/** Zoomable reading vs expected chart of one sensor (alerts shaded, changepoints marked). */
+const LAYER_LABEL: Record<ReadingLayer, string> = { reduced: 'Reduced', raw: 'Raw' };
+
+/**
+ * Zoomable reading vs expected chart of one sensor (alerts shaded, changepoints marked).
+ * v0.6: a raw / reduced toggle (reduced by default; raw = stored units, e.g. digits for a
+ * vibrating-wire gauge), gaps from `gap_mask` drawn as breaks, manual readings as markers,
+ * known instrument changes (certificate / probe changes) as labelled lines, and the
+ * provenance of the shown series on demand.
+ */
 export function ReadingChart({
   assetId,
   sensor,
   height = 220,
   compact = false,
-}: TabProps & { height?: number; compact?: boolean }) {
-  const readings = useReadings(assetId, sensor.code, 'D');
+  title = 'Reading vs expected',
+}: TabProps & { height?: number; compact?: boolean; title?: string }) {
+  const [layer, setLayer] = useState<ReadingLayer>('reduced');
+  const readings = useReadings(assetId, sensor.code, 'D', layer);
+  const reduced = useReadings(assetId, sensor.code, 'D');
   const cps = useChangepoints(assetId, sensor.code);
   const alerts = useAlerts(assetId);
+  const cals = useCalibrations(assetId, sensor.code);
+  const manual = useManualReadings(assetId, sensor.code);
   const chart = useReadingChart(readings.data, alerts.data, sensor.code, cps.data?.changepoints);
-  return readings.isPending ? (
-    <Pending>Loading readings…</Pending>
-  ) : readings.isError ? (
-    <ErrorBox error={readings.error} onRetry={() => void readings.refetch()} />
-  ) : chart ? (
-    <TimeSeriesChart
-      title="Reading vs expected"
-      ariaLabel={`Daily readings of ${sensor.code} with the load-based expectation`}
-      caption={
-        chart.band
-          ? 'Blue = measured, dashed grey = what the loads (drivers) explain; the grey band is the typical scatter (±2σ of past residuals). Amber columns = days outside it. Drag to zoom, double-click to reset.'
-          : 'Blue = measured. Drag to zoom, double-click to reset.'
-      }
-      height={height}
-      compact={compact}
-      linkZoom
-      {...chart}
-    />
-  ) : (
-    <p className="muted">No readings yet.</p>
+  const changes = useMemo(() => knownChanges(cals.data, manual.data), [cals.data, manual.data]);
+  // Manual readings are in engineering units: only meaningful on the reduced layer.
+  const markers = useMemo(
+    () => (layer === 'reduced' ? manualMarkers(manual.data) : []),
+    [layer, manual.data],
+  );
+  const dataType = sensor.data_type ?? 'scalar';
+  const method = reduced.data?.provenance?.method;
+  // Profile raw data are the surveys (see the profile plot); scalar raw == reduced unless a
+  // calibration applies.
+  const canRaw =
+    dataType === 'vibrating_wire' ||
+    (dataType === 'scalar' && method !== undefined && method !== 'identity');
+  const data = readings.data;
+  const gapCount = data?.gap_mask?.filter(Boolean).length ?? 0;
+  const caption =
+    layer === 'raw'
+      ? `Raw stored values in ${data?.unit ?? 'instrument units'}, never modified. Steps at a known instrument change come from the new probe or certificate, not from the structure. Switch to Reduced for engineering values.`
+      : (chart?.band
+          ? 'Blue = measured, dashed grey = what the loads (drivers) explain; the grey band is the typical scatter (±2σ of past residuals). Amber columns = days outside it.'
+          : 'Blue = measured.') +
+        (gapCount ? ' Shaded grey columns are gaps: no readings, never interpolated.' : '') +
+        (markers.length ? ' Hollow dots are hand-taken readings.' : '') +
+        ' Drag to zoom, double-click to reset.';
+  return (
+    <div className="reading-block">
+      {canRaw && (
+        <div className="reading-toolbar">
+          <span className="seg" role="group" aria-label="Reading layer">
+            {(['reduced', 'raw'] as const).map((l) => (
+              <button
+                key={l}
+                type="button"
+                className="btn btn-sm"
+                aria-pressed={layer === l}
+                onClick={() => setLayer(l)}
+              >
+                {LAYER_LABEL[l]}
+              </button>
+            ))}
+          </span>
+          <span className="muted small">
+            {layer === 'raw'
+              ? `as stored (${data?.unit ?? '…'})`
+              : 'engineering values with calibration applied'}
+          </span>
+        </div>
+      )}
+      {readings.isPending ? (
+        <Pending>Loading readings…</Pending>
+      ) : readings.isError ? (
+        <ErrorBox error={readings.error} onRetry={() => void readings.refetch()} />
+      ) : chart ? (
+        <>
+          <TimeSeriesChart
+            key={layer}
+            title={layer === 'raw' ? `Raw readings (${data?.unit ?? ''})` : title}
+            ariaLabel={
+              layer === 'raw'
+                ? `Raw daily readings of ${sensor.code} in ${data?.unit ?? 'instrument units'}`
+                : `Daily readings of ${sensor.code} with the load-based expectation`
+            }
+            caption={caption}
+            height={height}
+            compact={compact}
+            linkZoom
+            {...chart}
+            gapMask={data?.gap_mask ?? null}
+            markers={markers}
+            changes={changes}
+          />
+          <ProvenanceDisclosure provenance={data?.provenance} />
+        </>
+      ) : (
+        <p className="muted">No readings yet.</p>
+      )}
+    </div>
   );
 }
 

@@ -34,7 +34,7 @@ GROUP_DRIVER = {"hydrostatic": "water_level", "rainfall": "rainfall",
                 "excavation": "excavation", "traffic": "traffic"}
 # instruments with a real time-dependent term (creep, consolidation)
 CREEPING_KINDS = {"inclinometer", "gnss", "prism", "extensometer", "settlement_point",
-                  "convergence"}
+                  "convergence", "inclinometer_profile"}
 # Seasonal (thermal) term: joints open and close with temperature and soil dries in summer.
 # Embankment displacement is not thermally driven, and a seasonal term next to a time term over
 # one reference year makes the two confounded.

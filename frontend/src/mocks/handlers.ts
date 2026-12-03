@@ -21,6 +21,10 @@ import type {
   Sensor,
   SensorCreate,
   SensorUpdate,
+  Calibration,
+  CalibrationCreate,
+  IngestResult,
+  ReadingLayer,
 } from '../api/types';
 import {
   assetTypes,
@@ -46,6 +50,13 @@ import {
   modelLibrary,
 } from './analyticsFixtures';
 import { buildModelArtifacts, refitArtifacts, storeSummary } from './modelStoreFixtures';
+import {
+  buildProfile,
+  identityProvenance,
+  reductionSeries,
+  seedCalibrations,
+  seedManualReadings,
+} from './reductionFixtures';
 import { boxMesh, buildGlb, type GltfMesh } from '../features/viewer3d/gltf';
 
 const BASE = '*/api/v1';
@@ -68,6 +79,8 @@ let acks = new Map<
   >
 >();
 let modelSeq = 0;
+/** Calibration certificates per `${assetId}/${code}` (seeded lazily). */
+let calibrations = new Map<string, Calibration[]>();
 /** Model store per asset (built lazily) and pending retrain jobs. */
 let modelStore = new Map<string, ModelArtifact[]>();
 let retrainJobs = new Map<
@@ -84,6 +97,17 @@ export function resetMockDb(options: { latencyMs?: number } = {}) {
   modelSeq = 0;
   modelStore = new Map();
   retrainJobs = new Map();
+  calibrations = new Map();
+}
+
+function calibrationsOf(a: MockAsset, code: string) {
+  const key = `${a.detail.id}/${code}`;
+  let list = calibrations.get(key);
+  if (!list) {
+    list = seedCalibrations(code);
+    calibrations.set(key, list);
+  }
+  return list;
 }
 
 function storeOf(a: MockAsset) {
@@ -367,6 +391,7 @@ export const handlers = [
       latest_value: null,
       latest_timestamp: null,
       created_at: new Date().toISOString(),
+      data_type: info.data_type ?? 'scalar',
     };
     a.sensors.push(sensor);
     return HttpResponse.json(sensor, { status: 201 });
@@ -429,12 +454,130 @@ export const handlers = [
     return new HttpResponse(null, { status: 204 });
   }),
 
-  http.get(`${BASE}/assets/:assetId/sensors/:code/readings`, async ({ params }) => {
+  http.get(`${BASE}/assets/:assetId/sensors/:code/readings`, async ({ params, request }) => {
     await wait();
     const a = getAsset(params.assetId);
     if (!a) return notFoundAsset(params.assetId);
     const s = getSensor(a, params.code);
-    return s ? HttpResponse.json(readingsSeries(a, s)) : notFoundSensor(params.code);
+    if (!s) return notFoundSensor(params.code);
+    const layerParam = new URL(request.url).searchParams.get('layer') ?? 'reduced';
+    if (layerParam !== 'raw' && layerParam !== 'reduced')
+      return validation([{ loc: ['query', 'layer'], msg: "layer must be 'raw' or 'reduced'" }]);
+    const layer: ReadingLayer = layerParam;
+    const reduced = reductionSeries(s, layer, calibrationsOf(a, s.code));
+    if (reduced) return HttpResponse.json(reduced);
+    const base = readingsSeries(a, s);
+    return HttpResponse.json({
+      ...base,
+      expected: layer === 'raw' ? null : base.expected,
+      layer,
+      provenance: identityProvenance(layer),
+      gap_mask: null,
+    });
+  }),
+
+  // list_manual_readings (R-frontend-2): oldest first, optional start / end (inclusive).
+  http.get(`${BASE}/assets/:assetId/sensors/:code/readings/manual`, async ({ params, request }) => {
+    await wait();
+    const a = getAsset(params.assetId);
+    const s = a && getSensor(a, params.code);
+    if (!a || !s) return notFoundSensor(params.code);
+    const q = new URL(request.url).searchParams;
+    const t0 = q.get('start') ? Date.parse(q.get('start')!) : -Infinity;
+    const t1 = q.get('end') ? Date.parse(q.get('end')!) : Infinity;
+    if (Number.isNaN(t0) || Number.isNaN(t1))
+      return validation([{ loc: ['query', 'start'], msg: 'start / end must be ISO dates' }]);
+    const list = seedManualReadings(s.code).filter((m) => {
+      const t = Date.parse(m.timestamp);
+      return t >= t0 && t <= t1;
+    });
+    return HttpResponse.json(list);
+  }),
+
+  ...(['raw', 'manual', 'profile'] as const).map((kind) =>
+    http.post(
+      `${BASE}/assets/:assetId/sensors/:code/readings/${kind}`,
+      async ({ params, request }) => {
+        await wait();
+        const a = getAsset(params.assetId);
+        const s = a && getSensor(a, params.code);
+        if (!a || !s) return notFoundSensor(params.code);
+        const body = (await request.json()) as { readings?: unknown[]; surveys?: unknown[] };
+        const n = (kind === 'profile' ? body.surveys : body.readings)?.length ?? 0;
+        if (!n)
+          return validation([
+            {
+              loc: ['body', kind === 'profile' ? 'surveys' : 'readings'],
+              msg: 'At least one item',
+            },
+          ]);
+        const result: IngestResult = { inserted: n, updated: 0 };
+        return HttpResponse.json(result);
+      },
+    ),
+  ),
+
+  http.get(`${BASE}/assets/:assetId/sensors/:code/profile`, async ({ params, request }) => {
+    await wait();
+    const a = getAsset(params.assetId);
+    const s = a && getSensor(a, params.code);
+    if (!a || !s) return notFoundSensor(params.code);
+    if (s.data_type !== 'profile')
+      return validation([
+        {
+          loc: ['path', 'code'],
+          msg: `${s.code} is not a profile instrument (data_type ${s.data_type ?? 'scalar'})`,
+        },
+      ]);
+    const max = Number(new URL(request.url).searchParams.get('max_surveys') ?? 12);
+    return HttpResponse.json(buildProfile(s.code, Number.isFinite(max) ? max : 12));
+  }),
+
+  http.get(`${BASE}/assets/:assetId/sensors/:code/calibrations`, async ({ params }) => {
+    await wait();
+    const a = getAsset(params.assetId);
+    const s = a && getSensor(a, params.code);
+    if (!a || !s) return notFoundSensor(params.code);
+    return HttpResponse.json(calibrationsOf(a, s.code));
+  }),
+
+  http.post(`${BASE}/assets/:assetId/sensors/:code/calibrations`, async ({ params, request }) => {
+    await wait();
+    const a = getAsset(params.assetId);
+    const s = a && getSensor(a, params.code);
+    if (!a || !s) return notFoundSensor(params.code);
+    const body = (await request.json()) as CalibrationCreate;
+    const errors: { loc: string[]; msg: string }[] = [];
+    if (!body.serial) errors.push({ loc: ['body', 'serial'], msg: 'Serial is required' });
+    const need = body.method === 'linear' ? 1 : 3;
+    if (!Array.isArray(body.coefficients) || body.coefficients.length !== need)
+      errors.push({
+        loc: ['body', 'coefficients'],
+        msg: `${body.method} needs ${need} coefficient(s)`,
+      });
+    if (errors.length) return validation(errors);
+    const list = calibrationsOf(a, s.code);
+    const from = Date.parse(body.valid_from);
+    const to = body.valid_to ? Date.parse(body.valid_to) : Infinity;
+    const clash = list.find(
+      (c) =>
+        from < (c.valid_to ? Date.parse(c.valid_to) : Infinity) && Date.parse(c.valid_from) < to,
+    );
+    if (clash)
+      return problem(
+        409,
+        'Overlapping calibration',
+        `Certificate ${clash.serial} is already valid from ${clash.valid_from.slice(0, 10)}${clash.valid_to ? ` to ${clash.valid_to.slice(0, 10)}` : ' (open-ended)'}. Close it first.`,
+      );
+    const cal: Calibration = {
+      ...body,
+      id: `cal-${s.code}-${list.length + 1}`,
+      sensor_code: s.code,
+      created_at: new Date().toISOString(),
+    };
+    list.push(cal);
+    list.sort((x, y) => Date.parse(x.valid_from) - Date.parse(y.valid_from));
+    return HttpResponse.json(cal, { status: 201 });
   }),
 
   http.get(`${BASE}/assets/:assetId/sensors/:code/health`, async ({ params }) => {

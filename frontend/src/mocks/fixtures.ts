@@ -127,6 +127,29 @@ export const sensorKinds: (SensorKindInfo & { assetTypes: AssetType[] })[] = [
     default_drivers: [],
     assetTypes: ['dam', 'mine', 'lake', 'metro_station', 'airport'],
   },
+  // v0.6 reduction layer
+  {
+    kind: 'inclinometer_profile',
+    label: 'Inclinometer (traversing probe profile)',
+    unit: 'mm',
+    category: 'deformation',
+    prefix: 'IP',
+    role: 'response',
+    default_drivers: ['rainfall', 'water_level'],
+    data_type: 'profile',
+    assetTypes: ['dam', 'mine', 'lake', 'metro_station'],
+  },
+  {
+    kind: 'vw_piezometer',
+    label: 'Vibrating-wire piezometer',
+    unit: 'kPa',
+    category: 'hydraulic',
+    prefix: 'VW',
+    role: 'response',
+    default_drivers: ['rainfall', 'water_level'],
+    data_type: 'vibrating_wire',
+    assetTypes: ['dam', 'mine', 'lake', 'metro_station', 'airport'],
+  },
 ];
 
 export function toKindInfo(k: (typeof sensorKinds)[number]): SensorKindInfo {
@@ -428,6 +451,9 @@ const sensorSeeds: Record<AssetType, SensorSeed[]> = {
     ['PZ-03', 'piezometer', 60, 10, 8, 'Core'],
     ['PZ-04', 'piezometer', 0, -40, 4, 'Downstream toe'],
     ['IN-01', 'inclinometer', -40, -30, 20, 'Downstream slope'],
+    // v0.6 reduction layer; kept before SP-01 so fixture sensor picks stay stable.
+    ['IP-01', 'inclinometer_profile', 40, -35, 18, 'Downstream slope'],
+    ['VW-01', 'vw_piezometer', -20, 5, 6, 'Core'],
     ['SP-01', 'settlement_point', 20, 0, 40, 'Crest'],
   ],
   mine: [
@@ -488,6 +514,7 @@ export function makeSensor(
     latest_value: Math.round(rng(code.length * 31 + east)() * 1000) / 10,
     latest_timestamp: new Date(DATA_END).toISOString(),
     created_at: new Date(DATA_START).toISOString(),
+    data_type: info?.data_type ?? 'scalar',
   };
 }
 
@@ -531,6 +558,10 @@ export function driverSeries(driver: Driver, seed: number): number[] {
         return Math.round(Math.min(25, i / 12) * 10) / 10;
       case 'traffic':
         return Math.round(300 + 50 * r() + (i % 7 < 5 ? 80 : 0));
+      case 'barometric_pressure':
+        return (
+          Math.round((101.3 + 1.2 * Math.sin((2 * Math.PI * i) / 9) + (r() - 0.5)) * 100) / 100
+        );
     }
   });
 }

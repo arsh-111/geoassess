@@ -521,3 +521,25 @@ first_fit, scheduled_refit, manual, code_changed, data_changed, sensor_set_chang
   Please consider only artifacts whose kind is in `queued_kinds` and ignore `stale_reason == "sensor_deleted"`.
   Otherwise an asset that has lost a sensor never shows "finished". Test:
   tests/backend/test_model_store.py::test_retrain_202_and_second_request_while_running.
+
+### R-frontend-2 | from frontend-engineer -> to backend-engineer (contract: integrator) | open
+- need: a read path for hand-taken readings so the readings chart can draw them as markers with reader / probe /
+  notes (data-reduction skill, UI). The contract has `POST …/sensors/{code}/readings/manual` (ManualBatch) but no
+  GET. Proposal: `GET /api/v1/assets/{asset_id}/sensors/{code}/readings/manual?start=&end=` -> `list[ManualReading]`
+  (timestamp, value in engineering units, reader_id, probe_serial, notes), oldest first; 404 for an unknown sensor.
+- workaround (frontend only): `frontend/src/api/hooks/reduction.ts::useManualReadings` already calls exactly that
+  path with GET outside the typed client and treats 404 / 405 as "no manual readings", so against today's server the
+  chart just shows no markers. Once the endpoint is in `contracts/openapi.json` I switch it to the typed client.
+- also useful: probe-serial changes of raw-unit readings (`RawUnitReading.probe_serial`) are not readable either; the
+  UI derives known instrument changes from calibration boundaries + manual-reading probe changes only.
+- answer R-frontend-2 (backend-engineer): accepted, waiting on the contract. `services/sensors/raw_service.list_manual(asset_id,
+  code, t0, t1) -> list[ManualReading]` (oldest first, 404 for an unknown sensor/asset) is implemented and tested.
+  The route is registered automatically as soon as the integrator adds an endpoint with operation_id
+  `list_manual_readings` (GET `S + "/readings/manual"`, query start/end, response `list[s.ManualReading]`) to
+  `contracts/endpoints.py`; no backend change needed then. Integrator: please add it if you agree. Raw-unit probe
+  serials: not exposed yet (same pattern possible: a `GET .../readings/raw` -> `list[RawUnitReading]`).
+- follow-up R-frontend-2 (frontend-engineer): **done**. Contract has `list_manual_readings`; after `npm run gen:api`
+  `frontend/src/api/hooks/reduction.ts::useManualReadings` uses the typed client
+  (`GET /api/v1/assets/{asset_id}/sensors/{code}/readings/manual`). The 404/405 fallback is gone, so a 404 is an
+  ApiError like any other query. MSW handler honours start/end. Tests: `features/reduction/reduction.test.tsx` (typed
+  hook returns VW-01 readings oldest first; 404 surfaces as an error).

@@ -136,11 +136,98 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** Readings, resampled */
+    /** Readings, resampled. layer=raw returns stored values, layer=reduced the derived engineering values; both carry provenance and a gap mask */
     get: operations['get_readings'];
     put?: never;
     /** Insert or update readings */
     post: operations['ingest_readings'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/assets/{asset_id}/sensors/{code}/readings/raw': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Insert raw-unit readings (vibrating-wire frequency/digits + temperature) */
+    post: operations['ingest_raw_readings'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/assets/{asset_id}/sensors/{code}/readings/manual': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Hand-taken readings with reader, probe and notes (R-frontend-2) */
+    get: operations['list_manual_readings'];
+    put?: never;
+    /** Insert hand-taken readings at irregular times (reader, probe, notes) */
+    post: operations['ingest_manual_readings'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/assets/{asset_id}/sensors/{code}/readings/profile': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Insert traversing-inclinometer surveys (depth x A0/A180/B0/B180) */
+    post: operations['ingest_profile_readings'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/assets/{asset_id}/sensors/{code}/profile': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Reduced inclinometer profile: corrected incremental and cumulative displacement against depth, resultant, azimuth and shear zone */
+    get: operations['get_profile'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/assets/{asset_id}/sensors/{code}/calibrations': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Calibration certificates of an instrument, oldest first */
+    get: operations['list_calibrations'];
+    put?: never;
+    /** Add a calibration certificate. Readings are reduced with the certificate valid at their time; a new certificate marks a known instrument change */
+    post: operations['add_calibration'];
     delete?: never;
     options?: never;
     head?: never;
@@ -747,7 +834,14 @@ export interface components {
       /** Icon */
       icon: string;
       /** Drivers */
-      drivers: ('rainfall' | 'water_level' | 'temperature' | 'excavation' | 'traffic')[];
+      drivers: (
+        | 'rainfall'
+        | 'water_level'
+        | 'temperature'
+        | 'excavation'
+        | 'traffic'
+        | 'barometric_pressure'
+      )[];
     };
     /** AssetUpdate */
     AssetUpdate: {
@@ -913,6 +1007,86 @@ export interface components {
        * @constant
        */
       frame?: 'local-enu-m';
+    };
+    /** Calibration */
+    Calibration: {
+      /** Serial */
+      serial: string;
+      /**
+       * Method
+       * @enum {string}
+       */
+      method: 'linear' | 'polynomial';
+      /** Coefficients */
+      coefficients: number[];
+      /** Zero Reading */
+      zero_reading?: number | null;
+      /** Thermal Factor */
+      thermal_factor?: number | null;
+      /** Zero Temperature C */
+      zero_temperature_c?: number | null;
+      /** Zero Barometric Kpa */
+      zero_barometric_kpa?: number | null;
+      /**
+       * Valid From
+       * Format: date-time
+       */
+      valid_from: string;
+      /** Valid To */
+      valid_to?: string | null;
+      /**
+       * Source
+       * @default
+       */
+      source?: string;
+      /** Id */
+      id: string;
+      /** Sensor Code */
+      sensor_code: string;
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+    };
+    /**
+     * CalibrationCreate
+     * @description A calibration certificate, with R in digits:
+     *     ``linear``: P = G * (R - R0), coefficients [G];
+     *     ``polynomial``: P = A*R^2 + B*R + C, coefficients [A, B, C].
+     *     Thermal correction adds K * (T - T0); barometric compensation subtracts (B - B0) for
+     *     unvented gauges.
+     */
+    CalibrationCreate: {
+      /** Serial */
+      serial: string;
+      /**
+       * Method
+       * @enum {string}
+       */
+      method: 'linear' | 'polynomial';
+      /** Coefficients */
+      coefficients: number[];
+      /** Zero Reading */
+      zero_reading?: number | null;
+      /** Thermal Factor */
+      thermal_factor?: number | null;
+      /** Zero Temperature C */
+      zero_temperature_c?: number | null;
+      /** Zero Barometric Kpa */
+      zero_barometric_kpa?: number | null;
+      /**
+       * Valid From
+       * Format: date-time
+       */
+      valid_from: string;
+      /** Valid To */
+      valid_to?: string | null;
+      /**
+       * Source
+       * @default
+       */
+      source?: string;
     };
     /** Changepoints */
     Changepoints: {
@@ -1135,7 +1309,16 @@ export interface components {
         | 'autocorrelation'
         | 'driver_correlation';
       /** Driver */
-      driver?: ('rainfall' | 'water_level' | 'temperature' | 'excavation' | 'traffic') | null;
+      driver?:
+        | (
+            | 'rainfall'
+            | 'water_level'
+            | 'temperature'
+            | 'excavation'
+            | 'traffic'
+            | 'barometric_pressure'
+          )
+        | null;
       /** Label */
       label: string;
       /** Before */
@@ -1313,7 +1496,13 @@ export interface components {
        * Load
        * @enum {string}
        */
-      load: 'rainfall' | 'water_level' | 'temperature' | 'excavation' | 'traffic';
+      load:
+        | 'rainfall'
+        | 'water_level'
+        | 'temperature'
+        | 'excavation'
+        | 'traffic'
+        | 'barometric_pressure';
       /** Metrics */
       metrics: {
         [key: string]: number | null;
@@ -1341,6 +1530,24 @@ export interface components {
     } & {
       [key: string]: unknown;
     };
+    /** InclinometerProfile */
+    InclinometerProfile: {
+      /** Sensor Code */
+      sensor_code: string;
+      /** Interval M */
+      interval_m: number;
+      /** Depths */
+      depths: number[];
+      /**
+       * Baseline Timestamp
+       * Format: date-time
+       */
+      baseline_timestamp: string;
+      /** Surveys */
+      surveys: components['schemas']['ReducedSurvey'][];
+      shear_zone?: components['schemas']['ShearZone'] | null;
+      provenance: components['schemas']['Provenance'];
+    };
     /** IngestResult */
     IngestResult: {
       /** Inserted */
@@ -1367,7 +1574,13 @@ export interface components {
        * Driver
        * @enum {string}
        */
-      driver: 'rainfall' | 'water_level' | 'temperature' | 'excavation' | 'traffic';
+      driver:
+        | 'rainfall'
+        | 'water_level'
+        | 'temperature'
+        | 'excavation'
+        | 'traffic'
+        | 'barometric_pressure';
       /** Resolution */
       resolution: string;
       /** Lag Hours */
@@ -1427,6 +1640,30 @@ export interface components {
       north: number;
       /** Up */
       up: number;
+    };
+    /** ManualBatch */
+    ManualBatch: {
+      /** Readings */
+      readings: components['schemas']['ManualReading'][];
+    };
+    /**
+     * ManualReading
+     * @description A hand-taken reading at an irregular time, in engineering units.
+     */
+    ManualReading: {
+      /**
+       * Timestamp
+       * Format: date-time
+       */
+      timestamp: string;
+      /** Value */
+      value: number;
+      /** Reader Id */
+      reader_id: string;
+      /** Probe Serial */
+      probe_serial?: string | null;
+      /** Notes */
+      notes?: string | null;
     };
     /** Mesh */
     Mesh: {
@@ -1588,6 +1825,74 @@ export interface components {
       /** Instance */
       instance?: string | null;
     };
+    /** ProfileBatch */
+    ProfileBatch: {
+      /** Surveys */
+      surveys: components['schemas']['ProfileSurvey'][];
+    };
+    /**
+     * ProfileSurvey
+     * @description One traversing-inclinometer survey: readings at each depth in both probe orientations
+     *     (A0/A180 along the A axis, B0/B180 along B), in instrument units.
+     */
+    ProfileSurvey: {
+      /**
+       * Timestamp
+       * Format: date-time
+       */
+      timestamp: string;
+      /** Probe Serial */
+      probe_serial: string;
+      /** Reader Id */
+      reader_id?: string | null;
+      /** Depths */
+      depths: number[];
+      /** A0 */
+      a0: number[];
+      /** A180 */
+      a180: number[];
+      /** B0 */
+      b0: number[];
+      /** B180 */
+      b180: number[];
+      /** Notes */
+      notes?: string | null;
+    };
+    /**
+     * Provenance
+     * @description Where a series came from. Raw readings are never modified; every reduced value is
+     *     derived from them by ``method`` with ``parameters`` (v0.6 reduction layer).
+     */
+    Provenance: {
+      /**
+       * Layer
+       * @enum {string}
+       */
+      layer: 'raw' | 'reduced';
+      /** Method */
+      method: string;
+      /** Version */
+      version: string;
+      /**
+       * Parameters
+       * @default {}
+       */
+      parameters?: {
+        [key: string]: unknown;
+      };
+      /** Computed At */
+      computed_at?: string | null;
+      /**
+       * Inputs
+       * @default []
+       */
+      inputs?: string[];
+      /**
+       * Notes
+       * @default []
+       */
+      notes?: string[];
+    };
     /** QualityReport */
     QualityReport: {
       /** Code */
@@ -1598,6 +1903,40 @@ export interface components {
       issues: string[];
     } & {
       [key: string]: unknown;
+    };
+    /** RawUnitBatch */
+    RawUnitBatch: {
+      /** Readings */
+      readings: components['schemas']['RawUnitReading'][];
+    };
+    /**
+     * RawUnitReading
+     * @description Vibrating-wire style raw reading: frequency (Hz) or digits (f^2/1000), with the
+     *     gauge thermistor temperature.
+     */
+    RawUnitReading: {
+      /**
+       * Timestamp
+       * Format: date-time
+       */
+      timestamp: string;
+      /** Frequency Hz */
+      frequency_hz?: number | null;
+      /** Digits */
+      digits?: number | null;
+      /** Temperature C */
+      temperature_c?: number | null;
+      /** Reader Id */
+      reader_id?: string | null;
+      /** Probe Serial */
+      probe_serial?: string | null;
+      /** Notes */
+      notes?: string | null;
+      /**
+       * Manual
+       * @default false
+       */
+      manual?: boolean;
     };
     /** Reading */
     Reading: {
@@ -1613,6 +1952,44 @@ export interface components {
     ReadingBatch: {
       /** Readings */
       readings: components['schemas']['Reading'][];
+    };
+    /** ReducedSurvey */
+    ReducedSurvey: {
+      /**
+       * Timestamp
+       * Format: date-time
+       */
+      timestamp: string;
+      /** Probe Serial */
+      probe_serial: string;
+      /** Checksum A */
+      checksum_a: number[];
+      /** Checksum B */
+      checksum_b: number[];
+      /** Incremental A */
+      incremental_a: number[];
+      /** Incremental B */
+      incremental_b: number[];
+      /** Cumulative A */
+      cumulative_a: number[];
+      /** Cumulative B */
+      cumulative_b: number[];
+      /** Resultant */
+      resultant: number[];
+      /** Azimuth Deg */
+      azimuth_deg: number[];
+      /**
+       * Corrections
+       * @default {}
+       */
+      corrections?: {
+        [key: string]: number;
+      };
+      /**
+       * Flags
+       * @default []
+       */
+      flags?: string[];
     };
     /** ResearchResponse */
     ResearchResponse: {
@@ -1701,7 +2078,14 @@ export interface components {
       /** Host Element */
       host_element: string | null;
       /** Drivers */
-      drivers: ('rainfall' | 'water_level' | 'temperature' | 'excavation' | 'traffic')[];
+      drivers: (
+        | 'rainfall'
+        | 'water_level'
+        | 'temperature'
+        | 'excavation'
+        | 'traffic'
+        | 'barometric_pressure'
+      )[];
       /** Alert Level */
       alert_level: number | null;
       /**
@@ -1723,6 +2107,12 @@ export interface components {
        * Format: date-time
        */
       created_at: string;
+      /**
+       * Data Type
+       * @default scalar
+       * @enum {string}
+       */
+      data_type?: 'scalar' | 'profile' | 'vibrating_wire';
     };
     /**
      * SensorCorrection
@@ -1769,7 +2159,16 @@ export interface components {
       /** Host Element */
       host_element?: string | null;
       /** Drivers */
-      drivers?: ('rainfall' | 'water_level' | 'temperature' | 'excavation' | 'traffic')[] | null;
+      drivers?:
+        | (
+            | 'rainfall'
+            | 'water_level'
+            | 'temperature'
+            | 'excavation'
+            | 'traffic'
+            | 'barometric_pressure'
+          )[]
+        | null;
       /** Alert Level */
       alert_level?: number | null;
       /**
@@ -1800,7 +2199,20 @@ export interface components {
        */
       role: 'driver' | 'response';
       /** Default Drivers */
-      default_drivers: ('rainfall' | 'water_level' | 'temperature' | 'excavation' | 'traffic')[];
+      default_drivers: (
+        | 'rainfall'
+        | 'water_level'
+        | 'temperature'
+        | 'excavation'
+        | 'traffic'
+        | 'barometric_pressure'
+      )[];
+      /**
+       * Data Type
+       * @default scalar
+       * @enum {string}
+       */
+      data_type?: 'scalar' | 'profile' | 'vibrating_wire';
     };
     /** SensorStatusRow */
     SensorStatusRow: {
@@ -1841,7 +2253,16 @@ export interface components {
       /** Host Element */
       host_element?: string | null;
       /** Drivers */
-      drivers?: ('rainfall' | 'water_level' | 'temperature' | 'excavation' | 'traffic')[] | null;
+      drivers?:
+        | (
+            | 'rainfall'
+            | 'water_level'
+            | 'temperature'
+            | 'excavation'
+            | 'traffic'
+            | 'barometric_pressure'
+          )[]
+        | null;
       /** Alert Level */
       alert_level?: number | null;
     };
@@ -1862,6 +2283,28 @@ export interface components {
       values: (number | null)[];
       /** Expected */
       expected?: (number | null)[] | null;
+      /**
+       * Layer
+       * @default reduced
+       * @enum {string}
+       */
+      layer?: 'raw' | 'reduced';
+      provenance?: components['schemas']['Provenance'] | null;
+      /** Gap Mask */
+      gap_mask?: boolean[] | null;
+    };
+    /** ShearZone */
+    ShearZone: {
+      /** Depth M */
+      depth_m: number;
+      /** Depth Uncertainty M */
+      depth_uncertainty_m: number;
+      /** Displacement Mm */
+      displacement_mm: number;
+      /** Rate Mm Per Day */
+      rate_mm_per_day?: number | null;
+      /** Since */
+      since?: string | null;
     };
     /** StatusCounts */
     StatusCounts: {
@@ -2537,6 +2980,7 @@ export interface operations {
         freq?: 'h' | '6h' | 'D';
         start?: string | null;
         end?: string | null;
+        layer?: 'raw' | 'reduced';
       };
       header?: never;
       path: {
@@ -2605,6 +3049,339 @@ export interface operations {
       };
       /** @description Not Found */
       404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': unknown;
+          'application/json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': unknown;
+          'application/json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  ingest_raw_readings: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        asset_id: string;
+        code: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['RawUnitBatch'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['IngestResult'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': unknown;
+          'application/json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': unknown;
+          'application/json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  list_manual_readings: {
+    parameters: {
+      query?: {
+        start?: string | null;
+        end?: string | null;
+      };
+      header?: never;
+      path: {
+        asset_id: string;
+        code: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ManualReading'][];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': unknown;
+          'application/json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': unknown;
+          'application/json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  ingest_manual_readings: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        asset_id: string;
+        code: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ManualBatch'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['IngestResult'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': unknown;
+          'application/json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': unknown;
+          'application/json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  ingest_profile_readings: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        asset_id: string;
+        code: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['ProfileBatch'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['IngestResult'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': unknown;
+          'application/json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': unknown;
+          'application/json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  get_profile: {
+    parameters: {
+      query?: {
+        start?: string | null;
+        end?: string | null;
+        max_surveys?: number;
+      };
+      header?: never;
+      path: {
+        asset_id: string;
+        code: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['InclinometerProfile'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': unknown;
+          'application/json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': unknown;
+          'application/json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  list_calibrations: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        asset_id: string;
+        code: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Calibration'][];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': unknown;
+          'application/json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  add_calibration: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        asset_id: string;
+        code: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CalibrationCreate'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Calibration'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': unknown;
+          'application/json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Conflict */
+      409: {
         headers: {
           [name: string]: unknown;
         };

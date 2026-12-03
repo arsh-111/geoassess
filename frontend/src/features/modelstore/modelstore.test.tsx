@@ -37,9 +37,9 @@ describe('Models view', () => {
     renderWithProviders(<ModelsView assetId={DAM} />);
     const table = await screen.findByRole('table', { name: 'Stored models' });
     const rows = within(table).getAllByRole('row').slice(1);
-    // 6 response sensors on the mock dam -> 6 baselines, 6 lag (SENSOR|driver), 6 forecasts
+    // 8 response sensors on the mock dam (incl. v0.6 IP-01, VW-01) -> 8 baselines, 8 lag, 8 forecasts
     // + behaviour + departure references.
-    expect(rows).toHaveLength(20);
+    expect(rows).toHaveLength(26);
     for (const h of [
       'Kind',
       'Subject',
@@ -52,9 +52,9 @@ describe('Models view', () => {
     ])
       expect(within(table).getByRole('columnheader', { name: h })).toBeInTheDocument();
     expect(within(table).getAllByText('Behaviour reference')).toHaveLength(1);
-    expect(within(table).getAllByText('Expected-reading baseline')).toHaveLength(6);
+    expect(within(table).getAllByText('Expected-reading baseline')).toHaveLength(8);
     expect(within(table).getByText('Explained var.')).toBeInTheDocument();
-    expect(screen.getByText(/19 active, 1 stale · trained 3 d ago/)).toBeInTheDocument();
+    expect(screen.getByText(/25 active, 1 stale · trained 3 d ago/)).toBeInTheDocument();
   });
 
   it('shows the stale model first, with icon + text and the reason in plain language', async () => {
@@ -117,7 +117,7 @@ describe('Models view', () => {
     renderWithProviders(<ModelHealthLine assetId={DAM} onOpen={() => (opened += 1)} />);
     const line = await screen.findByTestId('model-health');
     await waitFor(() =>
-      expect(line).toHaveTextContent('Models: 19 active, 1 stale · trained 3 d ago'),
+      expect(line).toHaveTextContent('Models: 25 active, 1 stale · trained 3 d ago'),
     );
     await userEvent.setup().click(within(line).getByRole('button', { name: 'Details' }));
     expect(opened).toBe(1);

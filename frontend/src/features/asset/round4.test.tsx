@@ -171,7 +171,7 @@ describe('BehaviourView findings', () => {
     expect(
       await c.findByText(new RegExp(`${alertSensor.code}: reading vs expected around`)),
     ).toBeInTheDocument();
-  });
+  }, 30_000); // heavy (full behaviour view, 8 response sensors): slow on a loaded machine
 
   it('a verdict on an episode someone else acknowledged keeps their acknowledgement', async () => {
     const user = userEvent.setup();

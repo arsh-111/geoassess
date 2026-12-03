@@ -12,11 +12,13 @@ import { scaleLinear, scaleUtc, type ScaleTime } from 'd3-scale';
 import { area, line } from 'd3-shape';
 import { AxisBottom, AxisLeft, ChartFrame, TimeCursor, type VizBaseProps } from './core';
 import {
+  applyGapMask,
   clampView,
   DAY,
   decimate,
   decimateBand,
   isFull,
+  maskRuns,
   outsideRuns,
   panBy,
   presetView,
@@ -59,6 +61,16 @@ export interface TsEvent {
   label: string;
 }
 
+/** A point at its own time (e.g. a hand-taken reading), drawn as a hollow marker. */
+export interface TsMarker {
+  id: string;
+  at: string;
+  value: number;
+  label: string;
+  /** Extra tooltip lines (reader, probe, notes). */
+  detail?: string[];
+}
+
 export interface TimeSeriesChartProps extends VizBaseProps {
   timestamps: string[];
   series: TsSeries[];
@@ -72,6 +84,15 @@ export interface TimeSeriesChartProps extends VizBaseProps {
   outsideOf?: string;
   alerts?: TsAlert[];
   events?: TsEvent[];
+  /**
+   * True where a bin lies inside a long gap (Series.gap_mask). Those bins are drawn as a gap
+   * (line break + shaded column), never interpolated. Expected series are not masked.
+   */
+  gapMask?: (boolean | null)[] | null;
+  /** Point markers at their own times (manual readings). */
+  markers?: TsMarker[];
+  /** Known instrument changes (certificate / probe changes): labelled dashed lines. */
+  changes?: TsEvent[];
   /** Initial zoom window (ms). Ignored when linked to a shared zoom that is already set. */
   initialRange?: Range | null;
   /** Share zoom with other charts through TimeDomainContext (when it offers a zoom channel). */
@@ -96,7 +117,8 @@ const PRESETS: { label: string; days: number | null }[] = [
   { label: 'All', days: null },
 ];
 
-type LayerKey = 'band' | 'outside' | 'alerts' | 'events';
+type LayerKey = 'band' | 'outside' | 'alerts' | 'events' | 'gaps' | 'markers' | 'changes';
+export const CHANGE_LABEL = 'known instrument change';
 
 function seriesColor(s: TsSeries, i: number) {
   if (s.role === 'expected') return 'var(--viz-neutral)';
@@ -146,13 +168,16 @@ function useView(full: Range, linked: boolean, initial: Range | null | undefined
  */
 export function TimeSeriesChart({
   timestamps,
-  series,
+  series: seriesIn,
   unit = '',
   band,
   residual,
   outsideOf,
   alerts = [],
   events = [],
+  gapMask,
+  markers = [],
+  changes = [],
   initialRange,
   linkZoom = false,
   presets = true,
@@ -164,6 +189,16 @@ export function TimeSeriesChart({
   ...base
 }: TimeSeriesChartProps) {
   const height = base.height ?? 220;
+  const series = useMemo(
+    () =>
+      gapMask
+        ? seriesIn.map((s) =>
+            s.role === 'expected' ? s : { ...s, values: applyGapMask(s.values, gapMask) },
+          )
+        : seriesIn,
+    [seriesIn, gapMask],
+  );
+  const gaps = useMemo(() => (gapMask ? maskRuns(gapMask) : []), [gapMask]);
   const t = useMemo(() => timestamps.map((s) => Date.parse(s)), [timestamps]);
   const full = useMemo<Range>(() => [t[0] ?? 0, t[t.length - 1] ?? 1], [t]);
   const [view, setView] = useView(full, linkZoom, initialRange);
@@ -200,6 +235,9 @@ export function TimeSeriesChart({
     outside: outside.length > 0 && !hidden.has('outside'),
     alerts: alerts.length > 0 && !hidden.has('alerts'),
     events: events.length > 0 && !hidden.has('events'),
+    gaps: gaps.length > 0 && !hidden.has('gaps'),
+    markers: markers.length > 0 && !hidden.has('markers'),
+    changes: changes.length > 0 && !hidden.has('changes'),
   };
 
   // The "Show data" table is only built when asked for (it is a full copy of the data).
@@ -327,6 +365,30 @@ export function TimeSeriesChart({
                 <rect x="8" y="2" width="7" height="6" className="ts-alert is-ALERT" />
               </svg>,
             )}
+          {gaps.length > 0 &&
+            legendBtn(
+              'gaps',
+              `gap (${gaps.length})`,
+              <svg width="16" height="10" aria-hidden="true">
+                <rect x="1" y="0.5" width="14" height="9" className="ts-gap ts-gap-swatch" />
+              </svg>,
+            )}
+          {markers.length > 0 &&
+            legendBtn(
+              'markers',
+              `manual readings (${markers.length})`,
+              <svg width="16" height="10" aria-hidden="true">
+                <circle cx="8" cy="5" r="3.5" className="ts-marker" />
+              </svg>,
+            )}
+          {changes.length > 0 &&
+            legendBtn(
+              'changes',
+              `${CHANGE_LABEL} (${changes.length})`,
+              <svg width="16" height="10" aria-hidden="true">
+                <line x1="8" x2="8" y1="0" y2="10" className="ts-change-swatch" />
+              </svg>,
+            )}
           {events.length > 0 &&
             legendBtn(
               'events',
@@ -362,6 +424,9 @@ export function TimeSeriesChart({
           alerts={layers.alerts ? alerts : []}
           laneReserved={alerts.length > 0}
           events={layers.events ? events : []}
+          gaps={layers.gaps ? gaps : []}
+          markers={layers.markers ? markers : []}
+          changes={layers.changes ? changes : []}
           overview={overview}
           label={base.ariaLabel ?? title ?? 'Time series'}
           onSelectTime={onSelectTime}
@@ -391,6 +456,9 @@ interface PlotProps {
   alerts: TsAlert[];
   laneReserved: boolean;
   events: TsEvent[];
+  gaps: [number, number][];
+  markers: TsMarker[];
+  changes: TsEvent[];
   overview: boolean;
   label: string;
   onSelectTime?: (iso: string) => void;
@@ -586,7 +654,11 @@ type LayerProps = PlotProps & {
   clipId: string;
 };
 
-function yDomain(p: Pick<PlotProps, 'series' | 'band'>, i0: number, i1: number): [number, number] {
+function yDomain(
+  p: Pick<PlotProps, 'series' | 'band' | 'markers'>,
+  i0: number,
+  i1: number,
+): [number, number] {
   let lo = Infinity;
   let hi = -Infinity;
   const take = (v: number | null | undefined) => {
@@ -600,6 +672,7 @@ function yDomain(p: Pick<PlotProps, 'series' | 'band'>, i0: number, i1: number):
       take(p.band.low[i]);
       take(p.band.high[i]);
     }
+  for (const m of p.markers) take(m.value);
   if (!Number.isFinite(lo)) return [0, 1];
   if (lo === hi) return [lo - 1, hi + 1];
   const pad = (hi - lo) * 0.06;
@@ -639,6 +712,26 @@ const Layers = memo(function Layers(p: LayerProps) {
         label={p.unit || undefined}
       />
       <g clipPath={clip}>
+        {p.gaps.map(([a, b]) => {
+          if (t[b]! < viewStart || t[a]! > viewEnd) return null;
+          const xa = x(t[a]!) - halfDay;
+          return (
+            <rect
+              key={`gap-${a}`}
+              className="ts-gap"
+              data-gap-start={fmtDate(t[a]!)}
+              data-gap-end={fmtDate(t[b]!)}
+              x={xa}
+              width={Math.max(2, x(t[b]!) + halfDay - xa)}
+              y={top}
+              height={Math.max(0, height - M.bottom - top)}
+            >
+              <title>
+                Gap {fmtDate(t[a]!)} – {fmtDate(t[b]!)}: no readings, not interpolated
+              </title>
+            </rect>
+          );
+        })}
         {p.outside.map(([a, b]) => {
           if (t[b]! < viewStart || t[a]! > viewEnd) return null;
           const xa = x(t[a]!) - halfDay;
@@ -668,6 +761,32 @@ const Layers = memo(function Layers(p: LayerProps) {
               style={{ stroke: seriesColor(s, i) }}
               d={mkLine(decimate(t, s.values, i0, i1, px, plotW)) ?? ''}
             />
+          );
+        })}
+        {p.changes.map((c) => {
+          const cx = x(Date.parse(c.at));
+          if (!Number.isFinite(cx)) return null;
+          const right = cx > w * 0.6;
+          return (
+            <g key={c.id} className="ts-change" data-at={fmtDate(c.at)}>
+              <line x1={cx} x2={cx} y1={top} y2={height - M.bottom} />
+              <text x={right ? cx - 4 : cx + 4} y={top + 10} textAnchor={right ? 'end' : 'start'}>
+                {CHANGE_LABEL}
+              </text>
+              <title>
+                {fmtDate(c.at)}: {c.label}
+              </title>
+            </g>
+          );
+        })}
+        {p.markers.map((m) => {
+          const mx = x(Date.parse(m.at));
+          if (!Number.isFinite(mx)) return null;
+          const head = `${fmtDate(m.at)} ${m.label}: ${fmt(m.value)}${p.unit ? ` ${p.unit}` : ''}`;
+          return (
+            <circle key={m.id} className="ts-marker" cx={mx} cy={y(m.value)} r={4}>
+              <title>{[head, ...(m.detail ?? [])].join(' · ')}</title>
+            </circle>
           );
         })}
         {p.events.map((e) => {
@@ -776,6 +895,9 @@ function Crosshair(
     (a) => Date.parse(a.start) <= ms && (a.end === null || Date.parse(a.end) >= ms),
   );
   const nearEvents = p.events.filter((e) => Math.abs(Date.parse(e.at) - ms) <= DAY);
+  const nearChanges = p.changes.filter((e) => Math.abs(Date.parse(e.at) - ms) <= DAY);
+  const nearMarkers = p.markers.filter((m) => Math.abs(Date.parse(m.at) - ms) <= DAY / 2);
+  const inGap = p.gaps.some(([a, b]) => i >= a && i <= b);
   const right = cx > w * 0.6;
   return (
     <>
@@ -842,6 +964,23 @@ function Crosshair(
         {activeAlerts.map((a) => (
           <div key={a.id} className={`ts-tip-row ts-tip-alert is-${a.level}`}>
             <span aria-hidden="true">{a.level === 'ALERT' ? '●' : '▲'}</span> {a.level}: {a.label}
+          </div>
+        ))}
+        {inGap && <div className="ts-tip-row muted">Gap: no readings (not interpolated)</div>}
+        {nearMarkers.map((m) => (
+          <div key={m.id} className="ts-tip-row">
+            <span aria-hidden="true">○</span> {m.label} <b className="mono">{fmt(m.value)}</b>
+            {u}
+            {(m.detail ?? []).map((d) => (
+              <div key={d} className="muted">
+                {d}
+              </div>
+            ))}
+          </div>
+        ))}
+        {nearChanges.map((c) => (
+          <div key={c.id} className="ts-tip-row">
+            <span aria-hidden="true">┆</span> {CHANGE_LABEL}: {c.label}
           </div>
         ))}
         {nearEvents.map((e) => (

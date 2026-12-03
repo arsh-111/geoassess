@@ -199,3 +199,38 @@ def fixed_holidays(index: pd.DatetimeIndex) -> list[pd.Timestamp]:
         for month, day in ((1, 1), (5, 1), (12, 25), (12, 26)):
             out.append(pd.Timestamp(year=year, month=month, day=day))
     return out
+
+
+def barometric_pressure(index: pd.DatetimeIndex, rng: np.random.Generator,
+                        rainfall: np.ndarray | None = None, *, mean: float = 101.0,
+                        seasonal_amplitude: float = 0.45, highest_doy: float = 196.0,
+                        synoptic_std: float = 0.9, synoptic_days: float = 3.5,
+                        semidiurnal: float = 0.12, diurnal: float = 0.05,
+                        storm_dip_kpa_per_mm: float = 0.02, storm_dip_max: float = 2.0
+                        ) -> np.ndarray:
+    """Station barometric pressure (kPa): seasonal term, synoptic weather systems, the
+    atmospheric tide and a pressure dip around heavy rain.
+
+    * seasonal: highest in (southern) winter, ``mean +- seasonal_amplitude``;
+    * synoptic: two cascaded AR(1) filters (a smooth AR(2)-like process) with a few days'
+      memory, scaled to ``synoptic_std`` (a highs-and-lows sequence of +-1-2 kPa over days);
+    * atmospheric tide: semidiurnal (peaks ~10:00 and ~22:00) plus a weak diurnal wave;
+    * storms: lows bring the rain, so a centred 48 h rain total lowers the pressure
+      (``storm_dip_kpa_per_mm`` per mm, at most ``storm_dip_max``).
+    """
+    n = len(index)
+    doy = index.day_of_year.to_numpy()
+    hour = index.hour.to_numpy() + index.minute.to_numpy() / 60.0
+    seasonal = seasonal_amplitude * np.cos(2 * np.pi * (doy - highest_doy) / 365.25)
+    phi = float(np.exp(-1.0 / (synoptic_days * 24.0 / 2.0)))
+    synoptic = lfilter([1.0], [1.0, -phi], lfilter([1.0], [1.0, -phi], rng.normal(0, 1, n)))
+    burn = min(n, int(synoptic_days * 24 * 4))      # drop the filters' start-up transient
+    std = float(np.std(synoptic[burn:])) if n - burn > 24 else float(np.std(synoptic)) or 1.0
+    synoptic = (synoptic - float(np.mean(synoptic))) * (synoptic_std / max(std, 1e-9))
+    tide = (semidiurnal * np.cos(2 * np.pi * (hour - 10.0) / 12.0)
+            + diurnal * np.cos(2 * np.pi * (hour - 6.0) / 24.0))
+    value = mean + seasonal + synoptic + tide
+    if rainfall is not None:
+        total_48h = np.convolve(np.asarray(rainfall, dtype=float), np.ones(48), mode="same")
+        value = value - np.minimum(storm_dip_kpa_per_mm * total_48h, storm_dip_max)
+    return value

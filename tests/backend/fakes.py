@@ -220,6 +220,85 @@ def list_templates() -> list[FakeTemplate]:
     return list(_TEMPLATES.values())
 
 
+# --------------------------------------------------------------------------- v0.6 reduction
+# A fake dam with reduction-layer instruments: BP-01 barometer, VW-01 vibrating-wire gauge
+# (raw digits, two linear certificates with a probe swap), IP-01 traversing inclinometer
+# (monthly surveys, shear zone at SHEAR_DEPTH) and manual dip readings on PZ-02.
+VW_G, VW_R0, VW_R0_NEW = -0.1, 9000.0, 9010.0
+PROBE_K, SHEAR_DEPTH = 25_000.0, 5.0
+IP_DEPTHS = [round(0.5 * i, 1) for i in range(1, 21)]          # 0.5 .. 10.0 m
+
+
+def profile_survey(ts, k: int, probe: str = "P-1") -> dict:
+    """Survey ``k`` months after the baseline: the interval at SHEAR_DEPTH moves 0.5 mm per
+    survey along A; checksums are a constant 20 units."""
+    n = len(IP_DEPTHS)
+    dev_mm = np.zeros(n)
+    dev_mm[IP_DEPTHS.index(SHEAR_DEPTH)] = 0.5 * k
+    diff = 2 * PROBE_K * (dev_mm / 1000.0) / 0.5           # R0 - R180 for that deviation
+    base = np.linspace(100.0, 300.0, n)
+    a0 = base + diff / 2 + 10.0
+    a180 = -base - diff / 2 + 10.0
+    b0 = np.full(n, 50.0) + 10.0
+    b180 = np.full(n, -50.0) + 10.0
+    return {"timestamp": pd.Timestamp(ts), "probe_serial": probe, "reader_id": "JS",
+            "depths": list(IP_DEPTHS), "a0": a0.round(3).tolist(),
+            "a180": a180.round(3).tolist(), "b0": b0.tolist(), "b180": b180.tolist(),
+            "notes": None}
+
+
+class ReductionTemplate(FakeTemplate):
+    def _definitions(self) -> list[SensorDefinition]:
+        defs = super()._definitions()
+        extra = [("VW-01", "vw_piezometer", "response", ("water_level",)),
+                 ("IP-01", "inclinometer_profile", "response", ("rainfall", "water_level"))]
+        for code, kind, role, drv in extra:
+            defs.append(SensorDefinition(code, kind, SENSOR_KINDS[kind]["unit"], role,
+                                         f"{SENSOR_KINDS[kind]['label']} {code}",
+                                         (5.0, -30.0, -8.0), "core", "structure", drv))
+        return defs
+
+    def generate(self, name, origin, seed, days=730, end=None) -> GeneratedAsset:
+        gen = super().generate(name, origin, seed, days, end)
+        index = pd.DatetimeIndex(gen.readings["WL-01"]["timestamp"])
+        n = len(index)
+        baro = 100.0 + 1.5 * np.sin(np.arange(n) * 2 * np.pi / (24 * 7))
+        gen.sensors.append(SensorDefinition("BP-01", "barometer", "kPa", "driver",
+                                            "Barometer BP-01", (0.0, -100.0, 0.0), "site",
+                                            "terrain", ()))
+        gen.readings["BP-01"] = pd.DataFrame({"timestamp": index, "value": baro.round(3)})
+        pressure = 50.0 + 0.5 * (gen.readings["WL-01"]["value"].to_numpy() - 100.0)
+        swap = index[n // 2]
+        r0 = np.where(index < swap, VW_R0, VW_R0_NEW)
+        digits = r0 + pressure / VW_G
+        gen.raw_units = {"VW-01": pd.DataFrame({"timestamp": index, "digits": digits.round(2),
+                                                "temperature_c": 15.0})}
+        gen.calibrations = {"VW-01": [
+            {"serial": "VW-A", "method": "linear", "coefficients": [VW_G],
+             "zero_reading": VW_R0, "valid_from": index[0], "valid_to": swap,
+             "source": "cert A"},
+            {"serial": "VW-B", "method": "linear", "coefficients": [VW_G],
+             "zero_reading": VW_R0_NEW, "valid_from": swap, "valid_to": None,
+             "source": "cert B (probe swap)"}]}
+        months = pd.date_range(index[0] + pd.Timedelta(hours=10), index[-1], freq="30D")
+        gen.profile_surveys = {"IP-01": [profile_survey(t, k, "P-1" if k < 6 else "P-2")
+                                         for k, t in enumerate(months)]}
+        times = [index[100] + pd.Timedelta(minutes=17), index[900] + pd.Timedelta(minutes=41),
+                 index[2000] + pd.Timedelta(minutes=5)]
+        gen.manual_readings = {"PZ-02": pd.DataFrame({
+            "timestamp": times, "value": [61.0, 62.5, 60.2], "reader_id": ["JS", "TO", "TO"],
+            "probe_serial": ["DIP-1", "DIP-1", "DIP-2"],
+            "notes": [None, "wet", "new dip meter"]})}
+        return gen
+
+
+_REDUCTION = {t: ReductionTemplate(t) for t in ASSET_TYPE_INFO}
+
+
+def get_reduction_template(asset_type: str) -> FakeTemplate:
+    return _REDUCTION[asset_type]
+
+
 # --------------------------------------------------------------------------- model library
 LIBRARY = [
     LibraryEntry(library_id="fake-crane", name="Tower crane", description="Test crane",

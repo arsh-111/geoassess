@@ -410,6 +410,9 @@ def create_asset(body: s.AssetCreate, asset_id: str | None = None,
         n_readings = 0
         if body.with_demo_data:
             n_readings = sensors.persist_generated(session, aid, gen.sensors, gen.readings)
+            from ..sensors import raw_service
+
+            n_readings += raw_service.persist_generated_extras(session, aid, gen)
             repo.add_events(session, [
                 GroundTruthEventRow(asset_id=aid, event_id=e.event_id, category=e.category,
                                     start=_aware(pd.Timestamp(e.start).to_pydatetime()),

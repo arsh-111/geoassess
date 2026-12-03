@@ -21,6 +21,13 @@ from sensorsense.contracts.schemas import SENSOR_CODE_PATTERN, BimModel
 from sensorsense.scenario.registry import get_template, list_templates
 
 HOURS = 730 * 24
+# v0.6: the dam carries three reduction-layer instruments (BP-01, IP-01, VW-01) on top of 18
+MAX_INSTRUMENTS = {"dam": 21}
+OPTIONAL_DRIVERS = {"barometric_pressure"}   # a barometer is extra to the asset type's drivers
+
+
+def is_profile(sensor) -> bool:
+    return SENSOR_KINDS[sensor.kind].get("data_type") == "profile"
 
 
 # --------------------------------------------------------------------------- registry
@@ -62,10 +69,11 @@ def test_deterministic_for_a_seed(asset_type):
 def test_instruments(asset_type):
     asset, _ = generated(asset_type)
     codes = [s.code for s in asset.sensors]
-    assert 10 <= len(codes) <= 18
+    assert 10 <= len(codes) <= MAX_INSTRUMENTS.get(asset_type, 18)
     assert len(set(codes)) == len(codes)
     allowed_drivers = set(ASSET_TYPE_INFO[asset_type]["drivers"])
-    assert set(asset.driver_sensors) == allowed_drivers
+    assert set(asset.driver_sensors) - OPTIONAL_DRIVERS == allowed_drivers
+    allowed_drivers |= OPTIONAL_DRIVERS
     for s in asset.sensors:
         assert re.match(SENSOR_CODE_PATTERN, s.code)
         assert s.kind in SENSOR_KINDS
@@ -82,6 +90,7 @@ def test_readings_hourly_two_years_no_nan_except_planned_gaps(asset_type):
     asset, _ = generated(asset_type)
     assert asset.readings.keys() == {s.code for s in asset.sensors}
     gap_text = " ".join(e.description for e in asset.events if e.category == "telemetry")
+    profile = {s.code for s in asset.sensors if is_profile(s)}
     full = None
     for code, frame in asset.readings.items():
         assert list(frame.columns) == ["timestamp", "value"]
@@ -90,6 +99,9 @@ def test_readings_hourly_two_years_no_nan_except_planned_gaps(asset_type):
         ts = pd.DatetimeIndex(frame["timestamp"])
         assert ts.is_monotonic_increasing and ts.is_unique
         assert ((ts - ts[0]) % pd.Timedelta(hours=1) == pd.Timedelta(0)).all()
+        if code in profile:   # survey dates only (irregular, about monthly)
+            assert len(frame) == len(asset.profile_surveys[code])
+            continue
         if len(frame) == HOURS:
             full = ts if full is None else full
         else:  # a planned telemetry gap: a few days at most, documented in an event
@@ -221,7 +233,7 @@ def test_dam_template_matches_reference_scenario():
     asset, _ = generated("dam")
     for code in ("RL-01", "PZ-03", "GN-01"):
         pd.testing.assert_frame_equal(asset.readings[code], sc.frame(code))
-    assert {e.event_id for e in asset.events} == {e.event_id for e in sc.events}
+    assert {e.event_id for e in asset.events} == {e.event_id for e in sc.events} | {"EV-SWAP"}
 
 
 def test_legacy_entry_points_removed():

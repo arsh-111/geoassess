@@ -1,117 +1,102 @@
 # SensorSense
 
-[![CI](https://github.com/<your-username>/sensorsense/actions/workflows/ci.yml/badge.svg)](https://github.com/<your-username>/sensorsense/actions)
+<!-- TODO(ci-badge): add a CI status badge once the repository has a public home, e.g.
+     [![CI](https://github.com/OWNER/sensorsense/actions/workflows/ci.yml/badge.svg)](…) -->
 
-**Dam safety monitoring: analytics, root cause analysis, a BIM + CesiumJS 3D viewer, and an
-agentic RAG assistant exposed over REST and MCP.**
+**Version 0.5.0** · Geotechnical and structural monitoring for dams, open-pit mines, lake
+embankments, metro stations and airports.
 
-A dam carries piezometers, seepage weirs, inclinometers, GNSS and joint meters. Their readings
-swing with the reservoir, the rain and the seasons, so the hard part of surveillance is not
-reading the numbers. It is telling an engineer *what the loads cannot explain*, *when it
-started*, *whether the instrument itself is lying*, and *what most likely caused it*.
-SensorSense does that, and validates each step against a synthetic dam whose truth is known.
+SensorSense answers the questions a monitoring engineer asks every day: *is this asset behaving as
+usual?*, *if not, where, since when and what changed physically?*, *is it the structure, the
+environment, or the instrument itself?*, and *what should I check in the field?* It does this with a
+3D BIM view, per-instrument analytics, root-cause analysis and an asset-wide behavioural early
+warning that explains itself in plain engineering language.
 
-```
- scenario/ (synthetic dam: drivers -> instrument physics -> injected incidents = ground truth)
-      |
-   data.py  <- or SENSOR_DATA_DIR=<folder of real CSVs>
-      |
- analytics/  lag · baseline (HST) · changepoint (PELT) · hysteresis · conformal (CQR) ·
-             quality · health · rca
-      |
-   tools.py  (one validated tool layer)
-   /    |     \
- REST  MCP   agent (LLM tool loop, or offline router)      bim/ -> web/ (CesiumJS viewer)
-```
+For the full description (problem, features, architecture, API surface, technology), see
+[`PROJECT.md`](PROJECT.md).
 
-## What it does
+## At a glance
 
-| Capability | Module | How | Validated result (synthetic) |
+| | |
+|---|---|
+| Asset types | dam, open-pit mine, lake site, metro station, airport (one synthetic demo asset each) |
+| Demo instruments | dam 18 (15 response, 3 drivers), mine 18 (14 + 4), lake 16 (13 + 3), metro 17 (13 + 4), airport 16 (12 + 4) |
+| Demo data | 2 years hourly per asset, 6–7 injected events each (structural incidents, instrument and telemetry faults, and one environmental extreme that must not be flagged) |
+| Backend | Python 3.11/3.12, FastAPI, SQLAlchemy 2.0 + Alembic, pandas / NumPy / SciPy / scikit-learn / LightGBM |
+| Frontend | React 18 + TypeScript, CesiumJS 1.124 via Resium, TanStack Query, Zustand, D3 |
+| API | 35 operations under `/api/v1`, contract-first (`contracts/openapi.json`), RFC 7807 errors |
+| Tests | 409 Python tests pass (+1 known xfail), 123 frontend tests |
+
+## Headline results
+
+These come from a fresh `python -m sensorsense.validation --no-grid` run (2026-11-30). Rules were
+tuned on seed 7 only; seeds 11 and 23 are held out and were evaluated, not tuned on. Full report:
+[`eval/analytics_report.md`](eval/analytics_report.md).
+
+| Asset | RCA correct, dev seed 7 | RCA correct, held-out seeds 11 / 23 | Forecast 90 % interval coverage |
 |---|---|---|---|
-| **Lag analysis** | `analytics/lag.py` | Response lag to rainfall, reservoir and temperature with **CCF, DTW, Granger and LightGBM**. A lag is accepted only when ≥ 3 of 4 methods agree; otherwise *inconclusive*. Rain effects are regressed out before reservoir lags (rain drives both). | **14/16** lags correct, 1 abstention, 1 wrong |
-| **Driver-corrected baseline** | `analytics/baseline.py` | HST model (hydrostatic + seasonal + time) plus antecedent rainfall, fitted on a reference year. Terms chosen per instrument physics. | R² 0.80–1.00 on the reference year |
-| **Changepoints** | `analytics/changepoint.py` | **PELT** with O(1) segment costs, BIC-scaled penalty, autocorrelation-corrected significance, and a *rate* mode that stops cumulative signals over-segmenting into staircases. | Identical to exact optimal partitioning; logger-offset date found to the day |
-| **Hysteresis** | `analytics/hysteresis.py` | Zig-zag turning points → load cycles → **30 metrics**: energy, stiffness, damping, reversals, backbone, ratcheting, loop shape, phase lag. | Separates true backlash hysteresis from viscous lag |
-| **Uncertainty** | `analytics/conformal.py` | **CQR** (LightGBM quantiles + conformal calibration), per horizon, with **adaptive conformal inference** for non-stationary data. | **0.903** mean coverage vs 0.90 target (raw quantile regression: 0.68) |
-| **Data quality** | `analytics/quality.py` | Gaps, stuck values, isolated spikes, persistent steps, physical range, aware of the instrument type. | All injected faults found; no false faults on the rain gauge |
-| **Root cause analysis** | `analytics/rca.py` | Evidence (load attribution, onset, quality, spatial corroboration, physical signatures such as *pressure up + seepage down*) scores a catalogue of 8 hypotheses. Every point of every score traces to a finding. | **12/12** on the development seed, **34/36** on held-out seeds |
-| **BIM + 3D viewer** | `bim/`, `web/` | IFC-style element model (IFC classes, GlobalIds, property sets, meshes) generated from the same layout the simulator uses, rendered in **CesiumJS** with a time slider, x-ray mode and per-instrument analytics. | – |
-| **Agents** | `mcp_server.py`, `agent.py` | **FastMCP** server so LLM agents (Claude Desktop / Code) can query everything; built-in agent with an LLM tool loop or a deterministic offline router. | – |
-| **Agentic RAG** | `research/` | LangGraph + Qdrant over the runbooks: cited answers or explicit abstention, with a regression-gated evaluation suite. | See *Agentic RAG* below |
+| dam | 15/15 | 15/15 / 14/15 | 0.91 |
+| mine | 13/14 | 13/14 / 13/14 | 0.90 |
+| lake | 11/13 | 12/13 / 11/13 | 0.88 |
+| metro station | 10/13 | 11/13 / 10/13 | 0.91 |
+| airport | 10/12 | 10/12 / 12/12 | 0.90 |
+| **total** | **59/67** | **61/67 / 60/67 (121/134)** | |
 
-Full numbers: [`eval/analytics_report.md`](eval/analytics_report.md) (regenerate with
-`python -m sensorsense.validation`).
+**Behavioural findings on structural incidents:**
 
-## The synthetic dam
+| Data | Found within 90 days | Found within 30 days | Median delay |
+|---|---|---|---|
+| Dev seed 7 | 8 of 9 | 6 of 9 | 24 days |
+| Held-out seeds | 15 of 18 | 13 of 18 | 23 days |
 
-`src/sensorsense/scenario/` builds two years of hourly data for a fictitious 45 m, 420 m long
-earthfill dam. The data comes from physics-style models, not random curves:
+Every found incident is placed in the right zone. These findings explain *what changed and where*
+well, but they usually come **after** the per-sensor health alert. They are not yet an early
+warning (see the caveats below).
 
-- **Drivers** (`drivers.py`): storm-based monsoon rainfall; air temperature with seasonal,
-  diurnal and weather components; and a reservoir level computed from a **daily water balance**
-  (catchment runoff routing, rule-curve releases, irrigation campaigns, spillway).
-- **Instruments** (`sensors.py`): 12 response instruments react to the drivers through delayed
-  exponential kernels (the delay is the ground-truth lag), with backlash hysteresis for the
-  GNSS and the joint meter, creep, physical limits and drifting measurement noise.
-- **Incidents** (`events.py`), each recording the RCA answer it expects:
+## Run it
 
-| Event | What happens | Expected RCA |
-|---|---|---|
-| Toe-drain clogging (structural) | PZ-03 rises, PZ-04 echoes it, SW-01 seepage falls, IN-02 slope creep accelerates | drain blockage, pore-pressure-driven movement |
-| Logger swap with wrong zero | +6 kPa step on PZ-05 only | calibration offset |
-| Stuck probe | SM-02 repeats its last value | stuck sensor |
-| Radio interference | three corrupt readings on IN-01 | telemetry spikes |
-| 180 mm / 24 h storm | everything responds, then recovers | *nothing*: must not raise alarms |
-| Receiver outage | GN-01 missing for 2 days | analytics must cope with gaps |
-
-## The 3D viewer (BIM + CesiumJS)
-
-```bash
-PYTHONPATH=src uvicorn sensorsense.api:app      # then open http://localhost:8000/
-```
-
-- The dam body, clay core, terrain, toe drain, seepage weir, spillway, intake tower and
-  weather mast are BIM elements. Click one to see its IFC class, GlobalId and properties.
-- Instruments are `IfcSensor` elements at their true positions inside the embankment (x-ray
-  mode makes the fill translucent). Colours show status on the selected date.
-- **Drag the time slider or press ▶** to replay two years: the reservoir rises and falls, and
-  PZ-03 turns amber then red as the drain clogs while SW-01 seepage drops.
-- Click an instrument for tabs: **Overview** (reading vs load-based expectation with PELT
-  changepoints), **Root cause**, **Lag**, **Hysteresis** (loop plot + 30 metrics),
-  **Forecast** (conformal interval) and **Data quality**.
-- Ask questions in plain English in the panel: *"Why is PZ-03 in alert?"*
-
-The viewer loads CesiumJS and Chart.js from public CDNs and needs no Cesium ion token. To use a
-real BIM model, export IFC from the design tool and convert it to glTF or 3D Tiles (IfcOpenShell,
-Cesium ion). Instrument records already carry the `host_global_id` needed to link them.
-
-## Quick start
-
-```bash
-git clone https://github.com/<your-username>/sensorsense && cd sensorsense
-python -m venv .venv            # Python 3.11 or 3.12 (on Windows: py -3.12 -m venv .venv)
-source .venv/bin/activate       # Windows PowerShell: .\.venv\Scripts\Activate.ps1
-                                # (if blocked: Set-ExecutionPolicy -ExecutionPolicy RemoteSigned -Scope CurrentUser)
+```powershell
+py -3.12 -m venv .venv; .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-PYTHONPATH=src uvicorn sensorsense.api:app --reload
+cd frontend; npm install; cd ..
+
+# backend on :8000: creates data\sensorsense.db, migrates, seeds the 5 demo assets
+$env:PYTHONPATH = "src"; $env:PYTHONUTF8 = "1"
+uvicorn sensorsense.api:app --port 8000
+
+# frontend on :5173 (proxies /api to :8000)
+cd frontend; npm run dev          # or `npm run dev:mock`, which needs no backend
 ```
 
-On Windows PowerShell set the path with `$env:PYTHONPATH="src"` instead of the `PYTHONPATH=src`
-prefix.
+For a single server, run `npm run build` in `frontend/` and open http://localhost:8000. API docs are
+at http://localhost:8000/docs. Docker: `docker compose up` (includes a Qdrant server).
 
-```bash
-curl localhost:8000/fleet/status
-curl localhost:8000/sensors/PZ-03/rca
-curl "localhost:8000/sensors/PZ-05/lag?driver=rainfall"
-curl "localhost:8000/sensors/GN-01/hysteresis?load=reservoir"
-curl localhost:8000/sensors/PZ-03/forecast
-curl -X POST localhost:8000/ask -H 'content-type: application/json' \
-     -d '{"question": "Why is PZ-03 in alert?"}'
-```
+**Settings:**
 
-API docs are at http://localhost:8000/docs. For Docker, run
-`docker build -t sensorsense . && docker run -p 8000:8000 sensorsense`, or `docker compose up`
-to include a Qdrant server.
+| Setting | Purpose |
+|---|---|
+| `DATABASE_URL` | Database (default SQLite `data/sensorsense.db`; PostgreSQL supported) |
+| `SENSORSENSE_MODEL_DIR` | Where fitted models are stored (default `data/models`) |
+| `SENSORSENSE_SCHEDULER=0` | Turn off the background evaluator |
+| `SENSORSENSE_EVAL_INTERVAL_MIN` | How often the background evaluator runs |
+
+On Windows, SQLAlchemy is pinned to 2.0.x: 2.1 always loads compiled modules, which Application
+Control policies can block. If any import fails with "An Application Control policy has blocked
+this file", try a patch upgrade of that package. numpy 2.5.4 was blocked on 2026-12-03 and 2.5.5
+works.
+
+## Using the app
+
+1. Pick an asset in the gallery.
+2. **Monitor** shows the current state with one status card and the items that need attention.
+3. **Investigate** opens one focused panel per sensor or finding:
+   - **Why**;
+   - **What to check**;
+   - the zoomable reading-vs-expected chart;
+   - **More analysis**: root cause, lag, hysteresis, forecast, data quality and models.
+4. **Replay** steps through time with jump-to-event controls and **Back to now**.
+5. **View tools** has section planes, the underground view, vertical exaggeration and camera
+   presets.
 
 ## MCP server
 
@@ -120,68 +105,41 @@ pip install -r requirements-extras.txt
 PYTHONPATH=src python -m sensorsense.mcp_server
 ```
 
-```json
-{ "mcpServers": { "sensorsense": {
-    "command": "python", "args": ["-m", "sensorsense.mcp_server"],
-    "env": { "PYTHONPATH": "/absolute/path/to/sensorsense/src" } } } }
-```
-
-Tools: `fleet_status`, `health_check`, `root_cause_analysis`, `analyze_lag`,
-`detect_changepoints`, `analyze_hysteresis`, `forecast`, `check_data_quality`, `research`,
-`search_knowledge`, `list_sensors`.
-
-## Using real data
-
-Set `SENSOR_DATA_DIR` to a folder of `<SENSOR_ID>.csv` files (`timestamp,value`). A file
-replaces the simulator for that instrument, and the drivers `RG-01` (rain, mm/h), `RL-01`
-(reservoir, m) and `AT-01` (air temperature) can be replaced the same way. For a different dam,
-edit the instrument catalogue (`scenario/sensors.py`: type, unit, which drivers it responds to,
-alert level) and the layout (`scenario/layout.py`: geometry, positions, zones, site origin).
-
-## Agentic RAG
-
-`POST /research` (also the `research` MCP tool) answers engineering questions from the
-runbooks in `knowledge/` with citations, or abstains. It uses a LangGraph pipeline
-(analyze → retrieve → grade → rewrite/generate → verify/abstain) over Qdrant. The RCA engine
-cites the same runbooks; `knowledge/root_cause_signatures.md` describes each hypothesis.
-
-```bash
-PYTHONPATH=src python -m sensorsense.research.evaluation --check    # exit 1 on regression
-```
-
-On the 17-question dev set the agentic graph scores context precision 0.95, recall 1.00,
-faithfulness 1.00 and abstention accuracy 1.00. The set is small and hand-written, so treat
-these as smoke tests (details in `eval/report.md`).
+Tools:
+- assets: `list_assets`, `list_sensors`, `asset_status`;
+- per sensor: `health_check`, `root_cause_analysis`, `analyze_lag`, `detect_changepoints`,
+  `analyze_hysteresis`, `forecast`, `check_data_quality`, `analysis_synthesis`;
+- asset-wide: `alert_history`, `behaviour_assessment`;
+- knowledge: `research`, `search_knowledge`.
 
 ## Develop and validate
 
 ```bash
 pip install -r requirements-dev.txt
-ruff check . && pytest -q                      # 63 tests, ~15 s
-PYTHONPATH=src python -m sensorsense.validation # full report incl. CQR and held-out seeds (~3 min)
+ruff check . && pytest tests                         # 409 passed, 1 xfailed
+cd frontend && npm test -- --run                     # 123 passed
+PYTHONPATH=src python -m sensorsense.validation      # writes eval/analytics_report.md
+python scripts/export_contract.py --check            # contract is up to date
 ```
+
+The project is built by a coordinated agent team. See `coordination/` (ownership, status,
+requests) and `.claude/skills/`.
 
 ## Honest caveats
 
-- **Synthetic validation is necessary, not sufficient.** The scenario is physically motivated
-  but simpler than a real dam. Settings were chosen while looking at seed 7. Seeds 11, 23 and 42
-  were evaluated once and not tuned on: RCA scored 34/36 there, with two false alarms, both
-  listed in the report. Real-site validation is the next step.
-- **The RCA rules were designed alongside the scenario.** They encode standard surveillance
-  reasoning, but their weights are hand-set. They are transparent and auditable, not learned.
-- **Known lag failure:** SM-01 vs temperature reports a confident 0 h (true ≈ 48 h at daily
-  resolution). Soil-moisture saturation makes the rain response non-linear, and rain cooling
-  ties that non-linearity to temperature: a real confounding trap that the consensus rule does
-  not catch.
-- **PELT speed-up is modest here (≈ 1–2.5×)** because both PELT and the exact reference run as
-  vectorised Python. Large speed-ups need a compiled inner loop.
-- **Conformal coverage is an empirical result, not a guarantee, on time series.** Split CQR
-  under-covered (≈ 0.80) when the test period differed from calibration; adaptive conformal
-  inference restored ≈ 0.90 with wider intervals.
-- **Hysteresis needs cycles.** Two years give only 2–5 reservoir cycles, so trend metrics such
-  as stiffness change per cycle rest on very few points.
-- Statistical checks assist engineers and do not replace them. Thresholds must be calibrated
-  per instrument against the site's design criteria.
+- **Synthetic validation is necessary, not sufficient.** The scenarios are physically motivated but
+  simpler than real sites. Rules were set on seed 7; seeds 11 and 23 were evaluated once.
+- **The RCA rules were designed alongside the scenarios.** They encode standard surveillance
+  reasoning with hand-set weights: transparent and auditable, not learned. An independent blind
+  evaluation is planned for v0.6.
+- **Behavioural findings are late.** Median delay is about 24 days after onset, and dam drain
+  blockage findings come about 2 months late. The per-sensor baseline still uses an in-sample sigma
+  and does not adapt to regime changes such as the end of excavation.
+- **Some lag estimates are wrong or abstain.** For example, the soil-moisture vs temperature lag is
+  confounded by rainfall cooling. The per-asset lag accuracy is in the report.
+- **Conformal coverage is empirical, not guaranteed, on time series.** It is 0.88–0.91 here.
+- **Real-site use needs per-instrument calibration** against the site's design criteria. Statistical
+  checks assist engineers and do not replace them.
 
 ## License
 

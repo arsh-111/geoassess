@@ -74,6 +74,17 @@ export type ModelArtifactStatus = S['ModelArtifact']['status'];
 export type ModelStoreSummary = S['ModelStoreSummary'];
 export type RetrainRequest = S['RetrainRequest'];
 export type RetrainResult = S['RetrainResult'];
+// v0.6 reduction layer
+export type ReadingLayer = NonNullable<S['Series']['layer']>;
+export type Provenance = S['Provenance'];
+export type InclinometerProfile = S['InclinometerProfile'];
+export type ReducedSurvey = S['ReducedSurvey'];
+export type ShearZone = S['ShearZone'];
+export type Calibration = S['Calibration'];
+export type CalibrationCreate = S['CalibrationCreate'];
+export type ManualReading = S['ManualReading'];
+export type IngestResult = S['IngestResult'];
+export type SensorDataType = NonNullable<S['Sensor']['data_type']>;
 export type { paths, components };
 
 export const ASSET_TYPES: AssetType[] = ['dam', 'mine', 'lake', 'metro_station', 'airport'];
@@ -83,5 +94,6 @@ export const DRIVERS: Driver[] = [
   'temperature',
   'excavation',
   'traffic',
+  'barometric_pressure',
 ];
 export const STATUS_ORDER: Record<Status, number> = { ALERT: 0, WATCH: 1, UNKNOWN: 2, OK: 3 };

@@ -19,6 +19,13 @@ Generated from `src/sensorsense/contracts/` by `scripts/export_contract.py`. Err
 | sensors | DELETE | `/api/v1/assets/{asset_id}/sensors/{code}` | - | 204 | 404, 409 |
 | sensors | GET | `/api/v1/assets/{asset_id}/sensors/{code}/readings` | Series | 200 | 404, 422 |
 | sensors | POST | `/api/v1/assets/{asset_id}/sensors/{code}/readings` | IngestResult | 200 | 404, 422 |
+| sensors | POST | `/api/v1/assets/{asset_id}/sensors/{code}/readings/raw` | IngestResult | 200 | 404, 422 |
+| sensors | GET | `/api/v1/assets/{asset_id}/sensors/{code}/readings/manual` | list[ManualReading] | 200 | 404, 422 |
+| sensors | POST | `/api/v1/assets/{asset_id}/sensors/{code}/readings/manual` | IngestResult | 200 | 404, 422 |
+| sensors | POST | `/api/v1/assets/{asset_id}/sensors/{code}/readings/profile` | IngestResult | 200 | 404, 422 |
+| sensors | GET | `/api/v1/assets/{asset_id}/sensors/{code}/profile` | InclinometerProfile | 200 | 404, 422 |
+| sensors | GET | `/api/v1/assets/{asset_id}/sensors/{code}/calibrations` | list[Calibration] | 200 | 404 |
+| sensors | POST | `/api/v1/assets/{asset_id}/sensors/{code}/calibrations` | Calibration | 201 | 404, 409, 422 |
 | analytics | GET | `/api/v1/assets/{asset_id}/status` | AssetStatus | 200 | 404 |
 | analytics | GET | `/api/v1/assets/{asset_id}/timeline` | Timeline | 200 | 404 |
 | analytics | GET | `/api/v1/assets/{asset_id}/sensors/{code}/health` | Health | 200 | 404, 422 |

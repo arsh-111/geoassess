@@ -455,6 +455,111 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/assets/{asset_id}/sensors/{code}/envelope': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Design-predicted envelope of an instrument (404 if none) */
+    get: operations['get_envelope'];
+    /** Import or replace the design envelope (audited) */
+    put: operations['put_envelope'];
+    post?: never;
+    /** Remove the design envelope (audited) */
+    delete: operations['delete_envelope'];
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/assets/{asset_id}/sensors/{code}/tarp': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** TARP levels of an instrument (404 if none) */
+    get: operations['get_tarp_plan'];
+    /** Define or replace the TARP levels (versioned, audited) */
+    put: operations['put_tarp_plan'];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/assets/{asset_id}/sensors/{code}/tarp/status': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Design signal: current TARP level, envelope position and crossing history (independent of the statistical health signal) */
+    get: operations['get_tarp_status'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/assets/{asset_id}/escalations': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Escalations created by TARP crossings */
+    get: operations['list_escalations'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/assets/{asset_id}/escalations/{escalation_id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Acknowledge, record an action, add a note or close an escalation (audited) */
+    post: operations['update_escalation'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/assets/{asset_id}/audit': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Append-only audit log of the asset (newest first) */
+    get: operations['list_audit_events'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/assets/{asset_id}/models': {
     parameters: {
       query?: never;
@@ -851,6 +956,44 @@ export interface components {
       description?: string | null;
       location?: components['schemas']['GeoPoint'] | null;
     };
+    /** AuditEvent */
+    AuditEvent: {
+      /** Id */
+      id: number;
+      /**
+       * At
+       * Format: date-time
+       */
+      at: string;
+      /** Actor */
+      actor: string;
+      /** Action */
+      action: string;
+      /** Entity Type */
+      entity_type: string;
+      /** Entity Id */
+      entity_id: string;
+      /** Before */
+      before?: {
+        [key: string]: unknown;
+      } | null;
+      /** After */
+      after?: {
+        [key: string]: unknown;
+      } | null;
+      /**
+       * Note
+       * @default
+       */
+      note?: string;
+    };
+    /** AuditPage */
+    AuditPage: {
+      /** Items */
+      items: components['schemas']['AuditEvent'][];
+      /** Total */
+      total: number;
+    };
     /** BehaviourAssessment */
     BehaviourAssessment: {
       /** Asset Id */
@@ -1183,6 +1326,66 @@ export interface components {
       /** Threshold */
       threshold: number;
     };
+    /** DesignEnvelope */
+    DesignEnvelope: {
+      /**
+       * Basis
+       * @enum {string}
+       */
+      basis: 'time' | 'load';
+      /** Load Driver */
+      load_driver?:
+        | (
+            | 'rainfall'
+            | 'water_level'
+            | 'temperature'
+            | 'excavation'
+            | 'traffic'
+            | 'barometric_pressure'
+          )
+        | null;
+      /** Points */
+      points: components['schemas']['EnvelopePoint'][];
+      /** Source */
+      source: string;
+      /** Id */
+      id: string;
+      /** Sensor Code */
+      sensor_code: string;
+      /**
+       * Imported At
+       * Format: date-time
+       */
+      imported_at: string;
+      /** Imported By */
+      imported_by: string;
+    };
+    /**
+     * DesignEnvelopeCreate
+     * @description Design-predicted behaviour of one instrument (e.g. from FEM output).
+     */
+    DesignEnvelopeCreate: {
+      /**
+       * Basis
+       * @enum {string}
+       */
+      basis: 'time' | 'load';
+      /** Load Driver */
+      load_driver?:
+        | (
+            | 'rainfall'
+            | 'water_level'
+            | 'temperature'
+            | 'excavation'
+            | 'traffic'
+            | 'barometric_pressure'
+          )
+        | null;
+      /** Points */
+      points: components['schemas']['EnvelopePoint'][];
+      /** Source */
+      source: string;
+    };
     /** EarlyWarning */
     EarlyWarning: {
       /** Id */
@@ -1218,6 +1421,96 @@ export interface components {
       y: number;
       /** Cluster */
       cluster: number | null;
+    };
+    /** EnvelopePoint */
+    EnvelopePoint: {
+      /** X */
+      x: number | string;
+      /** Expected */
+      expected: number;
+      /** Lower */
+      lower: number;
+      /** Upper */
+      upper: number;
+    };
+    /** Escalation */
+    Escalation: {
+      /** Id */
+      id: string;
+      /** Asset Id */
+      asset_id: string;
+      /** Sensor Code */
+      sensor_code: string;
+      /** Level */
+      level: string;
+      /**
+       * Triggered At
+       * Format: date-time
+       */
+      triggered_at: string;
+      /** Required Actions */
+      required_actions: string[];
+      /** Assignee Role */
+      assignee_role: string;
+      /** Deadline */
+      deadline: string | null;
+      /**
+       * Status
+       * @enum {string}
+       */
+      status: 'open' | 'acknowledged' | 'actioned' | 'closed' | 'escalated';
+      /**
+       * Historical
+       * @default false
+       */
+      historical?: boolean;
+      /**
+       * History
+       * @default []
+       */
+      history?: components['schemas']['EscalationAction'][];
+    };
+    /** EscalationAction */
+    EscalationAction: {
+      /**
+       * At
+       * Format: date-time
+       */
+      at: string;
+      /** Actor */
+      actor: string;
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind:
+        | 'acknowledged'
+        | 'action'
+        | 'note'
+        | 'escalated'
+        | 'closed'
+        | 'notified'
+        | 'notify_failed';
+      /**
+       * Text
+       * @default
+       */
+      text?: string;
+    };
+    /** EscalationUpdate */
+    EscalationUpdate: {
+      /** Actor */
+      actor: string;
+      /**
+       * Action
+       * @enum {string}
+       */
+      action: 'acknowledge' | 'record_action' | 'note' | 'close';
+      /**
+       * Text
+       * @default
+       */
+      text?: string;
     };
     /**
      * EventMarker
@@ -1441,6 +1734,9 @@ export interface components {
       residual_z_30d?: number | null;
       /** Residual Sigma */
       residual_sigma?: number | null;
+      /** Statistical Signal */
+      statistical_signal?: ('OK' | 'WATCH' | 'ALERT' | 'UNKNOWN') | null;
+      design_signal?: components['schemas']['TarpStatus'] | null;
     } & {
       [key: string]: unknown;
     };
@@ -2328,6 +2624,144 @@ export interface components {
        * @default 0
        */
       UNKNOWN?: number;
+    };
+    /** TarpCrossing */
+    TarpCrossing: {
+      /**
+       * At
+       * Format: date-time
+       */
+      at: string;
+      /** From Level */
+      from_level: string;
+      /** To Level */
+      to_level: string;
+      /** Trigger */
+      trigger: string;
+      /** Value */
+      value?: number | null;
+      /**
+       * Data Quality Caveat
+       * @default false
+       */
+      data_quality_caveat?: boolean;
+    };
+    /** TarpLevelDef */
+    TarpLevelDef: {
+      /** Name */
+      name: string;
+      /** Rank */
+      rank: number;
+      /**
+       * Triggers
+       * @default []
+       */
+      triggers?: components['schemas']['TarpTrigger'][];
+      /**
+       * Required Actions
+       * @default []
+       */
+      required_actions?: string[];
+      /**
+       * Responsible Role
+       * @default
+       */
+      responsible_role?: string;
+      /** Response Time H */
+      response_time_h?: number | null;
+      /**
+       * Escalation Chain
+       * @default []
+       */
+      escalation_chain?: string[];
+    };
+    /** TarpPlan */
+    TarpPlan: {
+      /** Levels */
+      levels: components['schemas']['TarpLevelDef'][];
+      /**
+       * Source
+       * @default
+       */
+      source?: string;
+      /** Sensor Code */
+      sensor_code: string;
+      /** Version */
+      version: number;
+      /**
+       * Updated At
+       * Format: date-time
+       */
+      updated_at: string;
+      /** Updated By */
+      updated_by: string;
+    };
+    /** TarpPlanCreate */
+    TarpPlanCreate: {
+      /** Levels */
+      levels: components['schemas']['TarpLevelDef'][];
+      /**
+       * Source
+       * @default
+       */
+      source?: string;
+    };
+    /** TarpStatus */
+    TarpStatus: {
+      /** Sensor Code */
+      sensor_code: string;
+      /** Level */
+      level: string | null;
+      /** Rank */
+      rank: number | null;
+      /** Since */
+      since?: string | null;
+      /**
+       * Envelope
+       * @default none
+       * @enum {string}
+       */
+      envelope?: 'inside' | 'above' | 'below' | 'not_covered' | 'none';
+      /** Envelope Margin */
+      envelope_margin?: number | null;
+      /**
+       * Crossings
+       * @default []
+       */
+      crossings?: components['schemas']['TarpCrossing'][];
+      /**
+       * Levels
+       * @default []
+       */
+      levels?: string[];
+    };
+    /** TarpTrigger */
+    TarpTrigger: {
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: 'value' | 'rate';
+      /**
+       * Basis
+       * @default reading
+       * @enum {string}
+       */
+      basis?: 'reading' | 'envelope_margin';
+      /**
+       * Operator
+       * @enum {string}
+       */
+      operator: '>=' | '<=';
+      /** Threshold */
+      threshold: number;
+      /** Window Days */
+      window_days?: number | null;
+      /**
+       * Persistence Hours
+       * @default 0
+       */
+      persistence_hours?: number;
     };
     /**
      * Timeline
@@ -3951,6 +4385,417 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['BehaviourAssessment'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': unknown;
+          'application/json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': unknown;
+          'application/json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  get_envelope: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        asset_id: string;
+        code: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DesignEnvelope'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': unknown;
+          'application/json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  put_envelope: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        asset_id: string;
+        code: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['DesignEnvelopeCreate'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['DesignEnvelope'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': unknown;
+          'application/json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': unknown;
+          'application/json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  delete_envelope: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        asset_id: string;
+        code: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': unknown;
+          'application/json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  get_tarp_plan: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        asset_id: string;
+        code: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TarpPlan'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': unknown;
+          'application/json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['HTTPValidationError'];
+        };
+      };
+    };
+  };
+  put_tarp_plan: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        asset_id: string;
+        code: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['TarpPlanCreate'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TarpPlan'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': unknown;
+          'application/json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': unknown;
+          'application/json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  get_tarp_status: {
+    parameters: {
+      query?: {
+        since?: string | null;
+      };
+      header?: never;
+      path: {
+        asset_id: string;
+        code: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TarpStatus'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': unknown;
+          'application/json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': unknown;
+          'application/json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  list_escalations: {
+    parameters: {
+      query?: {
+        status?: string | null;
+        include_historical?: boolean;
+      };
+      header?: never;
+      path: {
+        asset_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Escalation'][];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': unknown;
+          'application/json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': unknown;
+          'application/json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  update_escalation: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        asset_id: string;
+        escalation_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['EscalationUpdate'];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Escalation'];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': unknown;
+          'application/json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Conflict */
+      409: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': unknown;
+          'application/json': components['schemas']['Problem'];
+        };
+      };
+      /** @description Unprocessable Entity */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/problem+json': unknown;
+          'application/json': components['schemas']['Problem'];
+        };
+      };
+    };
+  };
+  list_audit_events: {
+    parameters: {
+      query?: {
+        limit?: number;
+        offset?: number;
+        entity_type?: string | null;
+      };
+      header?: never;
+      path: {
+        asset_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['AuditPage'];
         };
       };
       /** @description Not Found */

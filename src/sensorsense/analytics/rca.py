@@ -28,6 +28,7 @@ import numpy as np
 import pandas as pd
 
 from ..contracts.catalog import RCA_HYPOTHESES
+from . import tarp
 from .accessor import AssetData
 from .changepoint import detect_changepoints
 from .health import RECENT_DAYS, WATCH_SIGMAS, assess, get_baseline
@@ -367,9 +368,25 @@ def gather_evidence(ad: AssetData, code: str) -> tuple[list[Evidence], dict]:
     # 4. Physical signatures between related instrument types and drivers.
     if anomalous and not q.get("flatline"):
         ev += _physical_signatures(ad, code, z, neighbours, stepped=bool(q.get("step")))
+    # 5. Design signal (v0.6 Phase 2): the TARP level is reported as context only. Its weights
+    # are empty, so it changes no hypothesis score in this phase.
+    ev += _design_tarp_evidence(ad, code, sp.unit)
     context = {"health": health, "attribution": attribution, "onset": onset,
                "neighbours": neighbours}
     return ev, context
+
+
+def _design_tarp_evidence(ad: AssetData, code: str, unit: str) -> list[Evidence]:
+    """"Design TARP Amber since ..." when the instrument has a TARP plan (no score weights)."""
+    if not tarp.plan_of(ad, code):
+        return []
+    status = tarp.tarp_status(ad, code)
+    line = tarp.evidence_line(status, unit)
+    if not line:
+        return []
+    return [Evidence("design_tarp", line, {},
+                     {"level": status["level"], "since": status["since"],
+                      "crossings": len(status["crossings"])})]
 
 
 EVIDENCE_ONLY = {"known_instrument_change"}

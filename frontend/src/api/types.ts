@@ -85,6 +85,23 @@ export type CalibrationCreate = S['CalibrationCreate'];
 export type ManualReading = S['ManualReading'];
 export type IngestResult = S['IngestResult'];
 export type SensorDataType = NonNullable<S['Sensor']['data_type']>;
+// v0.6 Phase 2: design envelopes, TARP, escalations, audit
+export type EnvelopePoint = S['EnvelopePoint'];
+export type DesignEnvelope = S['DesignEnvelope'];
+export type DesignEnvelopeCreate = S['DesignEnvelopeCreate'];
+export type TarpTrigger = S['TarpTrigger'];
+export type TarpLevelDef = S['TarpLevelDef'];
+export type TarpPlan = S['TarpPlan'];
+export type TarpPlanCreate = S['TarpPlanCreate'];
+export type TarpCrossing = S['TarpCrossing'];
+export type TarpStatus = S['TarpStatus'];
+export type EnvelopePosition = S['TarpStatus']['envelope'];
+export type EscalationAction = S['EscalationAction'];
+export type Escalation = S['Escalation'];
+export type EscalationState = S['Escalation']['status'];
+export type EscalationUpdate = S['EscalationUpdate'];
+export type AuditEvent = S['AuditEvent'];
+export type AuditPage = S['AuditPage'];
 export type { paths, components };
 
 export const ASSET_TYPES: AssetType[] = ['dam', 'mine', 'lake', 'metro_station', 'airport'];

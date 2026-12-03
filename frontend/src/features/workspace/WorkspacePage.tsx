@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useAsset, useAssetModel, useAssetStatus } from '../../api/hooks/assets';
 import { useTimeline } from '../../api/hooks/analytics';
+import { isOpenEscalation, useEscalations, useTarpStatuses } from '../../api/hooks/tarp';
 import { useReadingsMany, useSensors } from '../../api/hooks/sensors';
 import { EmptyState, ErrorBox, Skeleton } from '../../components/Feedback';
 import { AssistantBox } from '../assistant/AssistantBox';
@@ -256,7 +257,17 @@ export function WorkspacePage() {
 
   const sensorList = useMemo(() => sensors.data ?? [], [sensors.data]);
   const selected = sensorList.find((s) => s.code === selectedCode) ?? null;
-  const attention = useMemo(() => attentionOf(status.data, sensorList), [status.data, sensorList]);
+  const responseCodes = useMemo(
+    () => sensorList.filter((s) => s.role === 'response').map((s) => s.code),
+    [sensorList],
+  );
+  const design = useTarpStatuses(assetId, responseCodes);
+  const escalations = useEscalations(assetId);
+  const openEscalations = escalations.data?.filter(isOpenEscalation).length;
+  const attention = useMemo(
+    () => attentionOf(status.data, sensorList, design),
+    [status.data, sensorList, design],
+  );
 
   if (asset.isError) {
     return (
@@ -300,7 +311,12 @@ export function WorkspacePage() {
       Add an instrument by clicking its position on the model.
     </EmptyState>
   ) : (
-    <SensorList sensors={sensorList} selectedCode={selectedCode} onSelect={(c) => select(c)} />
+    <SensorList
+      sensors={sensorList}
+      design={design}
+      selectedCode={selectedCode}
+      onSelect={(c) => select(c)}
+    />
   );
 
   let panel: ReactNode = null;
@@ -466,6 +482,8 @@ export function WorkspacePage() {
                   loading={status.isPending && sensors.isPending}
                   onOpen={openFirst}
                   onShowAll={() => setMode('investigate')}
+                  openEscalations={openEscalations}
+                  onEscalations={() => setMode('investigate')}
                 />
               )}
               {model.data && (

@@ -25,6 +25,12 @@ import type {
   CalibrationCreate,
   IngestResult,
   ReadingLayer,
+  AuditEvent,
+  AuditPage,
+  DesignEnvelopeCreate,
+  Escalation,
+  EscalationUpdate,
+  TarpPlanCreate,
 } from '../api/types';
 import {
   assetTypes,
@@ -57,6 +63,7 @@ import {
   seedCalibrations,
   seedManualReadings,
 } from './reductionFixtures';
+import { seedTarp, statusOf } from './tarpFixtures';
 import { boxMesh, buildGlb, type GltfMesh } from '../features/viewer3d/gltf';
 
 const BASE = '*/api/v1';
@@ -90,6 +97,30 @@ let retrainJobs = new Map<
 /** A queued retrain finishes on this many GET /models polls (deterministic for tests). */
 const RETRAIN_POLLS = 2;
 
+/** v0.6 Phase 2 design signal per asset (seeded lazily). */
+let tarp = new Map<string, ReturnType<typeof seedTarp>>();
+
+function tarpOf(a: MockAsset) {
+  let t = tarp.get(a.detail.id);
+  if (!t) {
+    t = seedTarp(a.detail.id, a.sensors, a.detail.id === seeds[0]!.id);
+    tarp.set(a.detail.id, t);
+  }
+  return t;
+}
+
+function appendAudit(a: MockAsset, e: Omit<AuditEvent, 'id' | 'at'>) {
+  const t = tarpOf(a);
+  const id = t.audit.reduce((m, x) => Math.max(m, x.id), 0) + 1;
+  t.audit.push({ id, at: new Date().toISOString(), ...e });
+}
+
+/** Test hook: replace an asset's escalations. */
+export function setMockEscalations(assetId: string, list: Escalation[]) {
+  const a = db.get(assetId);
+  if (a) tarpOf(a).escalations = list;
+}
+
 export function resetMockDb(options: { latencyMs?: number } = {}) {
   latencyMs = options.latencyMs ?? 0;
   db = new Map(seeds.map((s, i) => [s.id, buildAsset(s, i)]));
@@ -98,6 +129,7 @@ export function resetMockDb(options: { latencyMs?: number } = {}) {
   modelStore = new Map();
   retrainJobs = new Map();
   calibrations = new Map();
+  tarp = new Map();
 }
 
 function calibrationsOf(a: MockAsset, code: string) {
@@ -594,6 +626,11 @@ export const handlers = [
       alert_level: s.alert_level,
       residual_z_30d: s.role === 'response' ? (s.status === 'ALERT' ? 3.6 : 0.4) : null,
       residual_sigma: s.role === 'response' ? 4 : null,
+      statistical_signal: s.status,
+      design_signal: (() => {
+        const t = tarpOf(a);
+        return statusOf(s.code, t.plans, t.crossings, t.envelopes);
+      })(),
     };
     return HttpResponse.json(body);
   }),
@@ -912,6 +949,193 @@ ${line}`
     return new HttpResponse(libraryGlb(id), {
       headers: { 'Content-Type': 'model/gltf-binary' },
     });
+  }),
+
+  // ---------------------------------------------------------------- design / TARP (v0.6)
+  http.get(`${BASE}/assets/:assetId/sensors/:code/envelope`, async ({ params }) => {
+    await wait();
+    const a = getAsset(params.assetId);
+    const s = a && getSensor(a, params.code);
+    if (!a || !s) return notFoundSensor(params.code);
+    const env = tarpOf(a).envelopes.get(s.code);
+    return env
+      ? HttpResponse.json(env)
+      : problem(404, 'Not Found', `No design envelope for ${s.code}.`);
+  }),
+
+  http.put(`${BASE}/assets/:assetId/sensors/:code/envelope`, async ({ params, request }) => {
+    await wait();
+    const a = getAsset(params.assetId);
+    const s = a && getSensor(a, params.code);
+    if (!a || !s) return notFoundSensor(params.code);
+    const body = (await request.json()) as DesignEnvelopeCreate;
+    if (!body.points || body.points.length < 2)
+      return validation([{ loc: ['body', 'points'], msg: 'At least 2 points are required' }]);
+    const t = tarpOf(a);
+    const before = t.envelopes.get(s.code);
+    const env = {
+      ...body,
+      id: `env-${s.code}`,
+      sensor_code: s.code,
+      imported_at: new Date().toISOString(),
+      imported_by: 'mock user',
+    };
+    t.envelopes.set(s.code, env);
+    appendAudit(a, {
+      actor: 'mock user',
+      action: before ? 'envelope.update' : 'envelope.import',
+      entity_type: 'envelope',
+      entity_id: `${a.detail.id}/${s.code}`,
+      before: before ? { points: before.points.length } : null,
+      after: { points: env.points.length },
+      note: env.source,
+    });
+    return HttpResponse.json(env);
+  }),
+
+  http.delete(`${BASE}/assets/:assetId/sensors/:code/envelope`, async ({ params }) => {
+    await wait();
+    const a = getAsset(params.assetId);
+    const s = a && getSensor(a, params.code);
+    if (!a || !s) return notFoundSensor(params.code);
+    if (!tarpOf(a).envelopes.delete(s.code))
+      return problem(404, 'Not Found', `No design envelope for ${s.code}.`);
+    return new HttpResponse(null, { status: 204 });
+  }),
+
+  http.get(`${BASE}/assets/:assetId/sensors/:code/tarp`, async ({ params }) => {
+    await wait();
+    const a = getAsset(params.assetId);
+    const s = a && getSensor(a, params.code);
+    if (!a || !s) return notFoundSensor(params.code);
+    const p = tarpOf(a).plans.get(s.code);
+    return p ? HttpResponse.json(p) : problem(404, 'Not Found', `No TARP plan for ${s.code}.`);
+  }),
+
+  http.put(`${BASE}/assets/:assetId/sensors/:code/tarp`, async ({ params, request }) => {
+    await wait();
+    const a = getAsset(params.assetId);
+    const s = a && getSensor(a, params.code);
+    if (!a || !s) return notFoundSensor(params.code);
+    const body = (await request.json()) as TarpPlanCreate;
+    const t = tarpOf(a);
+    const prev = t.plans.get(s.code);
+    const next = {
+      ...body,
+      source: body.source ?? '',
+      sensor_code: s.code,
+      version: (prev?.version ?? 0) + 1,
+      updated_at: new Date().toISOString(),
+      updated_by: 'mock user',
+    };
+    t.plans.set(s.code, next);
+    return HttpResponse.json(next);
+  }),
+
+  http.get(`${BASE}/assets/:assetId/sensors/:code/tarp/status`, async ({ params }) => {
+    await wait();
+    const a = getAsset(params.assetId);
+    const s = a && getSensor(a, params.code);
+    if (!a || !s) return notFoundSensor(params.code);
+    const t = tarpOf(a);
+    return HttpResponse.json(statusOf(s.code, t.plans, t.crossings, t.envelopes));
+  }),
+
+  http.get(`${BASE}/assets/:assetId/escalations`, async ({ params, request }) => {
+    await wait();
+    const a = getAsset(params.assetId);
+    if (!a) return notFoundAsset(params.assetId);
+    const q = new URL(request.url).searchParams;
+    const status = q.get('status');
+    const hist = q.get('include_historical') !== 'false';
+    const list = tarpOf(a)
+      .escalations.filter((e) => (!status || e.status === status) && (hist || !e.historical))
+      .sort((x, y) => Date.parse(y.triggered_at) - Date.parse(x.triggered_at));
+    return HttpResponse.json(list);
+  }),
+
+  http.post(`${BASE}/assets/:assetId/escalations/:escId`, async ({ params, request }) => {
+    await wait();
+    const a = getAsset(params.assetId);
+    if (!a) return notFoundAsset(params.assetId);
+    const t = tarpOf(a);
+    const e = t.escalations.find((x) => x.id === params.escId);
+    if (!e) return problem(404, 'Not Found', `No escalation '${String(params.escId)}'.`);
+    const body = (await request.json()) as EscalationUpdate;
+    if (!body.actor?.trim())
+      return validation([{ loc: ['body', 'actor'], msg: 'Actor is required' }]);
+    const conflict = (msg: string) => problem(409, 'Invalid transition', msg);
+    const now = new Date().toISOString();
+    const before = e.status;
+    if (e.status === 'closed') return conflict('The escalation is closed.');
+    switch (body.action) {
+      case 'acknowledge':
+        if (e.status !== 'open' && e.status !== 'escalated')
+          return conflict(`Cannot acknowledge an escalation that is ${e.status}.`);
+        e.status = 'acknowledged';
+        e.history = [
+          ...(e.history ?? []),
+          { at: now, actor: body.actor, kind: 'acknowledged', text: body.text ?? '' },
+        ];
+        break;
+      case 'record_action':
+        if (e.status === 'open' || e.status === 'escalated')
+          return conflict('Acknowledge the escalation before recording actions.');
+        if (!body.text?.trim())
+          return validation([{ loc: ['body', 'text'], msg: 'Describe the action taken' }]);
+        e.status = 'actioned';
+        e.history = [
+          ...(e.history ?? []),
+          { at: now, actor: body.actor, kind: 'action', text: body.text },
+        ];
+        break;
+      case 'note':
+        if (!body.text?.trim())
+          return validation([{ loc: ['body', 'text'], msg: 'The note is empty' }]);
+        e.history = [
+          ...(e.history ?? []),
+          { at: now, actor: body.actor, kind: 'note', text: body.text },
+        ];
+        break;
+      case 'close':
+        if (e.status === 'open' || e.status === 'escalated')
+          return conflict('Acknowledge the escalation before closing it.');
+        if (!body.text?.trim())
+          return validation([{ loc: ['body', 'text'], msg: 'A closing note is required' }]);
+        e.status = 'closed';
+        e.history = [
+          ...(e.history ?? []),
+          { at: now, actor: body.actor, kind: 'closed', text: body.text },
+        ];
+        break;
+      default:
+        return validation([{ loc: ['body', 'action'], msg: 'Unknown action' }]);
+    }
+    appendAudit(a, {
+      actor: body.actor,
+      action: `escalation.${body.action}`,
+      entity_type: 'escalation',
+      entity_id: e.id,
+      before: { status: before },
+      after: { status: e.status },
+      note: body.text ?? '',
+    });
+    return HttpResponse.json(e);
+  }),
+
+  http.get(`${BASE}/assets/:assetId/audit`, async ({ params, request }) => {
+    await wait();
+    const a = getAsset(params.assetId);
+    if (!a) return notFoundAsset(params.assetId);
+    const q = new URL(request.url).searchParams;
+    const limit = Number(q.get('limit') ?? 100);
+    const offset = Number(q.get('offset') ?? 0);
+    const type = q.get('entity_type');
+    const all = tarpOf(a)
+      .audit.filter((e) => !type || e.entity_type === type)
+      .sort((x, y) => Date.parse(y.at) - Date.parse(x.at) || y.id - x.id);
+    const page: AuditPage = { items: all.slice(offset, offset + limit), total: all.length };
+    return HttpResponse.json(page);
   }),
 
   http.post(`${BASE}/assets/:assetId/ask`, async ({ request }) => {

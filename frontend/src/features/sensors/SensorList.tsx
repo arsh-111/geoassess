@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { isOptimistic } from '../../api/hooks/sensors';
-import { STATUS_ORDER, type Sensor } from '../../api/types';
-import { StatusPill } from '../../components/StatusPill';
+import { STATUS_ORDER, type Sensor, type TarpStatus } from '../../api/types';
+import { SignalBadges } from '../../components/SignalBadges';
 import { useWorkspace } from '../workspace/workspaceStore';
 
 function fmt(v: number | null | undefined, unit: string) {
@@ -14,7 +14,10 @@ export function SensorList({
   sensors,
   selectedCode,
   onSelect,
+  design = {},
 }: {
+  /** Design (TARP) signal per code; undefined = still loading. */
+  design?: Record<string, TarpStatus | null | undefined>;
   sensors: Sensor[];
   selectedCode: string | null;
   onSelect: (code: string) => void;
@@ -106,7 +109,11 @@ export function SensorList({
               {s.zone ? ` · ${s.zone}` : ''}
             </span>
             <span className="sensor-value mono">{fmt(s.latest_value, s.unit)}</span>
-            <StatusPill status={s.status} />
+            <SignalBadges
+              status={s.status}
+              design={design[s.code]}
+              designLoading={s.code in design && design[s.code] === undefined}
+            />
           </li>
         ))}
         {sorted.length === 0 && <li className="muted sensor-empty">No instruments match.</li>}

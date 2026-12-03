@@ -29,6 +29,7 @@ from ...modelstore import jobs as model_jobs
 from ...modelstore import registry as model_registry
 from ...modelstore import store as model_store_mod
 from ..assets import service as assets
+from ..audit import service as audit
 from ..common.errors import Invalid, NotFound, Unavailable
 from ..sensors import service as sensors
 from . import ml, replay_cache
@@ -251,7 +252,25 @@ def health_of(asset_id: str, code: str) -> s.Health:
     c = _code(ad, code)
     a = jsonable(dict(_call(health.assess, ad, c)))
     a.pop("sensor_id", None)
+    # two independent signals, never merged (tarp-escalation skill): the statistical one is
+    # the residual / changepoint status, the design one the TARP level and envelope position
+    a["statistical_signal"] = a.get("status")
+    a["design_signal"] = _design_signal(ad, c)
     return s.Health(**a)
+
+
+def _design_signal(ad: AssetData, code: str) -> s.TarpStatus | None:
+    from ..escalation import design
+    from ..escalation import service as escalation
+
+    try:
+        return escalation.design_signal(ad, code,
+                                        max_crossings=design.MAX_CROSSINGS_IN_HEALTH)
+    except NotFound:
+        raise
+    except Exception:  # the design signal must not break the statistical one
+        log.exception("design signal of %s/%s failed", ad.asset_id, code)
+        return None
 
 
 def quality_of(asset_id: str, code: str, days: int = 60) -> s.QualityReport:
@@ -534,13 +553,31 @@ def acknowledge_alert(asset_id: str, alert_id: str, body: s.AlertAck) -> s.Alert
         raise NotFound(f"alert '{alert_id}' not found on asset '{asset_id}'")
     with session_scope() as session:
         assets.get_or_404(session, asset_id)
+        prev = repo.acks(session, asset_id).get(alert_id)
+        before = None if prev is None else _ack_state(prev)
         # an omitted verdict keeps the stored one; an explicit value (or null) replaces it and
         # records verdict_by/verdict_at. A verdict on an already-acknowledged episode keeps the
         # acknowledgement's name, time and note (the body's note is appended, see repo).
         verdict = body.verdict if "verdict" in body.model_fields_set else repo.KEEP
-        repo.upsert_ack(session, asset_id, alert_id, body.acknowledged_by.strip(),
-                        datetime.now(UTC), body.note, verdict)
+        row = repo.upsert_ack(session, asset_id, alert_id, body.acknowledged_by.strip(),
+                              datetime.now(UTC), body.note, verdict)
+        after = _ack_state(row)
+        actor = body.acknowledged_by.strip()
+        if prev is None or verdict is repo.KEEP:
+            audit.record(session, action="alert.ack", entity_type="alert", entity_id=alert_id,
+                         asset_id=asset_id, actor=actor, before=before, after=after,
+                         note=body.note or "")
+        if verdict is not repo.KEEP:
+            audit.record(session, action="alert.verdict", entity_type="alert",
+                         entity_id=alert_id, asset_id=asset_id, actor=actor, before=before,
+                         after=after, note=body.note or "")
     return _with_acks(asset_id, [episode])[0]
+
+
+def _ack_state(row) -> dict:
+    return {"acknowledged_by": row.acknowledged_by, "acknowledged_at": row.acknowledged_at,
+            "note": row.note, "verdict": row.verdict, "verdict_by": row.verdict_by,
+            "verdict_at": row.verdict_at}
 
 
 # --------------------------------------------------------------------------- self-alerting

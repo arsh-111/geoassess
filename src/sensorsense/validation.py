@@ -25,6 +25,11 @@ Per asset type the report gives:
     early warning   behaviour warnings vs structural ground-truth events: detected, delay after
                     the first sensor onset (``sensor_onsets``), lead time vs the first
                     health-check ALERT on an affected instrument (alert replay), false warnings
+    design TARP     (v0.6 Phase 2) TARP crossings of the noisy readings vs the scenario's
+                    ``tarp_truth`` (crossings of the noise-free signal): time error, pass within
+                    +-1 day, spurious crossings per sensor-year, crossings during the 180 mm
+                    storm, and the same with every persistence set to 0 h. The plans come from
+                    the scenario; nothing is tuned.
 Asset types run in parallel worker processes (``--jobs``); results do not depend on it.
 """
 
@@ -50,6 +55,7 @@ from .analytics import (
     lag,
     qra,
     rca,
+    tarp,
 )
 from .analytics.accessor import AssetData
 from .contracts.catalog import ASSET_TYPES
@@ -808,11 +814,140 @@ POLICY_HEADER = ["seed", "reference", "post-ref exceed T2 / SPE", "pre-onset exc
                  "model health", "refits", "slow drift unexplained"]
 
 
+TARP_PASS_DAYS = 1.0        # a crossing within +-1 day of the truth passes
+TARP_MATCH_DAYS = 14.0      # crossings further away than this count as missed + spurious
+TARP_N_OF_M = 0.8           # "N of M" persistence option, chosen on dev seed 7 (0.7-0.9 tried)
+STORM_WINDOW_DAYS = (1, 14)  # storm window [start - 1 d, start + 14 d] (as the scenario truth)
+
+
+def _tarp_variant(ad: AssetData, truth: dict, persistence: float | None,
+                  storm: pd.Timestamp | None, fraction: float = 1.0) -> dict:
+    rows, errors, n_truth, passed, spurious, storm_x, caveats = [], [], 0, 0, 0, 0, 0
+    extras: list[str] = []
+    sensor_years = 0.0
+    for code in sorted(ad.tarp_plans):
+        res = tarp.evaluate_sensor(ad, code, persistence_hours=persistence,
+                                   persistence_fraction=fraction)
+        if res is None or code not in truth:
+            continue
+        ts = ad.get_series(code)["timestamp"]
+        sensor_years += (ts.iloc[-1] - ts.iloc[0]) / pd.Timedelta(days=365.25) if len(ts) else 0
+        det = [{**c, "t": tarp._ts(c["at"])} for c in res["status"]["crossings"]]
+        caveats += sum(c["data_quality_caveat"] for c in det)
+        rank = {lv["name"]: lv["rank"] for lv in tarp._levels(ad.tarp_plans[code])}
+
+        def up(c: dict, rank: dict = rank) -> bool:
+            return rank[c["to_level"]] > rank[c["from_level"]]
+
+        used: set[int] = set()
+        for tr in truth[code]:
+            n_truth += 1
+            t_true = tarp._ts(tr["at"])
+            # same target level and direction (the from-level may differ when noise touched an
+            # intermediate level first; that extra crossing then counts as spurious)
+            cands = [(abs((c["t"] - t_true) / pd.Timedelta(days=1)), k) for k, c in enumerate(det)
+                     if k not in used and c["to_level"] == tr["to_level"] and up(c) == up(tr)]
+            cands = [x for x in cands if x[0] <= TARP_MATCH_DAYS]
+            if not cands:
+                rows.append([code, f"{tr['from_level']}->{tr['to_level']}",
+                             str(t_true)[:16], "missed", "-", "no"])
+                continue
+            _, k = min(cands)
+            used.add(k)
+            err = (det[k]["t"] - t_true) / pd.Timedelta(days=1)
+            errors.append(err)
+            ok = abs(err) <= TARP_PASS_DAYS
+            passed += ok
+            rows.append([code, f"{tr['from_level']}->{tr['to_level']}", str(t_true)[:16],
+                         str(det[k]["t"])[:16], f"{err:+.2f}", "yes" if ok else "no"])
+        extra = [c for k, c in enumerate(det) if k not in used]
+        spurious += len(extra)
+        extras += [f"{code} {c['at'][:16]} {c['from_level']}->{c['to_level']}"
+                   + (" (caveat)" if c["data_quality_caveat"] else "") for c in extra]
+        if storm is not None:
+            lo = storm - pd.Timedelta(days=STORM_WINDOW_DAYS[0])
+            hi = storm + pd.Timedelta(days=STORM_WINDOW_DAYS[1])
+            truth_in_storm = any(lo <= tarp._ts(tr["at"]) <= hi for tr in truth[code])
+            if not truth_in_storm:
+                storm_x += sum(lo <= c["t"] <= hi for c in det)
+    return {"rows": rows, "n_truth": n_truth, "passed": passed, "errors": errors,
+            "spurious": spurious, "sensor_years": sensor_years, "storm": storm_x,
+            "caveats": caveats, "extras": extras,
+            "spurious_per_sy": spurious / sensor_years if sensor_years else float("nan")}
+
+
+def tarp_eval(ad: AssetData, gen) -> dict | None:
+    """TARP crossings vs the scenario's ``tarp_truth`` with the plans' persistence and with
+    0 h. None when the scenario defines no plan for this asset."""
+    truth = getattr(gen, "tarp_truth", None) or {}
+    if not ad.tarp_plans or not truth:
+        return None
+    storm = next((e.start for e in ad.events if e.event_id == "EV-STORM"), None)
+    pers = sorted({float(t.get("persistence_hours") or 0) for p in ad.tarp_plans.values()
+                   for lv in tarp._levels(p) for t in lv["triggers"]})
+    return {"plan": _tarp_variant(ad, truth, None, storm),
+            "zero": _tarp_variant(ad, truth, 0.0, storm),
+            "n_of_m": _tarp_variant(ad, truth, None, storm, TARP_N_OF_M),
+            "persistence": pers, "storm": storm is not None,
+            "sensors": sorted(c for c in ad.tarp_plans if c in truth)}
+
+
+def _tarp_summary_row(label: str, variant: str, v: dict) -> list:
+    errs = np.abs(v["errors"]) if v["errors"] else None
+    return [label, variant, f"{v['passed']}/{v['n_truth']}",
+            "-" if errs is None else f"{np.median(errs):.2f}",
+            "-" if errs is None else f"{np.max(errs):.2f}",
+            v["spurious"], f"{v['spurious_per_sy']:.2f}", v["storm"], v["caveats"]]
+
+
+def tarp_section(results: list[tuple[int, dict]]) -> list[str]:
+    if not results:
+        return []
+    summary, detail, extras = [], [], []
+    for seed, r in results:
+        label = f"{seed} (dev)" if seed == DEV_SEED else f"{seed} (held out)"
+        pers = ", ".join(f"{p:g}" for p in r["persistence"]) or "0"
+        summary.append(_tarp_summary_row(label, f"plan ({pers} h)", r["plan"]))
+        summary.append(_tarp_summary_row(label, "persistence 0 h", r["zero"]))
+        summary.append(_tarp_summary_row(label, f"plan, {TARP_N_OF_M:.0%} of readings",
+                                         r["n_of_m"]))
+        detail += [[label, *row] for row in r["plan"]["rows"]]
+        extras.append(f"- seed {seed}: " + ("; ".join(r["plan"]["extras"]) or "none"))
+    return ["### Design TARP (v0.6 Phase 2)", "",
+            "TARP plans and expected crossings (`tarp_truth`, crossings of the noise-free "
+            "signal) come from the scenario; nothing was tuned, on any seed. A detected "
+            "crossing is matched to the nearest unused truth crossing with the same levels "
+            f"within {TARP_MATCH_DAYS:g} days; pass = |error| <= {TARP_PASS_DAYS:g} day. "
+            "Spurious = detected crossings matched to no truth (per sensor-year of record on "
+            f"the instruments with a plan). Storm = crossings from {STORM_WINDOW_DAYS[0]} day "
+            f"before to {STORM_WINDOW_DAYS[1]} days after EV-STORM starts on instruments whose "
+            "truth has no crossing there (must be 0). "
+            "Caveat = crossings flagged with a data-quality fault (kept, never suppressed). "
+            "The design signal is separate from the statistical health; RCA lists the TARP "
+            "level as an evidence line ('Design TARP Amber since ...') without changing any "
+            "hypothesis score in this phase.", "",
+            "Persistence variants: 'plan' = the plan's persistence, strict (the condition true "
+            "at every reading for P hours; the default and the scenario's reference semantics); "
+            "'0 h' = every persistence set to 0; "
+            f"'{TARP_N_OF_M:.0%} of readings' = an evaluated option (`persistence_fraction`), "
+            "true now and in at least that share of the readings of the last P hours, chosen on "
+            "dev seed 7 only. The truth is the crossing of the noise-free signal, so a slow climb "
+            "through a threshold is late on noisy readings by roughly noise / rate: strict "
+            "persistence pays this delay, 0 h pays it in spurious crossings.", "",
+            *_table(["seed", "persistence", "pass (+-1 d)", "median |err| d", "max |err| d",
+                     "spurious", "spurious / sensor-year", "storm crossings", "caveats"],
+                    summary), "",
+            "Crossings with the plan's persistence:", "",
+            *_table(["seed", "sensor", "crossing", "truth", "detected", "error d", "pass"],
+                    detail), "", "Spurious crossings with the plan's persistence:", "", *extras,
+            ""]
+
+
 def evaluate_type(typ: str, seeds: tuple[int, ...], quick: bool, grid: bool = False) -> dict:
     """Every section for one asset type (runs in a worker process)."""
     t0 = time.perf_counter()
     rca_rows, ew_rows, ew_summary, policy_rows, totals = [], [], [], [], []
-    new_rows, reduction_rows = [], []
+    new_rows, reduction_rows, tarp_rows = [], [], []
     explain_rows, explain_summary, explain_totals = [], [], []
     headlines: dict = {}
     for seed in seeds:
@@ -871,6 +1006,9 @@ def evaluate_type(typ: str, seeds: tuple[int, ...], quick: bool, grid: bool = Fa
             diagnosis = mspc_diagnosis(ad)
         if _has_reduction(gen):
             reduction_rows.append((seed, reduction_eval(ad, gen)))
+        tr_eval = tarp_eval(ad, gen)
+        if tr_eval is not None:
+            tarp_rows.append((seed, tr_eval))
     grid_rows = []
     if grid:
         for g in reference_grid(dev_ad):
@@ -892,6 +1030,7 @@ def evaluate_type(typ: str, seeds: tuple[int, ...], quick: bool, grid: bool = Fa
                 *_table(["seed", "sensor", "kind", "expected", "top hypothesis", "correct",
                          "health"], new_rows), ""] if new_rows else []),
              *reduction_section(reduction_rows),
+             *tarp_section(tarp_rows),
              "### Behavioural early warning", "",
              "Warnings of `behaviour.assess` vs structural events. Lead = first health-check "
              "ALERT on an affected instrument after the onset minus the warning (days, positive "
@@ -974,7 +1113,8 @@ def evaluate_type(typ: str, seeds: tuple[int, ...], quick: bool, grid: bool = Fa
                "-" if not fc else f"{np.mean([r[3] for r in fc]):.3g}",
                f"{time.perf_counter() - t0:.0f}"]
     return {"type": typ, "lines": lines, "summary": summary, "totals": totals,
-            "diagnosis": diagnosis, "explain": explain_totals, "headlines": headlines}
+            "diagnosis": diagnosis, "explain": explain_totals, "headlines": headlines,
+            "tarp": tarp_rows}
 
 
 def _totals(ew: dict) -> dict:
@@ -1018,6 +1158,27 @@ def totals_section(results: list[dict]) -> list[str]:
             *_table(["reference", "seeds", "detected", "warning before health ALERT",
                      "median lead d", "false warning episodes", "ALERT rows",
                      "pre-onset exceed T2 / SPE", "model health"], rows), ""]
+
+
+def tarp_totals_section(results: list[dict]) -> list[str]:
+    rows = []
+    for r in results:
+        for seed, t in r.get("tarp") or ():
+            label = f"{seed} (dev)" if seed == DEV_SEED else f"{seed} (held out)"
+            for key, name in (("plan", "plan"), ("zero", "0 h"),
+                              ("n_of_m", f"plan, {TARP_N_OF_M:.0%} of readings")):
+                v = t[key]
+                rows.append([r["type"], label, name, len(t["sensors"]),
+                             f"{v['passed']}/{v['n_truth']}", v["spurious"],
+                             f"{v['spurious_per_sy']:.2f}", v["storm"]])
+    if not rows:
+        return ["## Design TARP totals (v0.6 Phase 2)", "",
+                "No asset type defines TARP plans with expected crossings yet.", ""]
+    return ["## Design TARP totals (v0.6 Phase 2)", "",
+            "Per asset type and seed, with the plans' persistence and with 0 h (details in the "
+            "asset sections). Plans and truth come from the scenario; nothing tuned.", "",
+            *_table(["asset type", "seed", "persistence", "sensors", "pass (+-1 d)",
+                     "spurious", "spurious / sensor-year", "storm crossings"], rows), ""]
 
 
 def explain_totals_section(results: list[dict]) -> list[str]:
@@ -1119,7 +1280,8 @@ def main() -> None:
                     "model health", "EW held-out seeds", "forecast coverage (90 %)",
                     "forecast pinball", "runtime s"], summary), "",
            f"Total wall time {time.perf_counter() - t_start:.0f} s with {args.jobs} worker(s).",
-           "", *totals_section(results), *explain_totals_section(results),
+           "", *totals_section(results), *tarp_totals_section(results),
+           *explain_totals_section(results),
            *diagnosis_section(results),
            *[line for r in results for line in r["lines"]], *pelt_section()]
     Path(args.report).write_text("\n".join(out) + "\n", encoding="utf-8")

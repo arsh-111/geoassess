@@ -979,3 +979,29 @@ button.viz-bars-btn:hover,
   stroke-width: 1.5;
   stroke-dasharray: 3 2;
 }
+
+/* TARP timeline (design signal) */
+.viz-tarp-label {
+  font-size: 11px;
+  font-weight: 600;
+  pointer-events: none;
+}
+.viz-tarp-trigger {
+  fill: var(--text-secondary);
+  font-size: 10.5px;
+  pointer-events: none;
+}
+.viz-tarp-caveat {
+  fill: var(--text-primary);
+  font-size: 10px;
+  font-weight: 700;
+  pointer-events: none;
+}
+.viz-tarp-band {
+  fill: var(--viz-neutral);
+  fill-opacity: 0.18;
+  stroke: none;
+}
+.viz-tarp-outside {
+  fill: var(--status-critical-soft);
+}

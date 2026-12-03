@@ -89,7 +89,7 @@ def test_migration_0007_upgrade_and_downgrade_on_a_0006_database(tmp_path):
         with eng.begin() as conn:
             command.upgrade(_alembic(conn), "head")
             assert conn.execute(sa.text("select version_num from alembic_version")).scalar() \
-                == "0007"
+                == "0008"
     finally:
         eng.dispose()
 

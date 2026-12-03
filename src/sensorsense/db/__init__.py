@@ -3,19 +3,25 @@
 from .models import (
     AlertAckRow,
     Asset,
+    AuditEventRow,
     Base,
     BimModelRow,
     CalibrationRow,
+    DesignEnvelopeRow,
+    EscalationHistoryRow,
+    EscalationRow,
     ExternalModelRow,
     GroundTruthEventRow,
     Meta,
     ModelArtifactRow,
     ModelStoreCounterRow,
+    NotificationLogRow,
     ProfileSurveyRow,
     RawUnitReadingRow,
     Reading,
     ReadingMetaRow,
     Sensor,
+    TarpPlanRow,
 )
 from .session import (
     configure,
@@ -27,9 +33,10 @@ from .session import (
     session_scope,
 )
 
-__all__ = ["AlertAckRow", "Asset", "Base", "BimModelRow", "CalibrationRow", "ExternalModelRow",
-           "GroundTruthEventRow", "Meta", "ModelArtifactRow",
-           "ModelStoreCounterRow", "ProfileSurveyRow", "RawUnitReadingRow", "Reading",
-           "ReadingMetaRow", "Sensor",
+__all__ = ["AlertAckRow", "Asset", "AuditEventRow", "Base", "BimModelRow", "CalibrationRow",
+           "DesignEnvelopeRow", "EscalationHistoryRow", "EscalationRow", "ExternalModelRow",
+           "GroundTruthEventRow", "Meta", "ModelArtifactRow", "ModelStoreCounterRow",
+           "NotificationLogRow", "ProfileSurveyRow", "RawUnitReadingRow", "Reading",
+           "ReadingMetaRow", "Sensor", "TarpPlanRow",
            "configure", "create_all", "database_url", "get_engine", "init_db", "is_sqlite",
            "session_scope"]

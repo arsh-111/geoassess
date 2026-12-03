@@ -22,6 +22,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
 )
+from sqlalchemy import event as sa_event
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -289,6 +290,135 @@ class ModelStoreCounterRow(Base):
     refits: Mapped[int] = mapped_column(Integer, default=0)
     since: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+# --------------------------------------------------------------------------- v0.6 design / TARP
+# Migration 0008. Envelopes and plans cascade with their sensor; escalations with their asset.
+# ``audit_event`` has no foreign key (soft reference): deleting an asset keeps its audit rows,
+# and the table is append-only (repository: insert/select only; ORM guard below; SQLite
+# triggers in the migration).
+class DesignEnvelopeRow(Base):
+    """Design-predicted envelope of one instrument (one per sensor; PUT replaces it)."""
+
+    __tablename__ = "design_envelope"
+
+    id: Mapped[str] = mapped_column(String(20), primary_key=True)          # "env-<12 hex>"
+    sensor_id: Mapped[int] = mapped_column(ForeignKey("sensor.id", ondelete="CASCADE"),
+                                           unique=True)
+    basis: Mapped[str] = mapped_column(String(8))                        # time | load
+    load_driver: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    points: Mapped[list] = mapped_column(JSON)          # [{x, expected, lower, upper}], x sorted
+    source: Mapped[str] = mapped_column(String(300))
+    imported_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    imported_by: Mapped[str] = mapped_column(String(80), default="system")
+
+
+class TarpPlanRow(Base):
+    """One version of an instrument's TARP levels; the highest version is current."""
+
+    __tablename__ = "tarp_plan"
+    __table_args__ = (UniqueConstraint("sensor_id", "version", name="uq_tarp_plan_version"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    sensor_id: Mapped[int] = mapped_column(ForeignKey("sensor.id", ondelete="CASCADE"),
+                                           index=True)
+    version: Mapped[int] = mapped_column(Integer)
+    levels: Mapped[list] = mapped_column(JSON)                           # TarpLevelDef dicts
+    source: Mapped[str] = mapped_column(String(300), default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_by: Mapped[str] = mapped_column(String(80), default="system")
+
+
+class EscalationRow(Base):
+    """An escalation opened by a TARP crossing to a higher level."""
+
+    __tablename__ = "escalation"
+    __table_args__ = (
+        UniqueConstraint("asset_id", "sensor_code", "level", "triggered_at",
+                         name="uq_escalation_crossing"),
+        Index("ix_escalation_status", "status", "historical"),
+    )
+
+    id: Mapped[str] = mapped_column(String(20), primary_key=True)          # "esc-<12 hex>"
+    asset_id: Mapped[str] = mapped_column(ForeignKey("asset.id", ondelete="CASCADE"),
+                                          index=True)
+    sensor_code: Mapped[str] = mapped_column(String(16))
+    level: Mapped[str] = mapped_column(String(40))
+    level_rank: Mapped[int] = mapped_column(Integer, default=0)
+    plan_version: Mapped[int] = mapped_column(Integer, default=1)
+    triggered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    required_actions: Mapped[list] = mapped_column(JSON, default=list)
+    assignee_role: Mapped[str] = mapped_column(String(80), default="")
+    escalation_chain: Mapped[list] = mapped_column(JSON, default=list)
+    chain_index: Mapped[int] = mapped_column(Integer, default=0)   # roles of the chain used
+    response_time_h: Mapped[float | None] = mapped_column(Float, nullable=True)
+    deadline: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    status: Mapped[str] = mapped_column(String(16), default="open")
+    historical: Mapped[bool] = mapped_column(Boolean, default=False)
+    trigger: Mapped[str] = mapped_column(Text, default="")
+    value: Mapped[float | None] = mapped_column(Float, nullable=True)
+    data_quality_caveat: Mapped[bool] = mapped_column(Boolean, default=False)
+    last_notify_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class EscalationHistoryRow(Base):
+    """Who did what to an escalation, and when (EscalationAction)."""
+
+    __tablename__ = "escalation_history"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    escalation_id: Mapped[str] = mapped_column(
+        ForeignKey("escalation.id", ondelete="CASCADE"), index=True)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    actor: Mapped[str] = mapped_column(String(80))
+    kind: Mapped[str] = mapped_column(String(16))
+    text: Mapped[str] = mapped_column(Text, default="")
+
+
+class AuditEventRow(Base):
+    """Append-only audit log. Never updated or deleted (see ``services/audit/repository``)."""
+
+    __tablename__ = "audit_event"
+    __table_args__ = (Index("ix_audit_event_asset", "asset_id", "id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    actor: Mapped[str] = mapped_column(String(80))
+    action: Mapped[str] = mapped_column(String(64))
+    asset_id: Mapped[str | None] = mapped_column(String(64), nullable=True)   # soft reference
+    entity_type: Mapped[str] = mapped_column(String(32))
+    entity_id: Mapped[str] = mapped_column(String(120))
+    before: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    after: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    note: Mapped[str] = mapped_column(Text, default="")
+
+
+class NotificationLogRow(Base):
+    """Every notification attempt (one row per notifier per event), success or failure."""
+
+    __tablename__ = "notification_log"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    asset_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
+    escalation_id: Mapped[str | None] = mapped_column(String(20), nullable=True, index=True)
+    event: Mapped[str] = mapped_column(String(40))
+    notifier: Mapped[str] = mapped_column(String(20))
+    ok: Mapped[bool] = mapped_column(Boolean)
+    attempts: Mapped[int] = mapped_column(Integer, default=1)
+    detail: Mapped[str] = mapped_column(Text, default="")
+
+
+@sa_event.listens_for(AuditEventRow, "before_update")
+def _audit_no_update(*_args) -> None:
+    raise RuntimeError("audit_event is append-only: rows cannot be updated")
+
+
+@sa_event.listens_for(AuditEventRow, "before_delete")
+def _audit_no_delete(*_args) -> None:
+    raise RuntimeError("audit_event is append-only: rows cannot be deleted")
 
 
 class Meta(Base):

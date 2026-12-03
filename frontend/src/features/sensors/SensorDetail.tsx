@@ -1,7 +1,10 @@
 import { useHealth, useRootCause } from '../../api/hooks/analytics';
 import type { AssetType, Sensor, Status } from '../../api/types';
 import { ErrorBox, Pending } from '../../components/Feedback';
-import { StatusPill } from '../../components/StatusPill';
+import { SignalBadges } from '../../components/SignalBadges';
+import { useTarpStatus } from '../../api/hooks/tarp';
+import { DesignTab } from '../tarp/DesignTab';
+import { EscalationPanel } from '../tarp/EscalationPanel';
 import { Tabs } from '../../components/Tabs';
 import { MORE_TABS, type AnalysisSection, type DetailTab } from './detailTabs';
 import { QualityTab, ReadingChart, RootCauseTab } from '../analytics/AnalyticsTabs';
@@ -51,6 +54,10 @@ function WhatToCheck({ assetId, code }: { assetId: string; code: string }) {
 /** Summary first: status in words, why (reasons), what to check, key numbers. */
 function SensorSummary({ assetId, sensor }: { assetId: string; sensor: Sensor }) {
   const health = useHealth(assetId, sensor.code);
+  // The health response may carry the design signal; otherwise ask the TARP status.
+  const embedded = health.data?.design_signal;
+  const tarp = useTarpStatus(assetId, sensor.code, health.isSuccess && !embedded);
+  const design = embedded ?? tarp.data ?? null;
   if (health.isPending) return <Pending>Computing health…</Pending>;
   if (health.isError)
     return <ErrorBox error={health.error} onRetry={() => void health.refetch()} />;
@@ -59,8 +66,24 @@ function SensorSummary({ assetId, sensor }: { assetId: string; sensor: Sensor })
   return (
     <div className="focus-summary">
       <p className={`focus-status is-${h.status}`}>
-        <StatusPill status={h.status} /> <span>{STATUS_SENTENCE[h.status]}</span>
+        <SignalBadges
+          status={h.statistical_signal ?? h.status}
+          design={design}
+          designLoading={!embedded && tarp.isPending}
+        />{' '}
+        <span>{STATUS_SENTENCE[h.status]}</span>
       </p>
+      {design?.level && (
+        <p className="small muted">
+          Design / TARP: {design.level}
+          {design.since ? ` since ${design.since.slice(0, 10)}` : ''}
+          {design.envelope === 'above' || design.envelope === 'below'
+            ? ` · reading ${design.envelope} the design envelope`
+            : ''}
+          . Independent of the statistical signal.
+        </p>
+      )}
+      <EscalationPanel assetId={assetId} sensorCode={sensor.code} hideWhenEmpty />
       {sensor.data_type === 'profile' && <ShearZoneLine assetId={assetId} code={sensor.code} />}
       <dl className="focus-kv">
         <div>
@@ -179,7 +202,7 @@ export function SensorDetail({
         >
           <span aria-hidden="true">{more ? '▾' : '▸'}</span> More analysis
           <span className="muted small">
-            root cause, lag, forecast, data quality, calibrations, settings
+            root cause, lag, forecast, design / TARP, data quality, calibrations, settings
           </span>
         </button>
         {more && (
@@ -200,6 +223,7 @@ export function SensorDetail({
             >
               {tab === 'rca' && <RootCauseTab {...props} />}
               {tab === 'analysis' && <AnalysisTab {...props} section={section} />}
+              {tab === 'design' && <DesignTab {...props} />}
               {tab === 'quality' && <QualityTab {...props} />}
               {tab === 'calibrations' && <CalibrationsTab {...props} />}
               {tab === 'settings' && (

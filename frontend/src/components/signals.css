@@ -1,0 +1,55 @@
+/* ------------------------------------------------------------------ two-signal badges */
+.sig-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.sig-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 7px 1px 5px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  border: 1px solid var(--border);
+  background: var(--status-normal-soft);
+  color: var(--text-secondary);
+}
+/* Shapes differ too: statistical = pill, design = squared tag. */
+.sig-stat {
+  border-radius: 999px;
+}
+.sig-design {
+  border-radius: 4px;
+}
+.sig-badge svg {
+  flex: none;
+}
+.sig-k {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  opacity: 0.75;
+}
+.sig-badge.tone-warning {
+  background: var(--status-warning-soft);
+  color: color-mix(in srgb, var(--status-warning) 60%, var(--text-primary));
+  border-color: color-mix(in srgb, var(--status-warning) 50%, transparent);
+}
+.sig-badge.tone-critical {
+  background: var(--status-critical-soft);
+  color: var(--status-critical);
+  border-color: color-mix(in srgb, var(--status-critical) 40%, transparent);
+}
+.sig-badge.tone-critical.is-black {
+  border-width: 2px;
+}
+.sig-badge.tone-none,
+.sig-badge.tone-unknown {
+  background: transparent;
+  color: var(--text-muted);
+  border-style: dashed;
+}

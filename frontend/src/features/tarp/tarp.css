@@ -1,0 +1,184 @@
+/* ------------------------------------------------------------------ escalations */
+.esc-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1, 8px);
+}
+.esc-panel > h3 {
+  margin: 0;
+}
+.esc-actor {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.esc-actor .input {
+  flex: 1;
+  min-width: 0;
+}
+.esc-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.esc-card {
+  border: 1px solid var(--border);
+  border-left-width: 3px;
+  border-radius: var(--radius-sm, 6px);
+  padding: 8px 10px;
+  background: var(--surface-1);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.esc-card.is-overdue {
+  border-left-color: var(--status-critical);
+}
+.esc-card.is-closed {
+  opacity: 0.85;
+}
+.esc-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.esc-state {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+.esc-state.is-escalated {
+  color: var(--status-critical);
+}
+.esc-hist {
+  font-size: 11px;
+  padding: 0 6px;
+  border: 1px dashed var(--border);
+  border-radius: 4px;
+  color: var(--text-muted);
+}
+.esc-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 0;
+}
+.esc-deadline {
+  font-weight: 600;
+}
+.esc-deadline.is-overdue {
+  color: var(--status-critical);
+}
+.esc-actions {
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+.esc-actions legend {
+  padding: 0;
+  color: var(--text-muted);
+}
+.esc-actions ul {
+  list-style: none;
+  margin: 2px 0 0;
+  padding: 0;
+}
+.esc-actions label {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  font-size: 13px;
+}
+.esc-done {
+  text-decoration: line-through;
+  color: var(--text-muted);
+}
+.esc-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.esc-form textarea {
+  resize: vertical;
+  width: 100%;
+}
+.esc-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.esc-error {
+  margin: 0;
+  padding: 4px 8px;
+  border: 1px solid var(--status-critical);
+  background: var(--status-critical-soft);
+  border-radius: 4px;
+}
+.esc-history ol {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+.esc-history li.is-notify_failed,
+.esc-history li.is-escalated {
+  color: var(--status-critical);
+}
+.esc-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* ------------------------------------------------------------------ design tab / viewers */
+.design-tab {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.design-tab h3 {
+  margin: 0;
+}
+.design-source {
+  margin: 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.design-table-wrap {
+  overflow-x: auto;
+}
+.design-table td,
+.design-table th {
+  vertical-align: top;
+  font-size: 12px;
+}
+.design-table ul {
+  margin: 0;
+  padding-left: 16px;
+}
+
+/* ------------------------------------------------------------------ audit */
+.audit-view {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.audit-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.audit-pager {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.audit-diff {
+  margin: 4px 0 0;
+  font-size: 11px;
+  white-space: pre-wrap;
+  max-width: 420px;
+}

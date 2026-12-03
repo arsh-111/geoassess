@@ -5,6 +5,8 @@ import { qk } from '../../api/keys';
 import type { AlertEpisode, BehaviourFinding } from '../../api/types';
 import { ErrorBox } from '../../components/Feedback';
 import { StatusPill } from '../../components/StatusPill';
+import { SignalBadges } from '../../components/SignalBadges';
+import { EscalationPanel } from '../tarp/EscalationPanel';
 import { fmtDate } from '../../components/viz';
 import { ComputingState, FindingsSection } from '../asset/BehaviourView';
 import type { AssetView } from '../asset/assetView';
@@ -115,7 +117,7 @@ export function InvestigateHome({
             {attention.items.map((it) => (
               <li key={it.code}>
                 <button type="button" className="inv-row" onClick={() => onSelectSensor(it.code)}>
-                  <StatusPill status={it.status} />
+                  <SignalBadges status={it.status} design={it.design} />
                   <span className="inv-row-main">
                     <span className="inv-row-title mono">{it.code}</span>
                     <span className="inv-row-sub">{it.reason}</span>
@@ -125,6 +127,10 @@ export function InvestigateHome({
             ))}
           </ul>
         )}
+      </section>
+
+      <section className="inv-block" aria-label="Escalations">
+        <EscalationPanel assetId={assetId} onSelectSensor={onSelectSensor} />
       </section>
 
       <section className="inv-block" aria-labelledby="inv-alerts">
@@ -199,6 +205,13 @@ export function InvestigateHome({
             Models
             <span className="muted small">stored fits, freshness, retrain</span>
           </button>
+          <button type="button" className="btn" onClick={() => onOpenView('audit')}>
+            Audit log
+            <span className="muted small">who changed what, escalation steps (read-only)</span>
+          </button>
+          <p className="muted small">
+            TARP plans and design envelopes: open an instrument, then More analysis → Design / TARP.
+          </p>
         </div>
       </details>
     </section>

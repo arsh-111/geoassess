@@ -39,6 +39,15 @@ Generated from `src/sensorsense/contracts/` by `scripts/export_contract.py`. Err
 | analytics | GET | `/api/v1/assets/{asset_id}/alerts` | AlertTimeline | 200 | 404, 422 |
 | analytics | POST | `/api/v1/assets/{asset_id}/alerts/{alert_id}/ack` | AlertEpisode | 200 | 404, 422 |
 | analytics | GET | `/api/v1/assets/{asset_id}/behaviour` | BehaviourAssessment | 200 | 404, 422 |
+| analytics | GET | `/api/v1/assets/{asset_id}/sensors/{code}/envelope` | DesignEnvelope | 200 | 404 |
+| analytics | PUT | `/api/v1/assets/{asset_id}/sensors/{code}/envelope` | DesignEnvelope | 200 | 404, 422 |
+| analytics | DELETE | `/api/v1/assets/{asset_id}/sensors/{code}/envelope` | - | 204 | 404 |
+| analytics | GET | `/api/v1/assets/{asset_id}/sensors/{code}/tarp` | TarpPlan | 200 | 404 |
+| analytics | PUT | `/api/v1/assets/{asset_id}/sensors/{code}/tarp` | TarpPlan | 200 | 404, 422 |
+| analytics | GET | `/api/v1/assets/{asset_id}/sensors/{code}/tarp/status` | TarpStatus | 200 | 404, 422 |
+| analytics | GET | `/api/v1/assets/{asset_id}/escalations` | list[Escalation] | 200 | 404, 422 |
+| analytics | POST | `/api/v1/assets/{asset_id}/escalations/{escalation_id}` | Escalation | 200 | 404, 409, 422 |
+| analytics | GET | `/api/v1/assets/{asset_id}/audit` | AuditPage | 200 | 404, 422 |
 | analytics | GET | `/api/v1/assets/{asset_id}/models` | ModelStoreSummary | 200 | 404 |
 | analytics | POST | `/api/v1/assets/{asset_id}/models/retrain` | RetrainResult | 202 | 404, 422 |
 | assets | GET | `/api/v1/model-library` | list[LibraryModel] | 200 | 422 |

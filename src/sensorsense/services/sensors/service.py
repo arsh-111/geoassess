@@ -362,7 +362,13 @@ def update_sensor(asset_id: str, code: str, body: s.SensorUpdate) -> s.Sensor:
             if row.role == "driver" and body.drivers:
                 raise Invalid("driver instruments do not respond to other drivers")
             row.drivers = _validate_drivers(atype, body.drivers)
-        if "alert_level" in fields:
+        if "alert_level" in fields and body.alert_level != row.alert_level:
+            from ..audit import service as audit
+
+            audit.record(session, action="sensor.alert_level", entity_type="sensor",
+                         entity_id=row.code, asset_id=asset_id,
+                         before={"alert_level": row.alert_level},
+                         after={"alert_level": body.alert_level})
             row.alert_level = body.alert_level
         assets.bump_version(session, asset_id)
         code = row.code
@@ -436,4 +442,7 @@ def ingest_readings(asset_id: str, code: str, batch: s.ReadingBatch) -> s.Ingest
         inserted, updated = repo.upsert(session, row.id, frame["ts"].to_numpy(),
                                         frame["value"].to_numpy())
         assets.bump_version(session, asset_id)
+    from ..escalation import engine as escalation
+
+    escalation.process_live_safe(asset_id)       # TARP crossings in the new data
     return s.IngestResult(inserted=inserted, updated=updated)

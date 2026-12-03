@@ -172,21 +172,7 @@ def build(sc, seed: int, with_incidents: bool = True) -> DamReduction:
     w_shear = np.array([SHEAR_WEIGHTS.get(float(z), 0.0) for z in dep])
     w_el = np.clip(ELASTIC_DEPTH_M + IP_INTERVAL_M - dep, 0.0, None) * (dep <= ELASTIC_DEPTH_M)
     w_el = w_el / w_el.sum()
-    elastic = (driven(IP_RESPONSES["water_level"], drv.reservoir - RESERVOIR_REFERENCE)
-               + driven(IP_RESPONSES["rainfall"], drv.rainfall))
-    days = np.asarray((index - index[0]) / D, dtype=float)
-    shear = CREEP_MM_PER_DAY * days
-    ip_onset = None
-    drain = events.get("EV-DRAIN")
-    if drain is not None:
-        onset = drain.start + IP_ONSET_DAYS * D
-        full = drain.start + DRAIN_RAMP_DAYS * D
-        excess = (22.0 * s_ramp(index, onset, (full - onset) / D)
-                  * (1.0 + 0.04 * (drv.reservoir - RESERVOIR_REFERENCE)))
-        if with_incidents:
-            shear = shear + np.cumsum(DRAIN_SHEAR_MM_PER_DAY_PER_KPA * excess / 24.0)
-        if inside(drain.start):
-            ip_onset = onset
+    shear, elastic, ip_onset = ip_motion(index, drv, events, with_incidents)
     top_a = shear + elastic
     top_b = B_RATIO * shear + 0.1 * elastic
 
@@ -328,6 +314,35 @@ def build(sc, seed: int, with_incidents: bool = True) -> DamReduction:
                          BP: {"unit": "kPa", "driver": "barometric_pressure",
                               "kind": "station pressure, mean 101 kPa"}},
         swap_event=swap_event, ip_onset=ip_onset)
+
+
+def ip_motion(index: pd.DatetimeIndex, drv, events: dict, with_incidents: bool
+              ) -> tuple[np.ndarray, np.ndarray, pd.Timestamp | None]:
+    """IP-01 true motion (no randomness): shear at the slip surface (creep, plus the drain
+    clogging's pore-pressure-driven shear), elastic bending, and the onset (if inside)."""
+    elastic = (driven(IP_RESPONSES["water_level"], drv.reservoir - RESERVOIR_REFERENCE)
+               + driven(IP_RESPONSES["rainfall"], drv.rainfall))
+    days = np.asarray((index - index[0]) / D, dtype=float)
+    shear = CREEP_MM_PER_DAY * days
+    ip_onset = None
+    drain = events.get("EV-DRAIN")
+    if drain is not None:
+        onset = drain.start + IP_ONSET_DAYS * D
+        full = drain.start + DRAIN_RAMP_DAYS * D
+        excess = (22.0 * s_ramp(index, onset, (full - onset) / D)
+                  * (1.0 + 0.04 * (drv.reservoir - RESERVOIR_REFERENCE)))
+        if with_incidents:
+            shear = shear + np.cumsum(DRAIN_SHEAR_MM_PER_DAY_PER_KPA * excess / 24.0)
+        if index[0] <= drain.start <= index[-1]:
+            ip_onset = onset
+    return shear, elastic, ip_onset
+
+
+def ip_top_resultant(shear: np.ndarray, elastic: np.ndarray, base_j: int) -> np.ndarray:
+    """Top-of-casing resultant (mm) relative to the baseline survey at hourly index base_j."""
+    top_a = shear + elastic
+    top_b = B_RATIO * shear + 0.1 * elastic
+    return np.hypot(top_a - top_a[base_j], top_b - top_b[base_j])
 
 
 def _damped(x: np.ndarray, tau_h: float) -> np.ndarray:

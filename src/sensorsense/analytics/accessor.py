@@ -65,7 +65,9 @@ class AssetData:
                  events: Iterable[TruthEvent] = (),
                  true_lag_hours: dict[tuple[str, str], float] | None = None,
                  known_changes: dict[str, list[dict]] | None = None,
-                 reduction_meta: dict[str, dict] | None = None):
+                 reduction_meta: dict[str, dict] | None = None,
+                 tarp_plans: dict[str, dict] | None = None,
+                 design_envelopes: dict[str, dict] | None = None):
         """``frames`` are the series the analytics see: for profile / vibrating-wire / manual
         instruments the *reduced* scalar series (v0.6 reduction layer), raw for the rest.
         ``known_changes``: code -> known instrument changes (certificate boundaries, probe
@@ -82,6 +84,11 @@ class AssetData:
         self._known_changes = {c: sorted(v, key=lambda m: pd.Timestamp(m["timestamp"]))
                                for c, v in (known_changes or {}).items() if v}
         self.reduction_meta: dict[str, dict] = dict(reduction_meta or {})
+        # v0.6 Phase 2 design signal inputs (code -> TarpPlanCreate / DesignEnvelopeCreate
+        # shaped dicts). Read only by ``tarp`` and the RCA evidence line; the statistical
+        # analytics (health, baseline, behaviour, model fingerprints) never look at them
+        self.tarp_plans: dict[str, dict] = dict(tarp_plans or {})
+        self.design_envelopes: dict[str, dict] = dict(design_envelopes or {})
         self.driver_sensors: dict[str, str] = {}
         for code in sorted(self.sensors):
             s = self.sensors[code]
@@ -126,7 +133,9 @@ class AssetData:
                               for c, t in (getattr(e, "sensor_onsets", None) or {}).items()})
                   for e in gen.events]
         return cls(asset_id, gen.asset_type, sensors, frames, version, events,
-                   gen.true_lag_hours, known_changes=changes, reduction_meta=meta)
+                   gen.true_lag_hours, known_changes=changes, reduction_meta=meta,
+                   tarp_plans=getattr(gen, "tarp_plans", None),
+                   design_envelopes=getattr(gen, "design_envelopes", None))
 
     # ------------------------------------------------------------------ memo
     def memo(self, key: Any, fn: Callable[[], Any]) -> Any:

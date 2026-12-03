@@ -40,3 +40,5 @@ export { TrackRecordCard } from './TrackRecordCard';
 export { BASIS_LABEL, longDate, VERDICT_LABEL, verdictText } from './findingText';
 export { InclinometerProfile, type InclinometerProfileProps } from './InclinometerProfile';
 export * from './profile';
+export { TarpTimeline, type TarpTimelineProps, type TarpTimelineEscalation } from './TarpTimeline';
+export * from './tarp';

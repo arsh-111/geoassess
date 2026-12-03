@@ -1730,3 +1730,17 @@ test_accessor_integration}.py (new), tests/ml/{conftest,test_explain,test_ground
 - Validation highlights: shear zone 12.5 m = truth on seeds 7/11/23; VW RMSE 0.030 kPa compensated
   (1.05-1.36 without barometric compensation); probe swap -> known_instrument_change on all seeds;
   original 18 dam instruments and the other 4 assets unchanged.
+
+## 2026-12-03 | integrator | v0.6 paused at Phase 1 (user request)
+- The user paused v0.6 to work on another feature: keep the project running and document the rest.
+- Phase 2 work in progress (interrupted agents, unverified) is parked on `wip/v0.6-phase2-partial`
+  (0996e64). `feat/v0.6-industry-upgrades` is back at the verified Phase 1 commit plus docs.
+- Phases 3-10 are documented in docs/V0.6_PLAN.md and not implemented. Resume steps are in
+  "Paused on 2026-12-03".
+- Environment fix: venv numpy 2.5.4 -> 2.5.5 (2.5.4's compiled module is now blocked by Windows
+  Application Control). The database at Alembic 0008 from the WIP runs was moved to
+  data/sensorsense.phase2-wip-0008.db.bak; a fresh database was seeded.
+- Verified running: server on http://localhost:8000 (frontend built and served by the gateway).
+  All 5 assets return 200 for status; dam behaviour, PZ-03 synthesis (27.7 s cold), VW-01 reduced
+  readings, IP-01 profile and calibrations all return 200; no errors in the server log. ruff clean,
+  contract up to date, and contract + reduction + scenario + model_library tests: 184 passed.

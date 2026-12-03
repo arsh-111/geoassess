@@ -81,7 +81,9 @@ at http://localhost:8000/docs. Docker: `docker compose up` (includes a Qdrant se
 | `SENSORSENSE_EVAL_INTERVAL_MIN` | How often the background evaluator runs |
 
 On Windows, SQLAlchemy is pinned to 2.0.x: 2.1 always loads compiled modules, which Application
-Control policies can block.
+Control policies can block. If any import fails with "An Application Control policy has blocked
+this file", try a patch upgrade of that package. numpy 2.5.4 was blocked on 2026-12-03 and 2.5.5
+works.
 
 ## Using the app
 

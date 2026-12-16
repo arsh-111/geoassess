@@ -106,7 +106,14 @@ export type AuditEvent = S['AuditEvent'];
 export type AuditPage = S['AuditPage'];
 export type { paths, components };
 
-export const ASSET_TYPES: AssetType[] = ['dam', 'mine', 'lake', 'metro_station', 'airport'];
+export const ASSET_TYPES: AssetType[] = [
+  'dam',
+  'tailings',
+  'mine',
+  'lake',
+  'metro_station',
+  'airport',
+];
 export const DRIVERS: Driver[] = [
   'rainfall',
   'water_level',

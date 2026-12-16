@@ -37,7 +37,7 @@
 }
 .prov-kv ul {
   margin: 0;
-  padding-left: 18px;
+  padding-left: var(--space-2);
 }
 .prov-wide {
   grid-column: 1 / -1;

@@ -64,6 +64,14 @@ export const assetTypes: AssetTypeInfo[] = [
     icon: 'airport',
     drivers: ['traffic', 'temperature', 'rainfall'],
   },
+  {
+    type: 'tailings',
+    label: 'Tailings facility',
+    description:
+      'Tailings storage facility: raised embankment retaining tailings and a decant pond.',
+    icon: 'tailings',
+    drivers: ['rainfall', 'water_level', 'temperature'],
+  },
 ];
 
 export const sensorKinds: (SensorKindInfo & { assetTypes: AssetType[] })[] = [

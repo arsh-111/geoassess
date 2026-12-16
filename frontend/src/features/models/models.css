@@ -1,18 +1,18 @@
 .models-section {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  margin-bottom: 14px;
+  gap: var(--space-1);
+  margin-bottom: var(--space-2);
 }
 .models-section h3 {
-  font-size: 14px;
+  font-size: var(--text-md);
   margin: 0;
 }
 .models-head {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-1);
   flex-wrap: wrap;
 }
 .models-list {
@@ -21,29 +21,29 @@
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-1);
 }
 .model-row {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
   gap: 12px;
-  padding: 8px 10px;
+  padding: var(--space-1) 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
 }
 .licence-badge,
 .format-badge {
   display: inline-block;
-  padding: 0 6px;
-  border-radius: 4px;
-  font-size: 11.5px;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-xs);
+  font-size: var(--text-2xs);
   border: 1px solid var(--border);
   color: var(--text-secondary);
 }
 .licence-badge {
   border-color: var(--status-good);
-  color: var(--status-good);
+  color: var(--status-good-text);
 }
 .not-available {
   color: var(--text-muted);
@@ -55,15 +55,15 @@
   bottom: 8px;
   z-index: 4;
   max-width: min(420px, 70%);
-  padding: 3px 8px;
-  border-radius: 4px;
+  padding: var(--space-0) var(--space-1);
+  border-radius: var(--radius-xs);
   background: rgba(0, 0, 0, 0.55);
   color: #fff;
-  font-size: 11px;
+  font-size: var(--text-2xs);
   line-height: 1.4;
 }
 .form-grid-3 {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+  gap: var(--space-1);
 }

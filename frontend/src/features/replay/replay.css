@@ -141,13 +141,13 @@
   display: inline-block;
   width: 12px;
   height: 3px;
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
 }
 .rp-swatch.is-driver {
   background: var(--accent);
 }
 .rp-swatch.is-sensor {
-  background: var(--series-2, #eb6834);
+  background: var(--series-2);
 }
 .rp-hint {
   margin: 0;
@@ -180,12 +180,7 @@
   gap: var(--space-1);
   margin-bottom: var(--space-1);
 }
-.rp-events h3 {
-  font-size: var(--text-sm);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--text-muted);
-}
+
 .rp-event-list {
   display: flex;
   flex-direction: column;
@@ -216,10 +211,10 @@
   font-weight: 700;
 }
 .rp-event.is-ALERT .rp-event-level {
-  color: var(--status-critical);
+  color: var(--status-critical-text);
 }
 .rp-event.is-WATCH .rp-event-level {
-  color: color-mix(in srgb, var(--status-warning) 60%, var(--text-primary));
+  color: color-mix(in srgb, var(--status-warning-text) 60%, var(--text-primary));
 }
 .rp-event-title {
   font-size: var(--text-sm);

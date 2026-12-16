@@ -1,12 +1,13 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useParams } from 'react-router';
+import { Link, useParams } from 'react-router';
 import { errorMessage } from '../../api/client';
 import { useAsset } from '../../api/hooks/assets';
 import { qk } from '../../api/keys';
 import { sendOp, useInspections, useReadingFlags, useSetFlag } from '../../api/hooks/field';
 import { useReadings, useSensors } from '../../api/hooks/sensors';
 import type { InspectionCreate, Sensor } from '../../api/types';
+import { Dialog } from '../../components/Dialog';
 import { ErrorBox, Pending } from '../../components/Feedback';
 import { toast } from '../../components/toastStore';
 import { fmt, fmtDateTime } from '../../components/viz';
@@ -15,6 +16,11 @@ import './field.css';
 import { flush, idbStore, newOpId, type FieldOp, type OpStore } from './queue';
 
 const RECENT = 24;
+const CONDITIONS = [
+  ['ok', 'OK'],
+  ['concern', 'Concern'],
+  ['urgent', 'Urgent'],
+] as const;
 
 function useOnline() {
   const [online, setOnline] = useState(typeof navigator === 'undefined' || navigator.onLine);
@@ -87,32 +93,50 @@ export function FieldPage({ store: injected }: { store?: OpStore }) {
   if (asset.isError) return <ErrorBox error={asset.error} />;
   return (
     <div className="field-page">
+      <nav aria-label="Breadcrumb" className="crumbs">
+        <Link to="/">Assets</Link>
+        <span aria-hidden="true">/</span>
+        <Link to={`/assets/${assetId}`}>{asset.data?.name ?? assetId}</Link>
+        <span aria-hidden="true">/</span>
+        <span aria-current="page">Field</span>
+      </nav>
       <header className="field-head">
-        <h1>{asset.data?.name ?? assetId}: field</h1>
-        <p className="small" role="status">
-          {online ? 'Online' : 'Offline'} · {pending} item(s) waiting to be sent{' '}
+        <h1>Field work</h1>
+        <p className="muted" role="status">
+          <span className={online ? undefined : 'field-offline'}>
+            {online ? 'Online' : 'Offline: entries are kept on this device'}
+          </span>
+          {pending > 0 && ` · ${pending} waiting to be sent`}
           {pending > 0 && online && (
             <button type="button" className="btn btn-sm" disabled={syncing} onClick={sync}>
               {syncing ? 'Sending…' : 'Send now'}
             </button>
           )}
         </p>
-        <label className="field-row">
-          Your name
-          <input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" />
-        </label>
-        <label className="field-row">
-          Instrument
-          <select value={code} onChange={(e) => setCode(e.target.value)}>
-            <option value="">— none (general inspection) —</option>
+      </header>
+      <section className="field-card" aria-label="Who and where">
+        <div className="field">
+          <label htmlFor="field-name">Your name</label>
+          <input
+            id="field-name"
+            type="text"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            autoComplete="name"
+          />
+        </div>
+        <div className="field">
+          <label htmlFor="field-instrument">Instrument</label>
+          <select id="field-instrument" value={code} onChange={(e) => setCode(e.target.value)}>
+            <option value="">None (general inspection)</option>
             {response.map((x) => (
               <option key={x.code} value={x.code}>
                 {x.code} · {x.kind} · {x.zone}
               </option>
             ))}
           </select>
-        </label>
-      </header>
+        </div>
+      </section>
       {sensors.isPending && <Pending>Loading instruments…</Pending>}
       {sensor && (
         <ManualForm
@@ -174,21 +198,39 @@ function ManualForm({
         setAt(nowLocal());
       }}
     >
-      <h2>Manual reading · {sensor.code}</h2>
-      <label className="field-row">
-        Value ({sensor.unit})
-        <input inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} />
-      </label>
-      <label className="field-row">
-        Taken at
-        <input type="datetime-local" value={at} onChange={(e) => setAt(e.target.value)} />
-      </label>
-      <label className="field-row">
-        Notes
-        <input value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={500} />
-      </label>
+      <h2>Manual reading: {sensor.code}</h2>
+      <div className="field">
+        <label htmlFor="manual-value">Value ({sensor.unit})</label>
+        <input
+          id="manual-value"
+          type="text"
+          inputMode="decimal"
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+        />
+      </div>
+      <div className="field">
+        <label htmlFor="manual-at">Taken at</label>
+        <input
+          id="manual-at"
+          type="datetime-local"
+          className="input"
+          value={at}
+          onChange={(e) => setAt(e.target.value)}
+        />
+      </div>
+      <div className="field">
+        <label htmlFor="manual-notes">Notes</label>
+        <input
+          id="manual-notes"
+          type="text"
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+          maxLength={500}
+        />
+      </div>
       {!name.trim() && <p className="small muted">Enter your name first.</p>}
-      <button type="submit" className="btn" disabled={!ok}>
+      <button type="submit" className="btn btn-primary" disabled={!ok}>
         Save reading
       </button>
     </form>
@@ -229,37 +271,47 @@ function InspectionForm({
         setPhotos([]);
       }}
     >
-      <h2>Inspection{sensor ? ` · ${sensor.code}` : ''}</h2>
-      <fieldset className="field-row">
+      <h2>Inspection{sensor ? `: ${sensor.code}` : ''}</h2>
+      <fieldset className="field">
         <legend>Condition</legend>
-        {(['ok', 'concern', 'urgent'] as const).map((c) => (
-          <label key={c} className="inline-field">
-            <input
-              type="radio"
-              name="condition"
-              checked={condition === c}
-              onChange={() => setCondition(c)}
-            />
-            {c}
-          </label>
-        ))}
+        <div>
+          {CONDITIONS.map(([c, label]) => (
+            <label key={c} className="check">
+              <input
+                type="radio"
+                name="condition"
+                checked={condition === c}
+                onChange={() => setCondition(c)}
+              />
+              {label}
+            </label>
+          ))}
+        </div>
       </fieldset>
-      <label className="field-row">
-        What did you see?
-        <textarea value={note} onChange={(e) => setNote(e.target.value)} maxLength={4000} />
-      </label>
-      <label className="field-row">
-        Photos
+      <div className="field">
+        <label htmlFor="insp-note">What did you see?</label>
+        <textarea
+          id="insp-note"
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+          maxLength={4000}
+        />
+      </div>
+      <div className="field">
+        <label htmlFor="insp-photos">Photos</label>
         <input
+          id="insp-photos"
           type="file"
           accept="image/jpeg,image/png,image/webp"
           capture="environment"
           multiple
           onChange={(e) => setPhotos([...(e.target.files ?? [])])}
         />
-      </label>
-      {photos.length > 0 && <p className="small">{photos.length} photo(s) attached</p>}
-      <button type="submit" className="btn" disabled={!ok}>
+        {photos.length > 0 && (
+          <span className="muted small">{photos.length} photo(s) attached</span>
+        )}
+      </div>
+      <button type="submit" className="btn btn-primary" disabled={!ok}>
         Save inspection
       </button>
     </form>
@@ -279,15 +331,18 @@ function RecentReadings({
   const flags = useReadingFlags(assetId, sensor.code);
   const setFlag = useSetFlag(assetId, sensor.code);
   const flagged = new Set((flags.data ?? []).map((f) => Date.parse(f.timestamp)));
+  const [asking, setAsking] = useState<{ timestamp: string; clear: boolean } | null>(null);
   if (readings.isPending) return <Pending>Loading readings…</Pending>;
   if (readings.isError) return <ErrorBox error={readings.error} />;
-  const ts = readings.data.timestamps.slice(-RECENT);
-  const vals = readings.data.values.slice(-RECENT);
+  // newest first: the reading just taken is the one to check
+  const ts = readings.data.timestamps.slice(-RECENT).reverse();
+  const vals = readings.data.values.slice(-RECENT).reverse();
   return (
     <section className="field-card" aria-labelledby="recent-h">
-      <h2 id="recent-h">Recent readings · {sensor.code}</h2>
+      <h2 id="recent-h">Recent readings: {sensor.code}</h2>
       <p className="small muted">
-        Marking a reading invalid keeps the stored value; analyses leave it out.
+        Newest first. Marking a reading invalid keeps the stored value; analyses leave it out.
+        {!name.trim() && ' Enter your name to mark readings.'}
       </p>
       <ul className="field-readings" aria-label="Recent readings">
         {ts.map((t, i) => {
@@ -302,16 +357,7 @@ function RecentReadings({
                 type="button"
                 className="btn btn-ghost btn-sm"
                 disabled={setFlag.isPending || !name.trim()}
-                onClick={() => {
-                  const reason = window.prompt(
-                    bad ? 'Why is this reading valid again?' : 'Why is this reading invalid?',
-                  );
-                  if (!reason || reason.trim().length < 3) return;
-                  setFlag.mutate(
-                    { timestamp: t, reason: reason.trim(), by: name.trim(), clear: bad },
-                    { onError: (err) => toast.error(errorMessage(err)) },
-                  );
-                }}
+                onClick={() => setAsking({ timestamp: t, clear: bad })}
               >
                 {bad ? 'Mark valid' : 'Mark invalid'}
               </button>
@@ -319,7 +365,87 @@ function RecentReadings({
           );
         })}
       </ul>
+      {asking && (
+        <FlagDialog
+          clear={asking.clear}
+          when={fmtDateTime(asking.timestamp)}
+          pending={setFlag.isPending}
+          onCancel={() => setAsking(null)}
+          onConfirm={(reason) =>
+            setFlag.mutate(
+              { timestamp: asking.timestamp, reason, by: name.trim(), clear: asking.clear },
+              {
+                onSuccess: () => {
+                  toast.success(asking.clear ? 'Reading marked valid' : 'Reading marked invalid');
+                  setAsking(null);
+                },
+                onError: (err) => toast.error(errorMessage(err)),
+              },
+            )
+          }
+        />
+      )}
     </section>
+  );
+}
+
+function FlagDialog({
+  clear,
+  when,
+  pending,
+  onConfirm,
+  onCancel,
+}: {
+  clear: boolean;
+  when: string;
+  pending: boolean;
+  onConfirm: (reason: string) => void;
+  onCancel: () => void;
+}) {
+  const [reason, setReason] = useState('');
+  const ok = reason.trim().length >= 3;
+  const action = clear ? 'Mark valid' : 'Mark invalid';
+  return (
+    <Dialog
+      title={`${action}: reading of ${when}`}
+      onClose={onCancel}
+      initialFocus="#flag-reason"
+      actions={
+        <>
+          <button type="button" className="btn" onClick={onCancel}>
+            Cancel
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={!ok || pending}
+            onClick={() => onConfirm(reason.trim())}
+          >
+            {action}
+          </button>
+        </>
+      }
+    >
+      <p>
+        {clear
+          ? 'Analyses will use this reading again.'
+          : 'The stored value is kept; analyses leave this reading out.'}
+      </p>
+      <div className="field">
+        <label htmlFor="flag-reason">Reason</label>
+        <input
+          id="flag-reason"
+          type="text"
+          maxLength={500}
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+          aria-describedby="flag-reason-hint"
+        />
+        <span id="flag-reason-hint" className="muted small">
+          At least 3 characters. Recorded in the audit log with your name.
+        </span>
+      </div>
+    </Dialog>
   );
 }
 
@@ -329,13 +455,18 @@ function Inspections({ assetId }: { assetId: string }) {
   return (
     <section className="field-card" aria-labelledby="insp-h">
       <h2 id="insp-h">Recent inspections</h2>
-      <ul aria-label="Inspections">
+      <ul className="field-list" aria-label="Inspections">
         {list.data.slice(0, 10).map((i) => (
           <li key={i.id}>
-            {fmtDateTime(i.observed_at)} · {i.condition}
-            {i.sensor_code ? ` · ${i.sensor_code}` : ''} · {i.inspector}
-            {i.note ? `: ${i.note}` : ''}
-            {(i.photos ?? []).length > 0 && ` (${(i.photos ?? []).length} photo(s))`}
+            <span className={`field-cond is-${i.condition}`}>
+              {CONDITIONS.find(([c]) => c === i.condition)?.[1] ?? i.condition}
+            </span>
+            <span>
+              {fmtDateTime(i.observed_at)}
+              {i.sensor_code ? ` · ${i.sensor_code}` : ''} · {i.inspector}
+              {i.note ? `: ${i.note}` : ''}
+              {(i.photos ?? []).length > 0 && ` (${(i.photos ?? []).length} photo(s))`}
+            </span>
           </li>
         ))}
       </ul>

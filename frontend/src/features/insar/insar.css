@@ -3,12 +3,12 @@
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  margin-right: 6px;
+  margin-right: var(--space-1);
   flex: none;
 }
 
 .insar-detail {
-  margin-top: 8px;
+  margin-top: var(--space-1);
   display: grid;
-  gap: 6px;
+  gap: var(--space-1);
 }

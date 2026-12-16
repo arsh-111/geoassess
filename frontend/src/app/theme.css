@@ -24,6 +24,13 @@
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 4px 16px rgba(0, 0, 0, 0.06);
   --radius: 10px;
   --radius-sm: 6px;
+  --radius-xs: 4px;
+  --radius-lg: 14px;
+  --radius-pill: 999px;
+  /* Status colours as text: the fills above are too light for small text (WCAG AA 4.5:1). */
+  --status-good-text: #0a7a0a;
+  --status-warning-text: #8a5a00;
+  --status-critical-text: #b42a2a;
   --focus: 0 0 0 3px rgba(31, 111, 235, 0.45);
   /* Status "normal" is neutral (ISA-101): colour is reserved for abnormal states. */
   --status-normal: #5d646c;
@@ -35,7 +42,8 @@
   --space-3: 24px;
   --space-4: 32px;
   --space-5: 48px;
-  /* Type scale (1.2 ratio around 14 px). */
+  /* Type scale (1.2 ratio around 14 px); 2xs only for chart ticks and dense captions. */
+  --text-2xs: 11px;
   --text-xs: 12px;
   --text-sm: 13px;
   --text-md: 14px;
@@ -62,6 +70,9 @@
     --accent-soft: rgba(76, 141, 255, 0.16);
     --status-normal: #a9b0b8;
     --status-normal-soft: rgba(169, 176, 184, 0.12);
+    --status-good-text: #5ccf5c;
+    --status-warning-text: #f2b84b;
+    --status-critical-text: #f07a7a;
     --scene-bg: #1b2024;
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 16px rgba(0, 0, 0, 0.3);
     color-scheme: dark;
@@ -81,6 +92,9 @@
   --accent-soft: rgba(76, 141, 255, 0.16);
   --status-normal: #a9b0b8;
   --status-normal-soft: rgba(169, 176, 184, 0.12);
+  --status-good-text: #5ccf5c;
+  --status-warning-text: #f2b84b;
+  --status-critical-text: #f07a7a;
   --scene-bg: #1b2024;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 4px 16px rgba(0, 0, 0, 0.3);
   color-scheme: dark;
@@ -101,7 +115,7 @@ body,
 
 body {
   font-family: var(--font);
-  font-size: 14px;
+  font-size: var(--text-md);
   line-height: 1.45;
   background: var(--surface-0);
   color: var(--text-primary);
@@ -148,7 +162,7 @@ textarea {
 .btn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1);
   min-height: 32px;
   padding: 0 12px;
   border-radius: var(--radius-sm);
@@ -157,6 +171,7 @@ textarea {
   color: var(--text-primary);
   cursor: pointer;
   white-space: nowrap;
+  text-decoration: none; /* links styled as buttons (a.btn) */
 }
 .btn:hover:not(:disabled) {
   background: var(--surface-2);
@@ -194,7 +209,7 @@ textarea {
 }
 .btn-sm {
   min-height: 28px;
-  padding: 0 10px;
+  padding: 0 12px;
   font-size: var(--text-sm);
 }
 
@@ -202,13 +217,19 @@ textarea {
 .field {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-0);
   margin-bottom: 12px;
+}
+fieldset.field {
+  border: 0;
+  padding: 0;
+  margin: 0 0 12px;
+  min-width: 0;
 }
 .field label,
 .field legend {
   font-weight: 600;
-  font-size: 13px;
+  font-size: var(--text-sm);
   color: var(--text-secondary);
 }
 .field input[type='text'],
@@ -218,7 +239,7 @@ textarea {
 .field textarea,
 .input {
   min-height: 34px;
-  padding: 6px 10px;
+  padding: var(--space-1) 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--surface-1);
@@ -228,8 +249,8 @@ textarea {
   min-height: 64px;
 }
 .field-error {
-  color: var(--status-critical);
-  font-size: 12.5px;
+  color: var(--status-critical-text);
+  font-size: var(--text-xs);
 }
 .field[data-invalid='true'] input,
 .field[data-invalid='true'] select {
@@ -238,12 +259,12 @@ textarea {
 .field-row {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+  gap: var(--space-1);
 }
 .check {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1);
   margin-right: 12px;
   font-weight: 400;
   color: var(--text-primary);
@@ -252,7 +273,7 @@ textarea {
   border: 1px solid var(--status-critical);
   background: var(--status-critical-soft);
   border-radius: var(--radius-sm);
-  padding: 8px 10px;
+  padding: var(--space-1) 12px;
   margin-bottom: 12px;
 }
 .muted {

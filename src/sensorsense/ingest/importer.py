@@ -60,18 +60,51 @@ def import_asset(name: str, asset_type: str, channels: list[Channel], *,
         with session_scope() as session:
             row = asset_repo.get(session, aid)
             row.data_origin, row.source_ref = "external", source_ref[:2000]
-        ordered = sorted(channels, key=lambda c: SENSOR_KINDS[c.kind]["role"] != "driver")
-        counts: dict[str, int] = {}
-        for i, ch in enumerate(ordered):
-            east, north, up = ch.position or (10.0 * i, 0.0, 0.0)   # spread unplaced ones
-            sensor = sensors.create_sensor(aid, s.SensorCreate(
-                code=ch.code, kind=ch.kind, description=ch.description[:200],
-                position=s.LocalPosition(east=east, north=north, up=up), zone=ch.zone[:40],
-                data_source="manual"))
-            frame = ch.series.rename("value").rename_axis("timestamp").reset_index()
-            counts[sensor.code] = ingest_frame(aid, sensor.code, frame)
+        counts = _write(aid, channels)
     except Exception:
         log.exception("import of %s failed; removing the partial asset %s", name, aid)
         assets.delete_asset(aid)
         raise
     return {"asset_id": aid, "sensors": counts}
+
+
+def _write(aid: str, channels: list[Channel], created: list[str] | None = None,
+           offset: int = 0) -> dict[str, int]:
+    """Create the instruments (drivers first) and upload their readings; ``created`` collects
+    the new codes as they are made (for a rollback)."""
+    ordered = sorted(channels, key=lambda c: SENSOR_KINDS[c.kind]["role"] != "driver")
+    counts: dict[str, int] = {}
+    for i, ch in enumerate(ordered):
+        east, north, up = ch.position or (10.0 * (i + offset), 0.0, 0.0)  # spread unplaced
+        sensor = sensors.create_sensor(aid, s.SensorCreate(
+            code=ch.code, kind=ch.kind, description=ch.description[:200],
+            position=s.LocalPosition(east=east, north=north, up=up), zone=ch.zone[:40],
+            data_source="manual"))
+        if created is not None:
+            created.append(sensor.code)
+        frame = ch.series.rename("value").rename_axis("timestamp").reset_index()
+        counts[sensor.code] = ingest_frame(aid, sensor.code, frame)
+    return counts
+
+
+def add_channels(asset_id: str, channels: list[Channel]) -> dict:
+    """Add instruments and readings to an existing asset. All-or-nothing: the instruments made
+    by this call are deleted again if any step fails. Driver kinds the asset already measures
+    are refused (one driver series per kind)."""
+    detail = assets.get_asset(asset_id)
+    check(detail.type, channels)
+    have = {x.kind for x in sensors.list_sensors(asset_id)
+            if SENSOR_KINDS[x.kind]["role"] == "driver"}
+    clash = sorted({c.kind for c in channels if c.kind in have})
+    if clash:
+        raise ValueError(f"asset {asset_id} already has driver instrument(s) of kind {clash}")
+    created: list[str] = []
+    try:
+        counts = _write(asset_id, channels, created,
+                        offset=len(sensors.list_sensors(asset_id)))
+    except Exception:
+        log.exception("adding channels to %s failed; removing %s", asset_id, created)
+        for code in reversed(created):
+            sensors.delete_sensor(asset_id, code)
+        raise
+    return {"asset_id": asset_id, "sensors": counts}

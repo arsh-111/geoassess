@@ -66,3 +66,27 @@ def test_import_rolls_back_on_failure(client, monkeypatch):
     with pytest.raises(RuntimeError):
         importer.import_asset("Half Imported", "dam", channels)
     assert client.get(f"{API}/assets").json()["total"] == before
+
+
+def test_add_channels_into_existing_asset_and_rollback(client, monkeypatch):
+    channels, _ = usgs.parse(_reservoir_rdb(70))
+    aid = importer.import_asset("Grows", "dam", channels)["asset_id"]
+    idx = pd.date_range("2024-01-01", periods=70 * 24, freq="h")
+    extra = [Channel(kind="piezometer", series=pd.Series(100.0, idx), code="PZ-01",
+                     position=(1.0, 2.0, 3.0))]
+    out = importer.add_channels(aid, extra)
+    assert out["sensors"] == {"PZ-01": 70 * 24}
+    codes = {x["code"] for x in client.get(f"{API}/assets/{aid}/sensors").json()}
+    assert {"WL-01", "RG-01", "SP-01", "PZ-01"} <= codes
+    with pytest.raises(ValueError, match="already has driver"):    # one series per driver kind
+        importer.add_channels(aid, [Channel(kind="water_level", series=pd.Series(1.0, idx))])
+
+    def boom(*a, **k):
+        raise RuntimeError("disk full")
+
+    monkeypatch.setattr(importer, "ingest_frame", boom)
+    with pytest.raises(RuntimeError):
+        importer.add_channels(aid, [Channel(kind="piezometer", series=pd.Series(1.0, idx),
+                                            code="PZ-02")])
+    after = {x["code"] for x in client.get(f"{API}/assets/{aid}/sensors").json()}
+    assert after == codes                                           # PZ-02 rolled back

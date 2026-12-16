@@ -97,7 +97,7 @@ def _last_ts(asset_id: str, code: str) -> pd.Timestamp:
 def test_migration_0008_upgrade_and_downgrade_on_a_0007_database(tmp_path):
     from alembic import command
 
-    from .test_verdicts import _alembic, _engine
+    from .test_verdicts import _alembic, _engine, migration_head
 
     new = {"design_envelope", "tarp_plan", "escalation", "escalation_history", "audit_event",
            "notification_log"}
@@ -128,7 +128,7 @@ def test_migration_0008_upgrade_and_downgrade_on_a_0007_database(tmp_path):
             assert conn.execute(sa.text("select count(*) from asset")).scalar() == 1
             command.upgrade(_alembic(conn), "head")
             assert conn.execute(sa.text("select version_num from alembic_version")).scalar() \
-                == "0009"
+                == migration_head()
     finally:
         eng.dispose()
 

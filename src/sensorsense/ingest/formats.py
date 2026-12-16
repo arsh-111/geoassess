@@ -8,7 +8,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import usgs, wide_csv
+from . import prisms, rest_json, toa5, usgs, wide_csv
 from .channels import Channel
 
 Parsed = tuple[list[Channel], dict]
@@ -27,6 +27,12 @@ def _usgs(path: Path, _map: dict | None) -> Parsed:
     return usgs.parse(path.read_text(encoding="utf-8"))
 
 
+def _need(channel_map: dict | None, fmt: str) -> dict:
+    if channel_map is None:
+        raise ValueError(f"the {fmt} format needs a map (--map)")
+    return channel_map
+
+
 def _csv(path: Path, channel_map: dict | None) -> Parsed:
     if channel_map is None:
         raise ValueError("the csv format needs a channel map (--map)")
@@ -39,6 +45,16 @@ FORMATS: dict[str, Format] = {f.name: f for f in (
                          "provisional data are subject to revision")),
     Format("csv", "wide CSV, one column per channel, with a JSON channel map", _csv,
            lambda p, r: r.get("source") or f"CSV import {p.name}", needs_map=True),
+    Format("toa5", "Campbell Scientific TOA5 logger table, with a JSON channel map",
+           lambda p, m: toa5.parse(p, _need(m, "toa5")),
+           lambda p, r: r.get("source") or f"Campbell TOA5 {r['logger'].get('station', '')} "
+                                            f"table {r['logger'].get('table', '')}, file {p.name}",
+           needs_map=True),
+    Format("prisms", "automated total station prism export (long table) with a JSON point map",
+           lambda p, m: prisms.parse(p, _need(m, "prisms")),
+           lambda p, r: r.get("source") or f"total station export {p.name}", needs_map=True),
+    Format("rest", "monitoring platform REST API (JSON); FILE is the mapping config",
+           lambda p, _m: rest_json.parse(p), lambda p, r: r["source"]),
 )}
 
 

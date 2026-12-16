@@ -51,6 +51,9 @@ Generated from `src/sensorsense/contracts/` by `scripts/export_contract.py`. Err
 | analytics | GET | `/api/v1/assets/{asset_id}/field-report` | FieldReport | 200 | 404 |
 | analytics | GET | `/api/v1/assets/{asset_id}/zones` | ZoneSummary | 200 | 404 |
 | analytics | POST | `/api/v1/assets/{asset_id}/sensors/{code}/what-if` | WhatIfResult | 200 | 404, 422 |
+| assets | GET | `/api/v1/assets/{asset_id}/insar` | InsarLayer | 200 | 404 |
+| assets | GET | `/api/v1/assets/{asset_id}/insar/{pid}` | InsarPointDetail | 200 | 404 |
+| assets | DELETE | `/api/v1/assets/{asset_id}/insar` | - | 204 | 404 |
 | analytics | GET | `/api/v1/assets/{asset_id}/models` | ModelStoreSummary | 200 | 404 |
 | analytics | POST | `/api/v1/assets/{asset_id}/models/retrain` | RetrainResult | 202 | 404, 422 |
 | assets | GET | `/api/v1/model-library` | list[LibraryModel] | 200 | 422 |

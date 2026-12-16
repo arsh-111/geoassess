@@ -125,3 +125,8 @@ export type FieldReport = S['FieldReport'];
 export type DriverAdjustment = S['DriverAdjustment'];
 export type WhatIfRequest = S['WhatIfRequest'];
 export type WhatIfResult = S['WhatIfResult'];
+
+// v0.8: satellite InSAR layer
+export type InsarLayer = S['InsarLayer'];
+export type InsarPoint = S['InsarPoint'];
+export type InsarPointDetail = S['InsarPointDetail'];

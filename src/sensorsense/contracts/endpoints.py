@@ -177,6 +177,15 @@ ENDPOINTS: list[Endpoint] = [
     Endpoint("analytics", "POST", S + "/what-if", "simulate_what_if",
              "What-if driver scenario: predicted response with conformal interval and TARP "
              "level per day", s.WhatIfResult, body=s.WhatIfRequest, errors=(404, 422)),
+    # ---------------------------------------------------------------- InSAR layer (v0.8)
+    Endpoint("assets", "GET", A + "/insar", "get_insar_layer",
+             "Satellite InSAR points near the asset (EGMS import) with mean velocity",
+             s.InsarLayer, errors=(404,)),
+    Endpoint("assets", "GET", A + "/insar/{pid}", "get_insar_point",
+             "One InSAR point: displacement series and the nearest instruments",
+             s.InsarPointDetail, errors=(404,)),
+    Endpoint("assets", "DELETE", A + "/insar", "delete_insar_layer",
+             "Remove the asset's InSAR layer", None, status_code=204, errors=(404,)),
     # ---------------------------------------------------------------- model store
     Endpoint("analytics", "GET", A + "/models", "list_models",
              "Fitted models persisted for this asset (versions, freshness, metrics)",

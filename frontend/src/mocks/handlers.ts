@@ -1,3 +1,4 @@
+import { buildInsar, buildInsarPoint } from './insarFixtures';
 import { http, HttpResponse, delay } from 'msw';
 import type {
   AskResponse,
@@ -840,6 +841,18 @@ ${line}`
   }),
 
   // ---------------------------------------------------------------- v0.7 digital twin
+  http.get(`${BASE}/assets/:assetId/insar`, async ({ params }) => {
+    await wait();
+    if (!getAsset(params.assetId)) return notFoundAsset(params.assetId);
+    return HttpResponse.json(buildInsar(String(params.assetId)));
+  }),
+  http.get(`${BASE}/assets/:assetId/insar/:pid`, async ({ params }) => {
+    await wait();
+    if (!getAsset(params.assetId)) return notFoundAsset(params.assetId);
+    const d = buildInsarPoint(String(params.assetId), String(params.pid));
+    if (!d) return problem(404, 'Not Found', `InSAR point '${params.pid}' not found`);
+    return HttpResponse.json(d);
+  }),
   http.get(`${BASE}/assets/:assetId/zones`, async ({ params }) => {
     await wait();
     const a = getAsset(params.assetId);

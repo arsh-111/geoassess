@@ -7,6 +7,8 @@
     python -m sensorsense.ingest rest vendor_api.json --into bridge-y      (FILE = API config)
     add --dry-run to parse and check without writing to the database;
     --into ASSET_ID adds the instruments to an existing asset instead of creating one
+    python -m sensorsense.ingest egms EGMS_L3_U.csv --into lake-x --radius 1500 \
+        --product "EGMS ortho vertical 2019-2023"   (InSAR points: a layer, not instruments)
 
 The database is the one the server uses (``DATABASE_URL``, default data/sensorsense.db).
 """
@@ -28,7 +30,7 @@ from .importer import add_channels, check, import_asset
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m sensorsense.ingest", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("format", choices=sorted(formats.FORMATS))
+    ap.add_argument("format", choices=[*sorted(formats.FORMATS), "egms"])
     ap.add_argument("file", type=Path)
     ap.add_argument("--map", type=Path, help="channel map JSON (csv format)")
     ap.add_argument("--name", help="name of the new asset")
@@ -39,7 +41,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--zone", default="", help="zone for channels without one")
     ap.add_argument("--source", default="", help="citation stored with the asset")
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--radius", type=float, default=1000.0, help="egms: metres around the asset")
+    ap.add_argument("--max-points", type=int, default=2000, help="egms: most points kept")
+    ap.add_argument("--product", default="", help="egms: product label, e.g. level/component")
     a = ap.parse_args(argv)
+    if a.format == "egms":
+        if a.into is None:
+            ap.error("egms needs --into ASSET_ID (points are placed around an existing asset)")
+        return _egms(a)
 
     if a.into is None and not (a.name and a.asset_type):
         ap.error("give --name and --type for a new asset, or --into ASSET_ID")
@@ -88,6 +97,35 @@ def main(argv: list[str] | None = None) -> int:
     print(f"created asset {out['asset_id']}: " +
           ", ".join(f"{c} {n}" for c, n in out["sensors"].items()))
     return 0
+
+
+def _egms(a) -> int:
+    from .. import db
+    from ..services.assets import service as assets
+    from ..services.common.errors import DomainError
+    from ..services.insar import service as insar
+    from . import egms
+
+    db.init_db()
+    try:
+        loc = assets.get_asset(a.into).location
+        points, report = egms.read_points(a.file, loc.latitude, loc.longitude, a.radius,
+                                          a.max_points)
+    except (OSError, ValueError, DomainError) as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+    print(f"  {report['points_in_file']} points in the file, {report['within_radius']} within "
+          f"{a.radius:.0f} m, keeping {report['kept']}; {report['epochs']} epochs "
+          f"{report['first']} .. {report['last']}; velocity from {report['velocity']}")
+    if a.dry_run:
+        print("dry run: nothing written")
+        return 0
+    source = a.source or (f"EGMS (Copernicus Land Monitoring Service), file {a.file.name}; "
+                          "contains modified Copernicus Sentinel data")
+    n = insar.replace_layer(a.into, points, a.product or a.file.stem, source)
+    print(f"InSAR layer of {a.into}: {n} points")
+    return 0
+
 
 if __name__ == "__main__":
     sys.exit(main())

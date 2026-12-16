@@ -193,6 +193,29 @@ def what_if(asset_id: str, sensor_id: str, driver: str, change: float, mode: str
     return r
 
 
+def insar_points(asset_id: str) -> dict:
+    """Satellite InSAR layer near the asset: count, velocity range and the fastest-moving
+    points with their nearest instrument (compare before concluding)."""
+    from ..services.insar import service as insar
+
+    aid = str(asset_id).strip().lower()
+    layer = insar.get_layer(aid)
+    pts = sorted(layer.points, key=lambda p: abs(p.mean_velocity), reverse=True)
+    top = []
+    for p in pts[:5]:
+        near = insar.get_point(aid, p.pid).nearest_instruments[:1]
+        top.append({"pid": p.pid, "mean_velocity_mm_per_year": p.mean_velocity,
+                    "coherence": p.coherence, "east_m": round(p.position.east, 1),
+                    "north_m": round(p.position.north, 1),
+                    "nearest_instrument": _dump(near[0]) if near else None})
+    v = [p.mean_velocity for p in layer.points]
+    return {"asset_id": aid, "product": layer.product, "source": layer.source_ref,
+            "points": len(v), "velocity_min": min(v, default=None),
+            "velocity_max": max(v, default=None), "fastest": top,
+            "note": "InSAR velocity is along the product's measured direction (line of sight, "
+                    "vertical or east-west); it is not an instrument reading."}
+
+
 def field_report(asset_id: str) -> dict:
     """Status and audit summary: both signals per instrument, open escalations, field-verified
     alerts and their confirmed causes."""
@@ -230,6 +253,7 @@ TOOLS: dict[str, Callable[..., dict]] = {
     "analysis_synthesis": analysis_synthesis, "alert_history": alert_history,
     "behaviour_assessment": behaviour_assessment,
     "tarp_status": tarp_status, "zone_states": zone_states, "what_if": what_if,
+    "insar_points": insar_points,
     "field_report": field_report,
     "search_knowledge": search_knowledge, "research": research,
 }
@@ -308,6 +332,9 @@ TOOL_SPECS: dict[str, dict[str, Any]] = {
                       "mode": {"type": "string", "enum": ["offset", "scale", "set"]},
                       "days": {"type": "integer"}, "ramp": {"type": "boolean"}},
                      [*_AS, "driver", "change"]),
+    "insar_points": _spec("Satellite InSAR points (EGMS) near an asset: velocity range and the "
+                          "fastest-moving points with their nearest instrument.",
+                          _AID, ["asset_id"]),
     "field_report": _spec("Exportable status and audit summary of an asset: both signals per "
                           "instrument, open escalations and field-verified alerts.",
                           _AID, ["asset_id"]),

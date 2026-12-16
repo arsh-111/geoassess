@@ -611,6 +611,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/assets/{asset_id}/insar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Satellite InSAR points near the asset (EGMS import) with mean velocity */
+        get: operations["get_insar_layer"];
+        put?: never;
+        post?: never;
+        /** Remove the asset's InSAR layer */
+        delete: operations["delete_insar_layer"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assets/{asset_id}/insar/{pid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One InSAR point: displacement series and the nearest instruments */
+        get: operations["get_insar_point"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/assets/{asset_id}/models": {
         parameters: {
             query?: never;
@@ -2040,6 +2075,84 @@ export interface components {
             /** Updated */
             updated: number;
         };
+        /** InsarEpoch */
+        InsarEpoch: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Value */
+            value: number;
+        };
+        /** InsarLayer */
+        InsarLayer: {
+            /** Asset Id */
+            asset_id: string;
+            /**
+             * Product
+             * @default
+             */
+            product?: string;
+            /**
+             * Source Ref
+             * @default
+             */
+            source_ref?: string;
+            /**
+             * Velocity Unit
+             * @default mm/year
+             */
+            velocity_unit?: string;
+            /** Imported At */
+            imported_at?: string | null;
+            /** Points */
+            points: components["schemas"]["InsarPoint"][];
+        };
+        /** InsarPoint */
+        InsarPoint: {
+            /** Pid */
+            pid: string;
+            position: components["schemas"]["LocalPosition"];
+            /** Latitude */
+            latitude: number;
+            /** Longitude */
+            longitude: number;
+            /**
+             * Mean Velocity
+             * @description mm/year; negative = away from the satellite or down, depending on the product
+             */
+            mean_velocity: number;
+            /** Velocity Std */
+            velocity_std?: number | null;
+            /** Coherence */
+            coherence?: number | null;
+            /** N Epochs */
+            n_epochs: number;
+            /**
+             * First
+             * Format: date
+             */
+            first: string;
+            /**
+             * Last
+             * Format: date
+             */
+            last: string;
+        };
+        /** InsarPointDetail */
+        InsarPointDetail: {
+            point: components["schemas"]["InsarPoint"];
+            /**
+             * Product
+             * @default
+             */
+            product?: string;
+            /** Series */
+            series: components["schemas"]["InsarEpoch"][];
+            /** Nearest Instruments */
+            nearest_instruments: components["schemas"]["NearbyInstrument"][];
+        };
         /** LagMethod */
         LagMethod: {
             /** Lag Hours */
@@ -2290,6 +2403,15 @@ export interface components {
             contributions?: {
                 [key: string]: (number | null)[];
             };
+        };
+        /** NearbyInstrument */
+        NearbyInstrument: {
+            /** Code */
+            code: string;
+            /** Kind */
+            kind: string;
+            /** Distance M */
+            distance_m: number;
         };
         /** Problem */
         Problem: {
@@ -5204,6 +5326,128 @@ export interface operations {
                 content: {
                     "application/problem+json": unknown;
                     "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_insar_layer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InsarLayer"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_insar_layer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_insar_point: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InsarPointDetail"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

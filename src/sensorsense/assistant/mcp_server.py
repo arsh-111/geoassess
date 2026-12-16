@@ -118,6 +118,12 @@ def zone_states(asset_id: str) -> dict:
 
 
 @mcp.tool()
+def insar_points(asset_id: str) -> dict:
+    """Satellite InSAR points near an asset: velocity range, fastest points, nearest instrument."""
+    return tools.run_tool("insar_points", {"asset_id": asset_id})
+
+
+@mcp.tool()
 def what_if(asset_id: str, sensor_id: str, driver: str, change: float, mode: str = "offset",
             days: int = 30, ramp: bool = True) -> dict:
     """Predicted response if a driver changes (offset / scale / set), with a 90 % conformal

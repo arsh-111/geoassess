@@ -185,6 +185,30 @@ class BimModelRow(Base):
     model: Mapped[dict] = mapped_column(JSON)
 
 
+class InsarPointRow(Base):
+    """A satellite InSAR measurement point near an asset (EGMS import, migration 0010). Not an
+    instrument: its 6-12 day series stays out of the hourly instrument analytics."""
+    __tablename__ = "insar_point"
+    __table_args__ = (UniqueConstraint("asset_id", "pid", name="uq_insar_point"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    asset_id: Mapped[str] = mapped_column(ForeignKey("asset.id", ondelete="CASCADE"),
+                                          index=True)
+    pid: Mapped[str] = mapped_column(String(64))
+    latitude: Mapped[float] = mapped_column(Float)
+    longitude: Mapped[float] = mapped_column(Float)
+    east: Mapped[float] = mapped_column(Float)
+    north: Mapped[float] = mapped_column(Float)
+    height: Mapped[float | None] = mapped_column(Float, nullable=True)
+    mean_velocity: Mapped[float] = mapped_column(Float)              # mm/year
+    velocity_std: Mapped[float | None] = mapped_column(Float, nullable=True)
+    coherence: Mapped[float | None] = mapped_column(Float, nullable=True)
+    product: Mapped[str] = mapped_column(String(80), default="")
+    source_ref: Mapped[str] = mapped_column(Text, default="")
+    series: Mapped[dict] = mapped_column(JSON)                      # {"dates": [...], "values"}
+    imported_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class GroundTruthEventRow(Base):
     __tablename__ = "ground_truth_event"
 

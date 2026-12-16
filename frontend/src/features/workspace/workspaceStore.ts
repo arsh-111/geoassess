@@ -65,6 +65,9 @@ interface WorkspaceState {
   departure: DepartureLayer | null;
   /** v0.7: zone state markers (worst status / TARP level per zone) in the 3D view. */
   showZones: boolean;
+  /** v0.8 satellite InSAR layer and its selected point. */
+  showInsar: boolean;
+  insarPid: string | null;
   // ------------------------------------------------ Replay (simulation)
   /** Replay range as inclusive day indices; null = the whole timeline. */
   replayRange: [number, number] | null;
@@ -96,6 +99,8 @@ interface WorkspaceState {
   setColorBy: (c: ColorBy) => void;
   setDeparture: (d: DepartureLayer | null) => void;
   setShowZones: (on: boolean) => void;
+  setShowInsar: (on: boolean) => void;
+  setInsarPid: (pid: string | null) => void;
   setReplayRange: (r: [number, number] | null) => void;
   setLoop: (on: boolean) => void;
   /** Leave any time travel: stop playback and show the latest day ("now"). */
@@ -130,6 +135,8 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
   colorBy: 'status',
   departure: null,
   showZones: false,
+  showInsar: false,
+  insarPid: null,
   replayRange: null,
   loop: true,
 
@@ -143,6 +150,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
       placing: false,
       pendingPosition: null,
       pendingModel: null,
+      insarPid: null,
     }),
   setDay: (i) => {
     const max = Math.max(0, get().dayCount - 1);
@@ -196,6 +204,8 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
     }),
   setUnderground: (underground) => set({ underground }),
   setShowZones: (showZones) => set({ showZones }),
+  setShowInsar: (showInsar) => set(showInsar ? { showInsar } : { showInsar, insarPid: null }),
+  setInsarPid: (insarPid) => set({ insarPid }),
   setShowGlobe: (showGlobe) => set({ showGlobe }),
   setExaggeration: (k) => set({ exaggeration: Math.min(10, Math.max(1, k)) }),
   resetInspection: () =>

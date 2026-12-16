@@ -3246,6 +3246,165 @@
         }
       }
     },
+    "/api/v1/assets/{asset_id}/insar": {
+      "get": {
+        "tags": [
+          "assets"
+        ],
+        "summary": "Satellite InSAR points near the asset (EGMS import) with mean velocity",
+        "operationId": "get_insar_layer",
+        "parameters": [
+          {
+            "name": "asset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Asset Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InsarLayer"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "assets"
+        ],
+        "summary": "Remove the asset's InSAR layer",
+        "operationId": "delete_insar_layer",
+        "parameters": [
+          {
+            "name": "asset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Asset Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/assets/{asset_id}/insar/{pid}": {
+      "get": {
+        "tags": [
+          "assets"
+        ],
+        "summary": "One InSAR point: displacement series and the nearest instruments",
+        "operationId": "get_insar_point",
+        "parameters": [
+          {
+            "name": "asset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Asset Id"
+            }
+          },
+          {
+            "name": "pid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Pid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InsarPointDetail"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/assets/{asset_id}/models": {
       "get": {
         "tags": [
@@ -7336,6 +7495,182 @@
         ],
         "title": "IngestResult"
       },
+      "InsarEpoch": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "value": {
+            "type": "number",
+            "title": "Value"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "date",
+          "value"
+        ],
+        "title": "InsarEpoch"
+      },
+      "InsarLayer": {
+        "properties": {
+          "asset_id": {
+            "type": "string",
+            "title": "Asset Id"
+          },
+          "product": {
+            "type": "string",
+            "title": "Product",
+            "default": ""
+          },
+          "source_ref": {
+            "type": "string",
+            "title": "Source Ref",
+            "default": ""
+          },
+          "velocity_unit": {
+            "type": "string",
+            "title": "Velocity Unit",
+            "default": "mm/year"
+          },
+          "imported_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Imported At"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/InsarPoint"
+            },
+            "type": "array",
+            "title": "Points"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "asset_id",
+          "points"
+        ],
+        "title": "InsarLayer"
+      },
+      "InsarPoint": {
+        "properties": {
+          "pid": {
+            "type": "string",
+            "title": "Pid"
+          },
+          "position": {
+            "$ref": "#/components/schemas/LocalPosition"
+          },
+          "latitude": {
+            "type": "number",
+            "title": "Latitude"
+          },
+          "longitude": {
+            "type": "number",
+            "title": "Longitude"
+          },
+          "mean_velocity": {
+            "type": "number",
+            "title": "Mean Velocity",
+            "description": "mm/year; negative = away from the satellite or down, depending on the product"
+          },
+          "velocity_std": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Velocity Std"
+          },
+          "coherence": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coherence"
+          },
+          "n_epochs": {
+            "type": "integer",
+            "title": "N Epochs"
+          },
+          "first": {
+            "type": "string",
+            "format": "date",
+            "title": "First"
+          },
+          "last": {
+            "type": "string",
+            "format": "date",
+            "title": "Last"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "pid",
+          "position",
+          "latitude",
+          "longitude",
+          "mean_velocity",
+          "n_epochs",
+          "first",
+          "last"
+        ],
+        "title": "InsarPoint"
+      },
+      "InsarPointDetail": {
+        "properties": {
+          "point": {
+            "$ref": "#/components/schemas/InsarPoint"
+          },
+          "product": {
+            "type": "string",
+            "title": "Product",
+            "default": ""
+          },
+          "series": {
+            "items": {
+              "$ref": "#/components/schemas/InsarEpoch"
+            },
+            "type": "array",
+            "title": "Series"
+          },
+          "nearest_instruments": {
+            "items": {
+              "$ref": "#/components/schemas/NearbyInstrument"
+            },
+            "type": "array",
+            "title": "Nearest Instruments"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "point",
+          "series",
+          "nearest_instruments"
+        ],
+        "title": "InsarPointDetail"
+      },
       "LagMethod": {
         "properties": {
           "lag_hours": {
@@ -8075,6 +8410,30 @@
         ],
         "title": "MspcChart",
         "description": "Multivariate statistical process control on driver-corrected residuals (PCA)."
+      },
+      "NearbyInstrument": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "title": "Code"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "distance_m": {
+            "type": "number",
+            "title": "Distance M"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "code",
+          "kind",
+          "distance_m"
+        ],
+        "title": "NearbyInstrument"
       },
       "Problem": {
         "properties": {

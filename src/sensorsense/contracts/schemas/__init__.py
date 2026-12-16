@@ -114,6 +114,14 @@ from .design import (  # noqa: F401
     TofLinePoint,
     TofWindow,
 )
+from .field import (  # noqa: F401
+    Inspection,
+    InspectionCreate,
+    InspectionPhoto,
+    ReadingFlag,
+    ReadingFlagRequest,
+    ReadingFlagResult,
+)
 from .insar import (  # noqa: F401
     InsarEpoch,
     InsarLayer,
@@ -299,6 +307,12 @@ __all__ = [
     "TarpStatus",
     "TarpTrigger",
     "GeneratedReport",
+    "Inspection",
+    "InspectionCreate",
+    "InspectionPhoto",
+    "ReadingFlag",
+    "ReadingFlagRequest",
+    "ReadingFlagResult",
     "ReportKind",
     "ReportNarrative",
     "ReportSchedule",

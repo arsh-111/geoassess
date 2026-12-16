@@ -137,3 +137,6 @@ export type ReportSchedule = S['ReportSchedule'];
 export type ReportScheduleCreate = S['ReportScheduleCreate'];
 export type GeneratedReport = S['GeneratedReport'];
 export type ReportKind = S['ReportNarrative']['kind'];
+export type InspectionCreate = S['InspectionCreate'];
+export type Inspection = S['Inspection'];
+export type ReadingFlag = S['ReadingFlag'];

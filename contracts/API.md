@@ -46,6 +46,13 @@ Generated from `src/sensorsense/contracts/` by `scripts/export_contract.py`. Err
 | analytics | PUT | `/api/v1/assets/{asset_id}/sensors/{code}/tarp` | TarpPlan | 200 | 404, 422 |
 | analytics | GET | `/api/v1/assets/{asset_id}/sensors/{code}/tarp/status` | TarpStatus | 200 | 404, 422 |
 | analytics | GET | `/api/v1/assets/{asset_id}/sensors/{code}/tof` | TimeOfFailure | 200 | 404, 422 |
+| field | GET | `/api/v1/assets/{asset_id}/sensors/{code}/reading-flags` | list[ReadingFlag] | 200 | 404 |
+| field | POST | `/api/v1/assets/{asset_id}/sensors/{code}/reading-flags` | ReadingFlagResult | 200 | 404, 422 |
+| field | POST | `/api/v1/assets/{asset_id}/sensors/{code}/reading-flags/clear` | ReadingFlagResult | 200 | 404, 422 |
+| field | GET | `/api/v1/assets/{asset_id}/inspections` | list[Inspection] | 200 | 404 |
+| field | POST | `/api/v1/assets/{asset_id}/inspections` | Inspection | 201 | 404, 422 |
+| field | POST | `/api/v1/assets/{asset_id}/inspections/{inspection_id}/photos` | InspectionPhoto | 201 | 404, 413, 415, 422 |
+| field | GET | `/api/v1/assets/{asset_id}/inspections/{inspection_id}/photos/{photo_id}` | - | 200 | 404 |
 | reports | GET | `/api/v1/assets/{asset_id}/report/narrative` | ReportNarrative | 200 | 404, 422 |
 | reports | GET | `/api/v1/assets/{asset_id}/report/pdf` | - | 200 | 404, 422 |
 | reports | GET | `/api/v1/assets/{asset_id}/report-schedules` | list[ReportSchedule] | 200 | 404 |

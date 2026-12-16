@@ -1,9 +1,11 @@
 import { buildInsar, buildInsarPoint } from './insarFixtures';
 import { buildTof } from './tofFixtures';
+import { inspectionFrom, mockFlags, mockInspections, resetField } from './fieldFixtures';
 import { buildNarrative, mockSchedules, scheduleFrom } from './reportFixtures';
 import { http, HttpResponse, delay } from 'msw';
 import type {
   AskResponse,
+  InspectionCreate,
   AssetCreate,
   AssetDetail,
   AssetPage,
@@ -136,6 +138,7 @@ export function setMockEscalations(assetId: string, list: Escalation[]) {
 
 export function resetMockDb(options: { latencyMs?: number } = {}) {
   latencyMs = options.latencyMs ?? 0;
+  resetField();
   db = new Map(seeds.map((s, i) => [s.id, buildAsset(s, i)]));
   acks = new Map();
   modelSeq = 0;
@@ -1385,5 +1388,66 @@ ${line}`
       sources: [],
     };
     return HttpResponse.json(body);
+  }),
+  // v0.8 field workflow
+  http.get(`${BASE}/assets/:assetId/sensors/:code/reading-flags`, async ({ params }) => {
+    await wait();
+    const a = getAsset(params.assetId);
+    if (!a || !getSensor(a, params.code)) return notFoundSensor(params.code);
+    return HttpResponse.json(mockFlags.get(`${params.assetId}/${params.code}`) ?? []);
+  }),
+  ...(['', '/clear'] as const).map((suffix) =>
+    http.post(
+      `${BASE}/assets/:assetId/sensors/:code/reading-flags${suffix}`,
+      async ({ params, request }) => {
+        await wait();
+        const a = getAsset(params.assetId);
+        if (!a || !getSensor(a, params.code)) return notFoundSensor(params.code);
+        const body = (await request.json()) as { timestamps: string[]; reason: string; by: string };
+        const key = `${params.assetId}/${params.code}`;
+        const keep = (mockFlags.get(key) ?? []).filter(
+          (f) => !body.timestamps.some((t) => Date.parse(t) === Date.parse(f.timestamp)),
+        );
+        const added = suffix
+          ? []
+          : body.timestamps.map((t) => ({
+              timestamp: t,
+              reason: body.reason,
+              flagged_by: body.by,
+              flagged_at: new Date().toISOString(),
+            }));
+        const before = mockFlags.get(key)?.length ?? 0;
+        mockFlags.set(key, [...keep, ...added]);
+        return HttpResponse.json({
+          changed: suffix ? before - keep.length : added.length,
+          unknown: [],
+        });
+      },
+    ),
+  ),
+  http.get(`${BASE}/assets/:assetId/inspections`, async ({ params }) => {
+    await wait();
+    if (!getAsset(params.assetId)) return notFoundAsset(params.assetId);
+    return HttpResponse.json(mockInspections.filter((x) => x.asset_id === params.assetId));
+  }),
+  http.post(`${BASE}/assets/:assetId/inspections`, async ({ params, request }) => {
+    await wait();
+    if (!getAsset(params.assetId)) return notFoundAsset(params.assetId);
+    const row = inspectionFrom(String(params.assetId), (await request.json()) as InspectionCreate);
+    mockInspections.unshift(row);
+    return HttpResponse.json(row, { status: 201 });
+  }),
+  http.post(`${BASE}/assets/:assetId/inspections/:id/photos`, async ({ params }) => {
+    await wait();
+    const row = mockInspections.find((x) => x.id === params.id);
+    if (!row) return problem(404, 'Not Found', `inspection '${params.id}' not found`);
+    const photo = {
+      id: `photo-${(row.photos ?? []).length + 1}`,
+      content_type: 'image/jpeg',
+      size_bytes: 1,
+      created_at: new Date().toISOString(),
+    };
+    row.photos = [...(row.photos ?? []), photo];
+    return HttpResponse.json(photo, { status: 201 });
   }),
 ];

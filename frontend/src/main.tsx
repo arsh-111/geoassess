@@ -20,3 +20,8 @@ async function bootstrap() {
 }
 
 void bootstrap();
+
+// Offline app shell for field mode; dev and mock builds keep MSW's worker instead.
+if (import.meta.env.PROD && import.meta.env.MODE !== 'mock' && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => void navigator.serviceWorker.register('/sw.js'));
+}

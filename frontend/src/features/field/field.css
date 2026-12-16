@@ -1,0 +1,57 @@
+.field-page {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 0.75rem;
+  display: grid;
+  gap: 0.75rem;
+}
+.field-head h1 {
+  font-size: 1.25rem;
+  margin: 0 0 0.25rem;
+}
+.field-card {
+  border: 1px solid var(--border, #d0d4d9);
+  border-radius: 8px;
+  padding: 0.75rem;
+  display: grid;
+  gap: 0.5rem;
+}
+.field-card h2 {
+  font-size: 1rem;
+  margin: 0;
+}
+.field-row {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.9rem;
+}
+.field-row input,
+.field-row select,
+.field-row textarea {
+  font-size: 1rem;
+  min-height: 2.5rem;
+  padding: 0.25rem 0.5rem;
+}
+.field-row textarea {
+  min-height: 5rem;
+}
+.field-card .btn {
+  min-height: 2.75rem;
+}
+.field-readings {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 0.25rem;
+}
+.field-readings li {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 0.5rem;
+  align-items: center;
+}
+.field-readings li.flagged span {
+  text-decoration: line-through;
+  opacity: 0.6;
+}

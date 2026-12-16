@@ -415,6 +415,9 @@ export function WorkspacePage() {
           </nav>
           <ModeSwitch mode={mode} onMode={setMode} />
           <RetrainChip assetId={assetId} onOpen={() => setView('models')} />
+          <Link to={`/field/${assetId}`} className="btn btn-ghost btn-sm">
+            Field mode
+          </Link>
           <span className="ws-spacer" />
           <div className="ws-tools" role="toolbar" aria-label="3D view tools">
             <button

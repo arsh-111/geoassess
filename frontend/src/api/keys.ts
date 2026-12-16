@@ -16,6 +16,7 @@ export const qk = {
   zones: (id: string) => ['asset', id, 'zones'] as const,
   insar: (id: string) => ['asset', id, 'insar'] as const,
   insarPoint: (id: string, pid: string) => ['asset', id, 'insar', pid] as const,
+  inspections: (id: string) => ['asset', id, 'inspections'] as const,
   reports: (id: string, ...args: unknown[]) => ['asset', id, 'reports', ...args] as const,
   audit: (id: string, ...args: unknown[]) => ['asset', id, 'audit', ...args] as const,
   behaviour: (id: string, windowDays: number) => ['asset', id, 'behaviour', windowDays] as const,

@@ -177,6 +177,50 @@ class ReadingMetaRow(Base):
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
+class ReadingFlagRow(Base):
+    """A reading marked invalid (v0.8, migration 0012). The reading itself is never changed;
+    analytics leave flagged readings out. Removing the flag restores it."""
+
+    __tablename__ = "reading_flag"
+
+    sensor_id: Mapped[int] = mapped_column(ForeignKey("sensor.id", ondelete="CASCADE"),
+                                           primary_key=True)
+    ts: Mapped[int] = mapped_column(BigInteger, primary_key=True)        # UNIX seconds, UTC
+    reason: Mapped[str] = mapped_column(Text)
+    flagged_by: Mapped[str] = mapped_column(String(80))
+    flagged_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class InspectionRow(Base):
+    """A field inspection note of an asset, optionally about one instrument (v0.8)."""
+
+    __tablename__ = "inspection"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    asset_id: Mapped[str] = mapped_column(ForeignKey("asset.id", ondelete="CASCADE"),
+                                          index=True)
+    sensor_code: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    zone: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    condition: Mapped[str] = mapped_column(String(16))           # ok | concern | urgent
+    note: Mapped[str] = mapped_column(Text, default="")
+    inspector: Mapped[str] = mapped_column(String(80))
+    observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class InspectionPhotoRow(Base):
+    """A photo of an inspection; the file lives in the photos directory under its id."""
+
+    __tablename__ = "inspection_photo"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    inspection_id: Mapped[str] = mapped_column(ForeignKey("inspection.id", ondelete="CASCADE"),
+                                               index=True)
+    content_type: Mapped[str] = mapped_column(String(32))
+    size_bytes: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class BimModelRow(Base):
     __tablename__ = "bim_model"
 

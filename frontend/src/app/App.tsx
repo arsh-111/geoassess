@@ -11,6 +11,9 @@ const WorkspacePage = lazy(() => loadWorkspace().then((m) => ({ default: m.Works
 const ComponentCatalogue = lazy(() =>
   import('../features/dev/ComponentCatalogue').then((m) => ({ default: m.ComponentCatalogue })),
 );
+const FieldPage = lazy(() =>
+  import('../features/field/FieldPage').then((m) => ({ default: m.FieldPage })),
+);
 
 function WorkspaceFallback() {
   return (
@@ -62,6 +65,20 @@ export function App() {
                     }
                   >
                     <ComponentCatalogue />
+                  </Suspense>
+                }
+              />
+              <Route
+                path="/field/:assetId"
+                element={
+                  <Suspense
+                    fallback={
+                      <div className="route-loading" role="status">
+                        Loading field page…
+                      </div>
+                    }
+                  >
+                    <FieldPage />
                   </Suspense>
                 }
               />

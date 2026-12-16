@@ -11,7 +11,7 @@ import inspect
 from dataclasses import dataclass, field
 from typing import Any
 
-from fastapi import Body, FastAPI, Query
+from fastapi import Body, FastAPI, File, Query, UploadFile
 from fastapi.responses import JSONResponse, Response
 
 from . import schemas as s
@@ -33,6 +33,7 @@ class Endpoint:
     query: dict[str, tuple[Any, Any]] = field(default_factory=dict)  # name -> (type, default)
     errors: tuple[int, ...] = (404, 422)
     media_type: str | None = None     # a non-JSON 200 body (e.g. application/pdf)
+    upload: str | None = None         # multipart form field carrying one file
 
 
 A, S = "/assets/{asset_id}", "/assets/{asset_id}/sensors/{code}"
@@ -159,6 +160,27 @@ ENDPOINTS: list[Endpoint] = [
              "Inverse-velocity time-of-failure prediction for several fit windows, with "
              "caveats (at = hindcast as of a past date)",
              s.TimeOfFailure, query={"at": (str | None, None)}, errors=(404, 422)),
+    # ---------------------------------------------------------------- field workflow (v0.8)
+    Endpoint("field", "GET", S + "/reading-flags", "list_reading_flags",
+             "Readings marked invalid (raw readings unchanged; analytics leave them out)",
+             list[s.ReadingFlag], errors=(404,)),
+    Endpoint("field", "POST", S + "/reading-flags", "flag_readings",
+             "Mark readings invalid (audited; analytics recompute without them)",
+             s.ReadingFlagResult, body=s.ReadingFlagRequest),
+    Endpoint("field", "POST", S + "/reading-flags/clear", "unflag_readings",
+             "Remove invalid flags (audited)", s.ReadingFlagResult, body=s.ReadingFlagRequest),
+    Endpoint("field", "GET", A + "/inspections", "list_inspections",
+             "Field inspections of an asset, newest first", list[s.Inspection], errors=(404,)),
+    Endpoint("field", "POST", A + "/inspections", "create_inspection",
+             "Record a field inspection (audited)", s.Inspection, status_code=201,
+             body=s.InspectionCreate),
+    Endpoint("field", "POST", A + "/inspections/{inspection_id}/photos",
+             "add_inspection_photo",
+             "Attach a photo (JPEG, PNG or WebP; size-limited)", s.InspectionPhoto,
+             status_code=201, errors=(404, 413, 415, 422), upload="file"),
+    Endpoint("field", "GET", A + "/inspections/{inspection_id}/photos/{photo_id}",
+             "get_inspection_photo", "An inspection photo", None, status_code=200,
+             errors=(404,), media_type="image/*"),
     # ---------------------------------------------------------------- reports (v0.8)
     Endpoint("reports", "GET", A + "/report/narrative", "get_report_narrative",
              "Report narrative from the analyses; assistant=true lets the assistant rephrase it "
@@ -252,6 +274,9 @@ def _stub(endpoint: Endpoint):
     if endpoint.body is not None:
         annotations["body"] = endpoint.body
         defaults["body"] = Body(...)
+    if endpoint.upload:
+        annotations[endpoint.upload] = UploadFile
+        defaults[endpoint.upload] = File(...)
 
     def handler(**kwargs):  # pragma: no cover - contract stub, never executed
         raise NotImplementedError

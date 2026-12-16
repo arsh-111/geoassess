@@ -106,7 +106,9 @@ export function useNow(intervalMs = 30_000) {
 export function triggerText(t: TarpTrigger, unit: string) {
   const basis = t.basis === 'envelope_margin' ? 'envelope margin' : 'reading';
   const what =
-    t.kind === 'rate'
+    t.kind === 'tof'
+      ? `time to failure ${t.operator} ${fmt(t.threshold)} days (inverse velocity${t.window_days ? ` over ${fmt(t.window_days)} days` : ''})`
+      : t.kind === 'rate'
       ? `rate ${t.operator} ${fmt(t.threshold)} ${unit}/day${t.window_days ? ` over ${fmt(t.window_days)} days` : ''}`
       : `${basis} ${t.operator} ${fmt(t.threshold)} ${unit}`;
   const persist = t.persistence_hours ? ` for ${fmt(t.persistence_hours)} h` : '';

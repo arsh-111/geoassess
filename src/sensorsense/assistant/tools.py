@@ -216,6 +216,16 @@ def insar_points(asset_id: str) -> dict:
                     "vertical or east-west); it is not an instrument reading."}
 
 
+def time_of_failure(asset_id: str, sensor_id: str, at: str | None = None) -> dict:
+    """Inverse-velocity time-of-failure prediction per fit window, with its caveats (always
+    report the caveats and the spread between windows with the numbers)."""
+    r = _dump(analytics.time_of_failure(str(asset_id).strip().lower(), sensor_id, at))
+    r.pop("series", None)
+    for w in r["windows"]:
+        w.pop("fit_line", None)
+    return r
+
+
 def field_report(asset_id: str) -> dict:
     """Status and audit summary: both signals per instrument, open escalations, field-verified
     alerts and their confirmed causes."""
@@ -254,6 +264,7 @@ TOOLS: dict[str, Callable[..., dict]] = {
     "behaviour_assessment": behaviour_assessment,
     "tarp_status": tarp_status, "zone_states": zone_states, "what_if": what_if,
     "insar_points": insar_points,
+    "time_of_failure": time_of_failure,
     "field_report": field_report,
     "search_knowledge": search_knowledge, "research": research,
 }
@@ -335,6 +346,11 @@ TOOL_SPECS: dict[str, dict[str, Any]] = {
     "insar_points": _spec("Satellite InSAR points (EGMS) near an asset: velocity range and the "
                           "fastest-moving points with their nearest instrument.",
                           _AID, ["asset_id"]),
+    "time_of_failure": _spec("Inverse-velocity (Fukuzono) time-of-failure prediction of an "
+                             "accelerating instrument for 7/14/30-day fit windows, with "
+                             "caveats; 'at' gives a hindcast as of a past date.",
+                             {**_SID, "at": {"type": "string",
+                                             "description": "ISO date (optional)"}}, _AS),
     "field_report": _spec("Exportable status and audit summary of an asset: both signals per "
                           "instrument, open escalations and field-verified alerts.",
                           _AID, ["asset_id"]),

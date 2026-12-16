@@ -15,7 +15,7 @@ import threading
 import numpy as np
 import pandas as pd
 
-from ...analytics import changepoint, conformal, health, hysteresis, lag, quality, rca
+from ...analytics import changepoint, conformal, health, hysteresis, lag, quality, rca, tof
 from ...analytics.accessor import AssetData
 from ...contracts import schemas as s
 from ...contracts.catalog import DRIVERS
@@ -170,6 +170,20 @@ def quality_of(asset_id: str, code: str, days: int = 60) -> s.QualityReport:
     q = jsonable(dict(_call(quality.check_quality, ad, c, int(days))))
     q.pop("sensor_id", None)
     return s.QualityReport(**q)
+
+
+def time_of_failure(asset_id: str, code: str, at: str | None = None) -> s.TimeOfFailure:
+    t = None
+    if at is not None and str(at).strip():
+        try:
+            t = pd.Timestamp(str(at).strip())
+        except (ValueError, TypeError) as exc:
+            raise Invalid(f"at is not an ISO-8601 timestamp: {at!r}") from exc
+    ad = load(asset_id)
+    c = _code(ad, code, response_only=True)
+    df = ad.get_series(c)
+    values = pd.Series(df["value"].to_numpy(dtype=float), index=pd.DatetimeIndex(df["timestamp"]))
+    return s.TimeOfFailure(sensor_code=c, **jsonable(tof.analyse(values, at=t)))
 
 
 def _citations(query: str) -> list[dict]:

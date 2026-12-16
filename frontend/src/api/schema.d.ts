@@ -509,6 +509,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/assets/{asset_id}/sensors/{code}/tof": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Inverse-velocity time-of-failure prediction for several fit windows, with caveats (at = hindcast as of a past date) */
+        get: operations["get_time_of_failure"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/assets/{asset_id}/escalations": {
         parameters: {
             query?: never;
@@ -3014,7 +3031,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "value" | "rate";
+            kind: "value" | "rate" | "tof";
             /**
              * Basis
              * @default reading
@@ -3035,6 +3052,32 @@ export interface components {
              * @default 0
              */
             persistence_hours?: number;
+        };
+        /**
+         * TimeOfFailure
+         * @description Inverse-velocity (Fukuzono) prediction, one per fit window, with its caveats.
+         */
+        TimeOfFailure: {
+            /** Sensor Code */
+            sensor_code: string;
+            /**
+             * Method
+             * @default inverse_velocity
+             */
+            method?: string;
+            /** As Of */
+            as_of?: string | null;
+            /** Windows */
+            windows: components["schemas"]["TofWindow"][];
+            /** Spread Days */
+            spread_days?: number | null;
+            /**
+             * Series
+             * @default []
+             */
+            series?: components["schemas"]["TofLinePoint"][];
+            /** Caveats */
+            caveats: string[];
         };
         /**
          * Timeline
@@ -3058,6 +3101,46 @@ export interface components {
             residual_z: {
                 [key: string]: (number | null)[];
             };
+        };
+        /** TofLinePoint */
+        TofLinePoint: {
+            /**
+             * T
+             * Format: date-time
+             */
+            t: string;
+            /** Inverse Velocity */
+            inverse_velocity: number;
+        };
+        /** TofWindow */
+        TofWindow: {
+            /** Window Days */
+            window_days: number;
+            /** Smoothing Days */
+            smoothing_days?: number | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "accelerating" | "not_accelerating" | "insufficient_data";
+            /** Predicted Failure */
+            predicted_failure?: string | null;
+            /** Days To Failure */
+            days_to_failure?: number | null;
+            /** R2 */
+            r2?: number | null;
+            /** Slope */
+            slope?: number | null;
+            /**
+             * N Points
+             * @default 0
+             */
+            n_points?: number;
+            /**
+             * Fit Line
+             * @default []
+             */
+            fit_line?: components["schemas"]["TofLinePoint"][];
         };
         /** ToolCall */
         ToolCall: {
@@ -5029,6 +5112,51 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TarpStatus"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_time_of_failure: {
+        parameters: {
+            query?: {
+                at?: string | null;
+            };
+            header?: never;
+            path: {
+                asset_id: string;
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimeOfFailure"];
                 };
             };
             /** @description Not Found */

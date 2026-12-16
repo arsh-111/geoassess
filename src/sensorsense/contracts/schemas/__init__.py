@@ -110,6 +110,9 @@ from .design import (  # noqa: F401
     TarpPlanCreate,
     TarpStatus,
     TarpTrigger,
+    TimeOfFailure,
+    TofLinePoint,
+    TofWindow,
 )
 from .insar import (  # noqa: F401
     InsarEpoch,
@@ -287,6 +290,9 @@ __all__ = [
     "TarpPlanCreate",
     "TarpStatus",
     "TarpTrigger",
+    "TimeOfFailure",
+    "TofLinePoint",
+    "TofWindow",
     "Timeline",
     "ToolCall",
     "TrackRecord",

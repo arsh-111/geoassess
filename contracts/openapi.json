@@ -2809,6 +2809,85 @@
         }
       }
     },
+    "/api/v1/assets/{asset_id}/sensors/{code}/tof": {
+      "get": {
+        "tags": [
+          "analytics"
+        ],
+        "summary": "Inverse-velocity time-of-failure prediction for several fit windows, with caveats (at = hindcast as of a past date)",
+        "operationId": "get_time_of_failure",
+        "parameters": [
+          {
+            "name": "asset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Asset Id"
+            }
+          },
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Code"
+            }
+          },
+          {
+            "name": "at",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "At"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeOfFailure"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          }
+        }
+      }
+    },
     "/api/v1/assets/{asset_id}/escalations": {
       "get": {
         "tags": [
@@ -10102,7 +10181,8 @@
             "type": "string",
             "enum": [
               "value",
-              "rate"
+              "rate",
+              "tof"
             ],
             "title": "Kind"
           },
@@ -10154,6 +10234,73 @@
           "threshold"
         ],
         "title": "TarpTrigger"
+      },
+      "TimeOfFailure": {
+        "properties": {
+          "sensor_code": {
+            "type": "string",
+            "title": "Sensor Code"
+          },
+          "method": {
+            "type": "string",
+            "title": "Method",
+            "default": "inverse_velocity"
+          },
+          "as_of": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of"
+          },
+          "windows": {
+            "items": {
+              "$ref": "#/components/schemas/TofWindow"
+            },
+            "type": "array",
+            "title": "Windows"
+          },
+          "spread_days": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spread Days"
+          },
+          "series": {
+            "items": {
+              "$ref": "#/components/schemas/TofLinePoint"
+            },
+            "type": "array",
+            "title": "Series",
+            "default": []
+          },
+          "caveats": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Caveats"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "sensor_code",
+          "windows",
+          "caveats"
+        ],
+        "title": "TimeOfFailure",
+        "description": "Inverse-velocity (Fukuzono) prediction, one per fit window, with its caveats."
       },
       "Timeline": {
         "properties": {
@@ -10225,6 +10372,119 @@
         ],
         "title": "Timeline",
         "description": "Everything the time slider needs in one request: driver curves and, per response\nsensor, the residual in sigma units on each day (for colouring the 3D view)."
+      },
+      "TofLinePoint": {
+        "properties": {
+          "t": {
+            "type": "string",
+            "format": "date-time",
+            "title": "T"
+          },
+          "inverse_velocity": {
+            "type": "number",
+            "title": "Inverse Velocity"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "t",
+          "inverse_velocity"
+        ],
+        "title": "TofLinePoint"
+      },
+      "TofWindow": {
+        "properties": {
+          "window_days": {
+            "type": "number",
+            "title": "Window Days"
+          },
+          "smoothing_days": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Smoothing Days"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "accelerating",
+              "not_accelerating",
+              "insufficient_data"
+            ],
+            "title": "Status"
+          },
+          "predicted_failure": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Predicted Failure"
+          },
+          "days_to_failure": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Days To Failure"
+          },
+          "r2": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "R2"
+          },
+          "slope": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slope"
+          },
+          "n_points": {
+            "type": "integer",
+            "title": "N Points",
+            "default": 0
+          },
+          "fit_line": {
+            "items": {
+              "$ref": "#/components/schemas/TofLinePoint"
+            },
+            "type": "array",
+            "title": "Fit Line",
+            "default": []
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "window_days",
+          "status"
+        ],
+        "title": "TofWindow"
       },
       "ToolCall": {
         "properties": {

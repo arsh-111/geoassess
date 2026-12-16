@@ -154,6 +154,10 @@ ENDPOINTS: list[Endpoint] = [
              "Design signal: current TARP level, envelope position and crossing history "
              "(independent of the statistical health signal)",
              s.TarpStatus, query={"since": (str | None, None)}, errors=(404, 422)),
+    Endpoint("analytics", "GET", S + "/tof", "get_time_of_failure",
+             "Inverse-velocity time-of-failure prediction for several fit windows, with "
+             "caveats (at = hindcast as of a past date)",
+             s.TimeOfFailure, query={"at": (str | None, None)}, errors=(404, 422)),
     Endpoint("analytics", "GET", A + "/escalations", "list_escalations",
              "Escalations created by TARP crossings",
              list[s.Escalation], query={"status": (str | None, None),

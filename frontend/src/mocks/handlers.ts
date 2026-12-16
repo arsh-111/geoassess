@@ -1,4 +1,5 @@
 import { buildInsar, buildInsarPoint } from './insarFixtures';
+import { buildTof } from './tofFixtures';
 import { http, HttpResponse, delay } from 'msw';
 import type {
   AskResponse,
@@ -841,6 +842,11 @@ ${line}`
   }),
 
   // ---------------------------------------------------------------- v0.7 digital twin
+  http.get(`${BASE}/assets/:assetId/sensors/:code/tof`, async ({ params }) => {
+    await wait();
+    if (!getAsset(params.assetId)) return notFoundAsset(params.assetId);
+    return HttpResponse.json(buildTof(String(params.code)));
+  }),
   http.get(`${BASE}/assets/:assetId/insar`, async ({ params }) => {
     await wait();
     if (!getAsset(params.assetId)) return notFoundAsset(params.assetId);

@@ -45,6 +45,7 @@ Generated from `src/sensorsense/contracts/` by `scripts/export_contract.py`. Err
 | analytics | GET | `/api/v1/assets/{asset_id}/sensors/{code}/tarp` | TarpPlan | 200 | 404 |
 | analytics | PUT | `/api/v1/assets/{asset_id}/sensors/{code}/tarp` | TarpPlan | 200 | 404, 422 |
 | analytics | GET | `/api/v1/assets/{asset_id}/sensors/{code}/tarp/status` | TarpStatus | 200 | 404, 422 |
+| analytics | GET | `/api/v1/assets/{asset_id}/sensors/{code}/tof` | TimeOfFailure | 200 | 404, 422 |
 | analytics | GET | `/api/v1/assets/{asset_id}/escalations` | list[Escalation] | 200 | 404, 422 |
 | analytics | POST | `/api/v1/assets/{asset_id}/escalations/{escalation_id}` | Escalation | 200 | 404, 409, 422 |
 | analytics | GET | `/api/v1/assets/{asset_id}/audit` | AuditPage | 200 | 404, 422 |

@@ -35,11 +35,11 @@ class DesignEnvelope(DesignEnvelopeCreate):
 
 
 class TarpTrigger(Model):
-    kind: Literal["value", "rate"]
+    kind: Literal["value", "rate", "tof"]   # tof: inverse-velocity time to failure (v0.8)
     basis: Literal["reading", "envelope_margin"] = "reading"
     operator: Literal[">=", "<="]
-    threshold: float                     # value: engineering units; rate: units per day
-    window_days: float | None = Field(None, gt=0)       # rate triggers
+    threshold: float                     # value: units; rate: units per day; tof: days
+    window_days: float | None = Field(None, gt=0)       # rate and tof triggers
     persistence_hours: float = Field(0, ge=0)
 
 
@@ -128,3 +128,32 @@ class AuditEvent(Model):
 class AuditPage(Model):
     items: list[AuditEvent]
     total: int
+
+
+# --------------------------------------------------------------------------- time of failure
+class TofLinePoint(Model):
+    t: datetime
+    inverse_velocity: float              # days per instrument unit
+
+
+class TofWindow(Model):
+    window_days: float
+    smoothing_days: float | None = None
+    status: Literal["accelerating", "not_accelerating", "insufficient_data"]
+    predicted_failure: datetime | None = None
+    days_to_failure: float | None = None
+    r2: float | None = None
+    slope: float | None = None
+    n_points: int = 0
+    fit_line: list[TofLinePoint] = []
+
+
+class TimeOfFailure(Model):
+    """Inverse-velocity (Fukuzono) prediction, one per fit window, with its caveats."""
+    sensor_code: str
+    method: str = "inverse_velocity"
+    as_of: datetime | None = None
+    windows: list[TofWindow]
+    spread_days: float | None = None     # max - min of the windows' predictions
+    series: list[TofLinePoint] = []      # observed inverse velocity, longest window
+    caveats: list[str]

@@ -118,6 +118,13 @@ def zone_states(asset_id: str) -> dict:
 
 
 @mcp.tool()
+def time_of_failure(asset_id: str, sensor_id: str, at: str | None = None) -> dict:
+    """Inverse-velocity time-of-failure per fit window, with caveats (at = hindcast date)."""
+    args = {"asset_id": asset_id, "sensor_id": sensor_id}
+    return tools.run_tool("time_of_failure", args | ({"at": at} if at else {}))
+
+
+@mcp.tool()
 def insar_points(asset_id: str) -> dict:
     """Satellite InSAR points near an asset: velocity range, fastest points, nearest instrument."""
     return tools.run_tool("insar_points", {"asset_id": asset_id})

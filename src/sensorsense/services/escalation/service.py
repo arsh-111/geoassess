@@ -163,10 +163,15 @@ def _validate_plan(body: s.TarpPlanCreate) -> list[dict]:
         raise Invalid("level ranks must be unique")
     for lv in body.levels:
         for j, t in enumerate(lv.triggers):
-            if t.kind == "rate" and t.window_days is None:
-                raise Invalid(f"level {lv.name}: rate trigger {j} needs window_days")
+            if t.kind in ("rate", "tof") and t.window_days is None:
+                raise Invalid(f"level {lv.name}: {t.kind} trigger {j} needs window_days")
             if t.kind == "value" and t.window_days is not None:
-                raise Invalid(f"level {lv.name}: window_days applies to rate triggers only")
+                raise Invalid(f"level {lv.name}: window_days applies to rate and tof "
+                              "triggers only")
+            if t.kind == "tof" and (t.operator != "<=" or t.threshold <= 0
+                                    or t.basis != "reading"):
+                raise Invalid(f"level {lv.name}: tof trigger {j} must be 'time to failure "
+                              "<= N days' (N > 0) on the readings")
             if not np.isfinite(t.threshold):
                 raise Invalid(f"level {lv.name}: trigger {j} threshold must be finite")
     levels = sorted(body.levels, key=lambda lv: lv.rank)

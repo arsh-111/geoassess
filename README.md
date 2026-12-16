@@ -61,8 +61,9 @@ pip install -r requirements.txt
 cd frontend; npm install; cd ..
 
 # backend on :8000: creates data\sensorsense.db, migrates, seeds the 6 demo assets
+copy .env.example .env            # once; put your GROQ_API_KEY in .env for the AI assistant
 $env:PYTHONPATH = "src"; $env:PYTHONUTF8 = "1"
-uvicorn sensorsense.api:app --port 8000
+python -m uvicorn sensorsense.api:app --port 8000 --env-file .env
 
 # frontend on :5173 (proxies /api to :8000)
 cd frontend; npm run dev          # or `npm run dev:mock`, which needs no backend
@@ -75,6 +76,7 @@ at http://localhost:8000/docs. Docker: `docker compose up` (includes a Qdrant se
 
 | Setting | Purpose |
 |---|---|
+| `GROQ_API_KEY` | AI assistant via Groq (model: `SENSORSENSE_GROQ_MODEL`, default `llama-3.3-70b-versatile`); without a key it answers offline |
 | `DATABASE_URL` | Database (default SQLite `data/sensorsense.db`; PostgreSQL supported) |
 | `SENSORSENSE_MODEL_DIR` | Where fitted models are stored (default `data/models`) |
 | `SENSORSENSE_SCHEDULER=0` | Turn off the background evaluator |

@@ -310,7 +310,7 @@ cd frontend; npm install; cd ..
 
 # backend (port 8000): creates data\sensorsense.db, migrates and seeds 6 demo assets
 $env:PYTHONPATH = "src"; $env:PYTHONUTF8 = "1"
-uvicorn sensorsense.api:app --port 8000
+python -m uvicorn sensorsense.api:app --port 8000
 
 # frontend (port 5173, proxies /api to :8000)
 cd frontend; npm run dev        # or: npm run dev:mock  (no backend needed)

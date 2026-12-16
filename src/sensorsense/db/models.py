@@ -209,6 +209,37 @@ class InsarPointRow(Base):
     imported_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
+class ReportScheduleRow(Base):
+    """A recurring report of an asset (v0.8, migration 0011)."""
+    __tablename__ = "report_schedule"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    asset_id: Mapped[str] = mapped_column(ForeignKey("asset.id", ondelete="CASCADE"),
+                                          index=True)
+    kind: Mapped[str] = mapped_column(String(32))
+    cadence: Mapped[str] = mapped_column(String(16))           # daily | weekly | monthly
+    hour_utc: Mapped[int] = mapped_column(Integer)
+    use_assistant: Mapped[bool] = mapped_column(Boolean, default=False)
+    next_run: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    last_run: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class GeneratedReportRow(Base):
+    """A generated PDF report; the file lives in the reports directory under its id."""
+    __tablename__ = "generated_report"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    asset_id: Mapped[str] = mapped_column(ForeignKey("asset.id", ondelete="CASCADE"),
+                                          index=True)
+    schedule_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    kind: Mapped[str] = mapped_column(String(32))
+    author: Mapped[str] = mapped_column(String(16))            # template | assistant
+    size_bytes: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class GroundTruthEventRow(Base):
     __tablename__ = "ground_truth_event"
 

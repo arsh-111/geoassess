@@ -3,6 +3,7 @@ import { AlertsView } from './AlertsView';
 import { BehaviourView } from './BehaviourView';
 import { ModelsView } from '../modelstore/ModelsView';
 import { AuditView } from '../tarp/AuditView';
+import { ReportsView } from '../reports/ReportsView';
 
 import type { AssetView } from './assetView';
 
@@ -10,6 +11,7 @@ const VIEWS = [
   { id: 'alerts' as const, label: 'Alerts timeline' },
   { id: 'behaviour' as const, label: 'Behaviour' },
   { id: 'models' as const, label: 'Models' },
+  { id: 'reports' as const, label: 'Reports' },
   { id: 'audit' as const, label: 'Audit log' },
 ];
 
@@ -55,6 +57,8 @@ export function AssetDock({
           <AuditView assetId={assetId} />
         ) : view === 'alerts' ? (
           <AlertsView {...props} />
+        ) : view === 'reports' ? (
+          <ReportsView assetId={assetId} />
         ) : view === 'models' ? (
           <ModelsView assetId={assetId} />
         ) : (

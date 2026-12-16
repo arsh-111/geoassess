@@ -26,6 +26,7 @@ from ..catalog.router import router as catalog_router
 from ..common.app_factory import build_service_app
 from ..escalation.router import router as escalation_router
 from ..insar.router import router as insar_router
+from ..reports.router import router as reports_router
 from ..sensors.router import router as sensors_router
 from .lifespan import lifespan
 
@@ -56,7 +57,8 @@ def _mount_frontend(app: FastAPI, dist: Path) -> None:
 def create_app() -> FastAPI:
     app = build_service_app("SensorSense API",
                             [catalog_router, assets_router, sensors_router, analytics_router,
-                             escalation_router, insar_router, agent_router], lifespan=lifespan)
+                             escalation_router, insar_router, reports_router,
+                             agent_router], lifespan=lifespan)
     app.add_middleware(CORSMiddleware, allow_origins=CORS_ORIGINS, allow_credentials=True,
                        allow_methods=["*"], allow_headers=["*"])
     app.include_router(static_models_router)          # /static/models/* (before the SPA)

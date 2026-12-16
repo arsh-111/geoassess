@@ -132,6 +132,14 @@ from .models import (  # noqa: F401
     RetrainRequest,
     RetrainResult,
 )
+from .reports import (  # noqa: F401
+    GeneratedReport,
+    ReportKind,
+    ReportNarrative,
+    ReportSchedule,
+    ReportScheduleCreate,
+    ReportSection,
+)
 from .sensors import (  # noqa: F401
     Calibration,
     CalibrationCreate,
@@ -290,6 +298,12 @@ __all__ = [
     "TarpPlanCreate",
     "TarpStatus",
     "TarpTrigger",
+    "GeneratedReport",
+    "ReportKind",
+    "ReportNarrative",
+    "ReportSchedule",
+    "ReportScheduleCreate",
+    "ReportSection",
     "TimeOfFailure",
     "TofLinePoint",
     "TofWindow",

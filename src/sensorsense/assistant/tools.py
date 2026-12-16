@@ -226,6 +226,13 @@ def time_of_failure(asset_id: str, sensor_id: str, at: str | None = None) -> dic
     return r
 
 
+def status_report(asset_id: str) -> dict:
+    """Report narrative built from the analyses (deterministic; every number traceable)."""
+    from ..services.reports import service as reports
+
+    return _dump(reports.get_narrative(str(asset_id).strip().lower()))
+
+
 def field_report(asset_id: str) -> dict:
     """Status and audit summary: both signals per instrument, open escalations, field-verified
     alerts and their confirmed causes."""
@@ -265,6 +272,7 @@ TOOLS: dict[str, Callable[..., dict]] = {
     "tarp_status": tarp_status, "zone_states": zone_states, "what_if": what_if,
     "insar_points": insar_points,
     "time_of_failure": time_of_failure,
+    "status_report": status_report,
     "field_report": field_report,
     "search_knowledge": search_knowledge, "research": research,
 }
@@ -351,6 +359,9 @@ TOOL_SPECS: dict[str, dict[str, Any]] = {
                              "caveats; 'at' gives a hindcast as of a past date.",
                              {**_SID, "at": {"type": "string",
                                              "description": "ISO date (optional)"}}, _AS),
+    "status_report": _spec("Status report narrative of an asset (summary, zones by "
+                           "criticality, escalations, field verification), built from the "
+                           "analyses; rephrase it but keep every number.", _AID, ["asset_id"]),
     "field_report": _spec("Exportable status and audit summary of an asset: both signals per "
                           "instrument, open escalations and field-verified alerts.",
                           _AID, ["asset_id"]),

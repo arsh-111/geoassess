@@ -125,6 +125,12 @@ def time_of_failure(asset_id: str, sensor_id: str, at: str | None = None) -> dic
 
 
 @mcp.tool()
+def status_report(asset_id: str) -> dict:
+    """Status report narrative built from the analyses (every number traceable)."""
+    return tools.run_tool("status_report", {"asset_id": asset_id})
+
+
+@mcp.tool()
 def insar_points(asset_id: str) -> dict:
     """Satellite InSAR points near an asset: velocity range, fastest points, nearest instrument."""
     return tools.run_tool("insar_points", {"asset_id": asset_id})

@@ -46,6 +46,13 @@ Generated from `src/sensorsense/contracts/` by `scripts/export_contract.py`. Err
 | analytics | PUT | `/api/v1/assets/{asset_id}/sensors/{code}/tarp` | TarpPlan | 200 | 404, 422 |
 | analytics | GET | `/api/v1/assets/{asset_id}/sensors/{code}/tarp/status` | TarpStatus | 200 | 404, 422 |
 | analytics | GET | `/api/v1/assets/{asset_id}/sensors/{code}/tof` | TimeOfFailure | 200 | 404, 422 |
+| reports | GET | `/api/v1/assets/{asset_id}/report/narrative` | ReportNarrative | 200 | 404, 422 |
+| reports | GET | `/api/v1/assets/{asset_id}/report/pdf` | - | 200 | 404, 422 |
+| reports | GET | `/api/v1/assets/{asset_id}/report-schedules` | list[ReportSchedule] | 200 | 404 |
+| reports | POST | `/api/v1/assets/{asset_id}/report-schedules` | ReportSchedule | 201 | 404, 422 |
+| reports | DELETE | `/api/v1/assets/{asset_id}/report-schedules/{schedule_id}` | - | 204 | 404 |
+| reports | GET | `/api/v1/assets/{asset_id}/reports` | list[GeneratedReport] | 200 | 404 |
+| reports | GET | `/api/v1/assets/{asset_id}/reports/{report_id}/pdf` | - | 200 | 404 |
 | analytics | GET | `/api/v1/assets/{asset_id}/escalations` | list[Escalation] | 200 | 404, 422 |
 | analytics | POST | `/api/v1/assets/{asset_id}/escalations/{escalation_id}` | Escalation | 200 | 404, 409, 422 |
 | analytics | GET | `/api/v1/assets/{asset_id}/audit` | AuditPage | 200 | 404, 422 |

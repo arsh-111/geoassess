@@ -132,3 +132,7 @@ export type WhatIfResult = S['WhatIfResult'];
 export type InsarLayer = S['InsarLayer'];
 export type InsarPoint = S['InsarPoint'];
 export type InsarPointDetail = S['InsarPointDetail'];
+export type ReportNarrative = S['ReportNarrative'];
+export type ReportSchedule = S['ReportSchedule'];
+export type ReportScheduleCreate = S['ReportScheduleCreate'];
+export type GeneratedReport = S['GeneratedReport'];

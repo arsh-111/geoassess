@@ -1,5 +1,6 @@
 import { buildInsar, buildInsarPoint } from './insarFixtures';
 import { buildTof } from './tofFixtures';
+import { buildNarrative, mockSchedules, scheduleFrom } from './reportFixtures';
 import { http, HttpResponse, delay } from 'msw';
 import type {
   AskResponse,
@@ -38,6 +39,7 @@ import type {
   WhatIfRequest,
   WhatIfResult,
   ZoneState,
+  ReportScheduleCreate,
   ZoneSummary,
 } from '../api/types';
 import {
@@ -846,6 +848,38 @@ ${line}`
     await wait();
     if (!getAsset(params.assetId)) return notFoundAsset(params.assetId);
     return HttpResponse.json(buildTof(String(params.code)));
+  }),
+  http.get(`${BASE}/assets/:assetId/report/narrative`, async ({ params, request }) => {
+    await wait();
+    const a = getAsset(params.assetId);
+    if (!a) return notFoundAsset(params.assetId);
+    const assistant = new URL(request.url).searchParams.get('assistant') === 'true';
+    return HttpResponse.json(buildNarrative(a.detail.id, a.detail.name, assistant));
+  }),
+  http.get(`${BASE}/assets/:assetId/report-schedules`, async ({ params }) => {
+    await wait();
+    if (!getAsset(params.assetId)) return notFoundAsset(params.assetId);
+    return HttpResponse.json(mockSchedules.filter((x) => x.asset_id === params.assetId));
+  }),
+  http.post(`${BASE}/assets/:assetId/report-schedules`, async ({ params, request }) => {
+    await wait();
+    if (!getAsset(params.assetId)) return notFoundAsset(params.assetId);
+    const body = (await request.json()) as ReportScheduleCreate;
+    const row = scheduleFrom(String(params.assetId), body);
+    mockSchedules.push(row);
+    return HttpResponse.json(row, { status: 201 });
+  }),
+  http.delete(`${BASE}/assets/:assetId/report-schedules/:id`, async ({ params }) => {
+    await wait();
+    const i = mockSchedules.findIndex((x) => x.id === params.id && x.asset_id === params.assetId);
+    if (i < 0) return problem(404, 'Not Found', `report schedule '${params.id}' not found`);
+    mockSchedules.splice(i, 1);
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.get(`${BASE}/assets/:assetId/reports`, async ({ params }) => {
+    await wait();
+    if (!getAsset(params.assetId)) return notFoundAsset(params.assetId);
+    return HttpResponse.json([]);
   }),
   http.get(`${BASE}/assets/:assetId/insar`, async ({ params }) => {
     await wait();

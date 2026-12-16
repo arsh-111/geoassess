@@ -7,10 +7,15 @@ import {
   useReportNarrative,
   useReportSchedules,
 } from '../../api/hooks/reports';
-import type { ReportScheduleCreate } from '../../api/types';
+import type { ReportKind, ReportScheduleCreate } from '../../api/types';
 import { ErrorBox, Pending } from '../../components/Feedback';
 import { toast } from '../../components/toastStore';
 import { fmtDateTime } from '../../components/viz';
+
+const KIND: Record<ReportKind, string> = {
+  status: 'Status report',
+  gistm: 'GISTM monitoring evidence pack',
+};
 
 const CADENCE: Record<ReportScheduleCreate['cadence'], string> = {
   daily: 'Daily',
@@ -23,17 +28,35 @@ const CADENCE: Record<ReportScheduleCreate['cadence'], string> = {
  * if no number changed), download the PDF now, schedule recurring reports, download past ones.
  */
 export function ReportsView({ assetId }: { assetId: string }) {
+  const [kind, setKind] = useState<ReportKind>('status');
   const [assistant, setAssistant] = useState(false);
   const [preview, setPreview] = useState(false);
-  const narrative = useReportNarrative(assetId, assistant, preview);
+  const narrative = useReportNarrative(assetId, kind, assistant, preview);
+  const query = new URLSearchParams({ kind, ...(assistant ? { assistant: 'true' } : {}) });
   const base = `/api/v1/assets/${encodeURIComponent(assetId)}`;
 
   return (
     <div className="reports-view">
       <section aria-labelledby="report-now-h">
         <h3 id="report-now-h" className="focus-h">
-          Status report
+          Report now
         </h3>
+        <label>
+          Report{' '}
+          <select value={kind} onChange={(e) => setKind(e.target.value as ReportKind)}>
+            {Object.entries(KIND).map(([k, v]) => (
+              <option key={k} value={k}>
+                {v}
+              </option>
+            ))}
+          </select>
+        </label>
+        {kind === 'gistm' && (
+          <p className="small muted">
+            Lists what the platform records against paraphrased GISTM monitoring requirements. It is
+            not a conformance assessment.
+          </p>
+        )}
         <label className="inline-field">
           <input
             type="checkbox"
@@ -46,11 +69,7 @@ export function ReportsView({ assetId }: { assetId: string }) {
           <button type="button" className="btn btn-sm" onClick={() => setPreview(true)}>
             Preview narrative
           </button>{' '}
-          <a
-            className="btn btn-sm"
-            href={`${base}/report/pdf${assistant ? '?assistant=true' : ''}`}
-            download
-          >
+          <a className="btn btn-sm" href={`${base}/report/pdf?${query.toString()}`} download>
             Download PDF
           </a>
         </p>
@@ -74,13 +93,13 @@ export function ReportsView({ assetId }: { assetId: string }) {
             </article>
           ))}
       </section>
-      <Schedules assetId={assetId} />
+      <Schedules assetId={assetId} kind={kind} />
       <Generated assetId={assetId} base={base} />
     </div>
   );
 }
 
-function Schedules({ assetId }: { assetId: string }) {
+function Schedules({ assetId, kind }: { assetId: string; kind: ReportKind }) {
   const list = useReportSchedules(assetId);
   const create = useCreateReportSchedule(assetId);
   const remove = useDeleteReportSchedule(assetId);
@@ -98,7 +117,7 @@ function Schedules({ assetId }: { assetId: string }) {
         onSubmit={(e) => {
           e.preventDefault();
           create.mutate(
-            { kind: 'status', cadence, hour_utc: hour, use_assistant: assistant },
+            { kind, cadence, hour_utc: hour, use_assistant: assistant },
             {
               onSuccess: () => toast.success('Report scheduled'),
               onError: (err) => toast.error(`Could not schedule: ${errorMessage(err)}`),
@@ -140,7 +159,7 @@ function Schedules({ assetId }: { assetId: string }) {
           assistant narrative
         </label>{' '}
         <button type="submit" className="btn btn-sm" disabled={create.isPending}>
-          Schedule
+          Schedule {KIND[kind].toLowerCase()}
         </button>
       </form>
       {list.isPending ? (
@@ -153,7 +172,7 @@ function Schedules({ assetId }: { assetId: string }) {
         <ul aria-label="Report schedules">
           {list.data.map((r) => (
             <li key={r.id}>
-              {CADENCE[r.cadence]} at {r.hour_utc}:00 UTC
+              {KIND[r.kind ?? 'status']}: {CADENCE[r.cadence]} at {r.hour_utc}:00 UTC
               {r.use_assistant ? ', assistant narrative' : ''} · next {fmtDateTime(r.next_run)}
               {r.last_error ? ` · last run failed: ${r.last_error}` : ''}{' '}
               <button
@@ -194,7 +213,7 @@ function Generated({ assetId, base }: { assetId: string; base: string }) {
                 {fmtDateTime(r.created_at)}
               </a>{' '}
               <span className="small muted">
-                {Math.round(r.size_bytes / 1024)} kB · {r.author}
+                {KIND[r.kind]} · {Math.round(r.size_bytes / 1024)} kB · {r.author}
               </span>
             </li>
           ))}

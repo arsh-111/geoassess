@@ -77,3 +77,17 @@ def test_schedule_runs_notifies_and_downloads(client, dam, placeholders):  # noq
     assert client.delete(f"{url}/{sch['id']}").status_code == 204
     assert client.get(url).json() == []
     assert client.delete(f"{url}/{sch['id']}").status_code == 404
+
+
+def test_gistm_pack_on_a_tailings_facility(client, placeholders):  # noqa: F811
+    tsf = create(client, "Report TSF", "tailings", seed=8)
+    assert tsf["type"] == "tailings"
+    url = f"{API}/assets/{tsf['id']}/report"
+    n = client.get(url + "/narrative", params={"kind": "gistm"}).json()
+    assert n["kind"] == "gistm"
+    heads = [x["heading"] for x in n["sections"]]
+    assert heads[:2] == ["Summary", "Scope and limits"]
+    assert any(h.startswith("Requirement 7.3") for h in heads)
+    assert "not a conformance assessment" in n["sections"][1]["text"]
+    r = client.get(url + "/pdf", params={"kind": "gistm"})
+    assert r.status_code == 200 and r.content.startswith(b"%PDF")

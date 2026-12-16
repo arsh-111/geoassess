@@ -9,7 +9,7 @@ from pydantic import Field
 
 from .base import Model
 
-ReportKind = Literal["status"]
+ReportKind = Literal["status", "gistm"]   # gistm: monitoring evidence pack (v0.8)
 
 
 class ReportSection(Model):

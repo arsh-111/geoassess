@@ -289,7 +289,10 @@ def test_tarp_data_deterministic_per_seed():
 def test_everything_generated_before_phase_2_is_unchanged(asset_type):
     """Readings, sensors, events, lags, reduction data and BIM hash exactly as before the
     TARP data was added (snapshot taken from the committed Phase 1 code, seed 7)."""
+    snaps = json.loads(SNAPSHOT_FILE.read_text())
+    if asset_type not in snaps:
+        pytest.skip(f"{asset_type} was added after the snapshot (v0.8); nothing to compare")
     asset, _ = generated(asset_type)
-    snap = json.loads(SNAPSHOT_FILE.read_text())[asset_type]
+    snap = snaps[asset_type]
     now = asset_snapshot(asset)
     assert {k: now.get(k) for k in snap} == snap

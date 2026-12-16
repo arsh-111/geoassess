@@ -4877,7 +4877,8 @@
               "mine",
               "lake",
               "metro_station",
-              "airport"
+              "airport",
+              "tailings"
             ],
             "title": "Type"
           },
@@ -4940,7 +4941,8 @@
               "mine",
               "lake",
               "metro_station",
-              "airport"
+              "airport",
+              "tailings"
             ],
             "title": "Type"
           },
@@ -5128,7 +5130,8 @@
               "mine",
               "lake",
               "metro_station",
-              "airport"
+              "airport",
+              "tailings"
             ],
             "title": "Type"
           },
@@ -5200,7 +5203,8 @@
               "mine",
               "lake",
               "metro_station",
-              "airport"
+              "airport",
+              "tailings"
             ],
             "title": "Type"
           },
@@ -7552,7 +7556,10 @@
           },
           "kind": {
             "type": "string",
-            "const": "status",
+            "enum": [
+              "status",
+              "gistm"
+            ],
             "title": "Kind"
           },
           "schedule_id": {
@@ -8446,7 +8453,8 @@
                 "mine",
                 "lake",
                 "metro_station",
-                "airport"
+                "airport",
+                "tailings"
               ]
             },
             "type": "array",
@@ -9514,7 +9522,10 @@
           },
           "kind": {
             "type": "string",
-            "const": "status",
+            "enum": [
+              "status",
+              "gistm"
+            ],
             "title": "Kind"
           },
           "generated_at": {
@@ -9558,7 +9569,10 @@
         "properties": {
           "kind": {
             "type": "string",
-            "const": "status",
+            "enum": [
+              "status",
+              "gistm"
+            ],
             "title": "Kind",
             "default": "status"
           },
@@ -9640,7 +9654,10 @@
         "properties": {
           "kind": {
             "type": "string",
-            "const": "status",
+            "enum": [
+              "status",
+              "gistm"
+            ],
             "title": "Kind",
             "default": "status"
           },

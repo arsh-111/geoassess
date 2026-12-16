@@ -23,7 +23,7 @@ from .scenario_helpers import SEED, driver_frame, generated
 
 HOURS = 730 * 24
 # v0.6: the dam carries three reduction-layer instruments (BP-01, IP-01, VW-01) on top of 18
-MAX_INSTRUMENTS = {"dam": 21}
+MAX_INSTRUMENTS = {"dam": 21, "tailings": 21}       # tailings reuses the dam instruments
 OPTIONAL_DRIVERS = {"barometric_pressure"}   # a barometer is extra to the asset type's drivers
 
 

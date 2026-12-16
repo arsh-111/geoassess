@@ -443,6 +443,14 @@ export function buildModel(seed: Seed): BimModel {
 type SensorSeed = [code: string, kind: string, e: number, n: number, u: number, zone: string];
 
 const sensorSeeds: Record<AssetType, SensorSeed[]> = {
+  tailings: [
+    ['PL-01', 'level_gauge', 0, 80, 30, 'Decant pond'],
+    ['RG-01', 'rain_gauge', 150, -60, 2, 'Crest'],
+    ['PZ-01', 'piezometer', -40, 0, 10, 'Embankment'],
+    ['PZ-02', 'piezometer', 40, 0, 10, 'Embankment'],
+    ['SW-01', 'seepage_weir', 0, -60, 0, 'Toe'],
+    ['IN-01', 'inclinometer', 0, -30, 18, 'Downstream slope'],
+  ],
   dam: [
     ['RL-01', 'level_gauge', 0, 60, 35, 'Reservoir'],
     ['RG-01', 'rain_gauge', 200, -80, 2, 'Crest'],

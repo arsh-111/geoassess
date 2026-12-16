@@ -17,6 +17,7 @@ const FALLBACK_LABEL: Record<AssetType, string> = {
   lake: 'Lake site',
   metro_station: 'Metro station',
   airport: 'Airport',
+  tailings: 'Tailings facility',
 };
 
 export function GalleryPage() {

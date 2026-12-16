@@ -1,19 +1,24 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, unwrap } from '../client';
 import { qk } from '../keys';
-import type { ReportScheduleCreate } from '../types';
+import type { ReportKind, ReportScheduleCreate } from '../types';
 
 /** v0.8 reports: narrative preview (on demand), schedules and generated PDFs. */
 
-export function useReportNarrative(assetId: string, assistant: boolean, enabled: boolean) {
+export function useReportNarrative(
+  assetId: string,
+  kind: ReportKind,
+  assistant: boolean,
+  enabled: boolean,
+) {
   return useQuery({
-    queryKey: qk.reports(assetId, 'narrative', assistant),
+    queryKey: qk.reports(assetId, 'narrative', kind, assistant),
     enabled,
     staleTime: 60_000,
     queryFn: async () =>
       unwrap(
         await api.GET('/api/v1/assets/{asset_id}/report/narrative', {
-          params: { path: { asset_id: assetId }, query: { assistant } },
+          params: { path: { asset_id: assetId }, query: { kind, assistant } },
         }),
       ),
   });

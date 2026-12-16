@@ -35,6 +35,7 @@ DEMO_ASSETS: list[dict] = [
     {"id": "demo-lake", "name": "Clearwater Lake Shore", "type": "lake", "seed": 23},
     {"id": "demo-metro", "name": "Central Metro Station", "type": "metro_station", "seed": 31},
     {"id": "demo-airport", "name": "Riverside Airport", "type": "airport", "seed": 42},
+    {"id": "demo-tailings", "name": "Ridge Tailings Facility", "type": "tailings", "seed": 53},
 ]
 SEED_MARKER = "demo_seeded"
 MAX_EXTERNAL_MODELS = 50
@@ -476,7 +477,7 @@ def delete_asset(asset_id: str) -> None:
 
 # --------------------------------------------------------------------------- seeding
 def seed_demo_assets(warm: bool = True) -> list[str]:
-    """Create the five demo assets that are missing (idempotent). Returns the ids created.
+    """Create the demo assets that are missing (idempotent). Returns the ids created.
 
     The marker in ``meta`` records completion, so assets a user deletes later are not
     re-created on the next start.

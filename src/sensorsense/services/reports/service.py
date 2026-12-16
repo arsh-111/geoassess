@@ -20,15 +20,22 @@ from sqlalchemy import select
 from ... import notify
 from ...contracts import schemas as s
 from ...db import session_scope
-from ...db.models import GeneratedReportRow, ReportScheduleRow
-from ...reports import llm, narrative, pdf
+from ...db.models import (
+    CalibrationRow,
+    DesignEnvelopeRow,
+    GeneratedReportRow,
+    ReportScheduleRow,
+    Sensor,
+    TarpPlanRow,
+)
+from ...reports import gistm, llm, narrative, pdf
 from ..assets import service as assets
 from ..audit import service as audit
 from ..common.errors import Invalid, NotFound
 
 log = logging.getLogger("sensorsense.reports")
 ROOT = Path(__file__).resolve().parents[4]
-KINDS = ("status",)
+KINDS = ("status", "gistm")
 
 
 def reports_dir() -> Path:
@@ -46,6 +53,70 @@ def _kind(kind: str) -> str:
     return k
 
 
+# --------------------------------------------------------------------------- GISTM facts
+def gistm_facts(asset_id: str, rep: dict, zones: list[dict]) -> dict:
+    """Platform records the GISTM checks read (``reports.gistm``)."""
+    import json
+
+    import pandas as pd
+
+    from ..assets import repository as assets_repo
+    from ..escalation import service as escalation
+    from ..gateway import scheduler
+    from ..sensors import service as sensors
+
+    ad = sensors.load_asset_data(asset_id)
+    response = ad.list_codes(include_drivers=False)
+    end = ad.data_range()[1]
+    completeness = {}
+    for c in response:
+        if ad.is_sparse(c) or end is None:     # manual / survey instruments: no hourly target
+            continue
+        t = pd.DatetimeIndex(ad.get_series(c)["timestamp"])
+        completeness[c] = min(1.0, float((t > end - pd.Timedelta(days=30)).sum()) / 720.0)
+    now = datetime.now(UTC)
+    esc = escalation.list_escalations(asset_id, include_historical=False)
+    with session_scope() as session:
+        ids = select(Sensor.id).where(Sensor.asset_id == asset_id)
+        n_cal = len(session.scalars(select(CalibrationRow.id)
+                                    .where(CalibrationRow.sensor_id.in_(ids))).all())
+        n_env = len(session.scalars(select(DesignEnvelopeRow.id)
+                                    .where(DesignEnvelopeRow.sensor_id.in_(ids))).all())
+        roles = sorted({lv.get("responsible_role") for p in session.scalars(
+            select(TarpPlanRow).where(TarpPlanRow.sensor_id.in_(ids)))
+            for lv in p.levels if lv.get("responsible_role")})
+        n_sched = len(session.scalars(select(ReportScheduleRow.id).where(
+            ReportScheduleRow.asset_id == asset_id)).all())
+        last = session.scalar(select(GeneratedReportRow.created_at).where(
+            GeneratedReportRow.asset_id == asset_id)
+            .order_by(GeneratedReportRow.created_at.desc()).limit(1))
+        meta = assets_repo.get_meta(session, "evaluator_last_run")
+    try:
+        names = [getattr(n, "name", type(n).__name__) for n in notify.configured()]
+    except Exception:
+        names = []
+    kinds: dict[str, int] = {}
+    for c in response:
+        kinds[ad.spec(c).kind] = kinds.get(ad.spec(c).kind, 0) + 1
+    return {
+        "n_response": len(response), "kinds": kinds,
+        "zones": [z["zone"] for z in zones], "completeness": completeness,
+        "calibrations": n_cal, "n_envelope": n_env,
+        "n_tarp": sum(1 for x in rep["sensors"]
+                      if x["role"] != "driver" and x.get("design_rank") is not None),
+        "scheduler": scheduler.enabled(),
+        "last_evaluation": (json.loads(meta).get("at", "")[:16] if meta else None),
+        "esc_open": sum(e.status != "closed" for e in esc),
+        "esc_closed": sum(e.status == "closed" for e in esc),
+        "esc_overdue": sum(e.status in ("open", "escalated") and e.deadline is not None
+                           and _aware(e.deadline) < now for e in esc),
+        "report_schedules": n_sched,
+        "last_report": f"{_aware(last):%Y-%m-%d}" if last else None,
+        "roles": roles, "notifiers": names,
+        "audit_events": rep["audit_events"], "verifications": len(rep["verifications"]),
+    }
+
+
 # --------------------------------------------------------------------------- build
 def build(asset_id: str, kind: str = "status", assistant: bool = False) -> dict:
     """``{title, subtitle, narrative: ReportNarrative, tables}``."""
@@ -54,6 +125,8 @@ def build(asset_id: str, kind: str = "status", assistant: bool = False) -> dict:
     k = _kind(kind)
     rep = twin.field_report(asset_id).model_dump(mode="json")
     zones = [z.model_dump(mode="json") for z in twin.zone_summary(asset_id).zones]
+    if k == "gistm":
+        return _build_gistm(asset_id, rep, zones, assistant)
     sections = narrative.status_sections(rep, zones)
     author, note = "template", ""
     if assistant:
@@ -77,6 +150,25 @@ def build(asset_id: str, kind: str = "status", assistant: bool = False) -> dict:
             "tables": tables}
 
 
+def _build_gistm(asset_id: str, rep: dict, zones: list[dict], assistant: bool) -> dict:
+    req = gistm.load_map()
+    rows = gistm.evaluate(req, gistm_facts(asset_id, rep, zones))
+    sections = gistm.sections(req, rows, rep["asset_name"])
+    author, note = "template", ""
+    if assistant:
+        sections, author, note = llm.rewrite(sections)
+    now = datetime.now(UTC)
+    return {"title": f"{rep['asset_name']} — GISTM monitoring evidence pack",
+            "subtitle": f"Asset {asset_id} · generated {now:%Y-%m-%d %H:%M} UTC · "
+                        f"{req['standard']}",
+            "narrative": s.ReportNarrative(asset_id=asset_id, kind="gistm", generated_at=now,
+                                           author=author, note=note,
+                                           sections=[s.ReportSection(**x) for x in sections]),
+            "tables": [("Requirements", [["Req.", "Principle", "Status", "Platform record"]] + [
+                [r["id"], r["principle"], r["status"], r["evidence"]] for r in rows])],
+            "footer": gistm.DISCLAIMER}
+
+
 def get_narrative(asset_id: str, kind: str = "status", assistant: bool = False
                   ) -> s.ReportNarrative:
     return build(asset_id, kind, assistant)["narrative"]
@@ -86,7 +178,8 @@ def render_pdf(asset_id: str, kind: str = "status", assistant: bool = False
                ) -> tuple[bytes, str]:
     r = build(asset_id, kind, assistant)
     n = r["narrative"]
-    footer = narrative.REVIEW_NOTE + (f" Narrative: {n.note}." if n.note else "")
+    footer = r.get("footer", narrative.REVIEW_NOTE) + (f" Narrative: {n.note}." if n.note
+                                                        else "")
     data = pdf.render(r["title"], r["subtitle"], [x.model_dump() for x in n.sections],
                       r["tables"], footer)
     return data, n.author

@@ -314,4 +314,5 @@ AIRPORT: list[S] = [
 ]
 
 BY_ASSET: dict[str, list[S]] = {"dam": DAM, "mine": MINE, "lake": LAKE,
-                                "metro_station": METRO, "airport": AIRPORT}
+                                "metro_station": METRO, "airport": AIRPORT,
+                                "tailings": DAM}       # same embankment instruments

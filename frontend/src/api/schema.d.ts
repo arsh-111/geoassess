@@ -1065,7 +1065,7 @@ export interface components {
              * Type
              * @enum {string}
              */
-            type: "dam" | "mine" | "lake" | "metro_station" | "airport";
+            type: "dam" | "mine" | "lake" | "metro_station" | "airport" | "tailings";
             location?: components["schemas"]["GeoPoint"] | null;
             /**
              * Description
@@ -1090,7 +1090,7 @@ export interface components {
              * Type
              * @enum {string}
              */
-            type: "dam" | "mine" | "lake" | "metro_station" | "airport";
+            type: "dam" | "mine" | "lake" | "metro_station" | "airport" | "tailings";
             location: components["schemas"]["GeoPoint"];
             /** Description */
             description: string;
@@ -1160,7 +1160,7 @@ export interface components {
              * Type
              * @enum {string}
              */
-            type: "dam" | "mine" | "lake" | "metro_station" | "airport";
+            type: "dam" | "mine" | "lake" | "metro_station" | "airport" | "tailings";
             location: components["schemas"]["GeoPoint"];
             /** Description */
             description: string;
@@ -1195,7 +1195,7 @@ export interface components {
              * Type
              * @enum {string}
              */
-            type: "dam" | "mine" | "lake" | "metro_station" | "airport";
+            type: "dam" | "mine" | "lake" | "metro_station" | "airport" | "tailings";
             /** Label */
             label: string;
             /** Description */
@@ -2053,9 +2053,9 @@ export interface components {
             asset_id: string;
             /**
              * Kind
-             * @constant
+             * @enum {string}
              */
-            kind: "status";
+            kind: "status" | "gistm";
             /** Schedule Id */
             schedule_id?: string | null;
             /**
@@ -2367,7 +2367,7 @@ export interface components {
             /** Source Url */
             source_url: string;
             /** Suggested Asset Types */
-            suggested_asset_types: ("dam" | "mine" | "lake" | "metro_station" | "airport")[];
+            suggested_asset_types: ("dam" | "mine" | "lake" | "metro_station" | "airport" | "tailings")[];
             /** Size Bytes */
             size_bytes?: number | null;
             /** Available */
@@ -2747,9 +2747,9 @@ export interface components {
             asset_id: string;
             /**
              * Kind
-             * @constant
+             * @enum {string}
              */
-            kind: "status";
+            kind: "status" | "gistm";
             /**
              * Generated At
              * Format: date-time
@@ -2773,9 +2773,9 @@ export interface components {
             /**
              * Kind
              * @default status
-             * @constant
+             * @enum {string}
              */
-            kind?: "status";
+            kind?: "status" | "gistm";
             /**
              * Cadence
              * @enum {string}
@@ -2815,9 +2815,9 @@ export interface components {
             /**
              * Kind
              * @default status
-             * @constant
+             * @enum {string}
              */
-            kind?: "status";
+            kind?: "status" | "gistm";
             /**
              * Cadence
              * @enum {string}

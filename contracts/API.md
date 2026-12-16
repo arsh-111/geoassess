@@ -6,6 +6,7 @@ Generated from `src/sensorsense/contracts/` by `scripts/export_contract.py`. Err
 |---|---|---|---|---|---|
 | catalog | GET | `/api/v1/asset-types` | list[AssetTypeInfo] | 200 | - |
 | catalog | GET | `/api/v1/sensor-kinds` | list[SensorKindInfo] | 200 | 422 |
+| catalog | GET | `/api/v1/auth/config` | AuthConfig | 200 | - |
 | assets | GET | `/api/v1/assets` | AssetPage | 200 | 422 |
 | assets | POST | `/api/v1/assets` | AssetDetail | 201 | 409, 422 |
 | assets | GET | `/api/v1/assets/{asset_id}` | AssetDetail | 200 | 404, 422 |

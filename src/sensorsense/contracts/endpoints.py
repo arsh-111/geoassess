@@ -45,6 +45,9 @@ ENDPOINTS: list[Endpoint] = [
     Endpoint("catalog", "GET", "/sensor-kinds", "list_sensor_kinds",
              "Instrument kinds, optionally those typical for one asset type",
              list[s.SensorKindInfo], query={"asset_type": (str | None, None)}, errors=(422,)),
+    Endpoint("catalog", "GET", "/auth/config", "get_auth_config",
+             "Sign-on settings for the browser (public; enabled=false when sign-on is off)",
+             s.AuthConfig, errors=()),
     # ---------------------------------------------------------------- assets
     Endpoint("assets", "GET", "/assets", "list_assets", "List assets (tile view)",
              s.AssetPage, query={"type": (str | None, None), "q": (str | None, None)},

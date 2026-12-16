@@ -1389,6 +1389,9 @@ ${line}`
     };
     return HttpResponse.json(body);
   }),
+  http.get(`${BASE}/auth/config`, () =>
+    HttpResponse.json({ enabled: false, scope: 'openid profile email' }),
+  ),
   // v0.8 field workflow
   http.get(`${BASE}/assets/:assetId/sensors/:code/reading-flags`, async ({ params }) => {
     await wait();

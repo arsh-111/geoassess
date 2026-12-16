@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError, unwrap } from '../client';
+import { authHeaders } from '../../app/auth';
 import { qk } from '../keys';
 import type { InspectionCreate, ManualReading } from '../types';
 import { Rejected, type FieldOp } from '../../features/field/queue';
@@ -60,7 +61,8 @@ export function useInspections(assetId: string) {
 /** Network failures throw TypeError (kept in the queue); HTTP 4xx become `Rejected`. */
 function check(r: { error?: unknown; response: Response }) {
   if (r.response.ok) return;
-  if (r.response.status >= 400 && r.response.status < 500) {
+  // 401: signed out or token expired; keep the item until the user signs in again
+  if (r.response.status !== 401 && r.response.status >= 400 && r.response.status < 500) {
     let msg = `${r.response.status}`;
     try {
       unwrap(r as never);
@@ -93,7 +95,7 @@ async function sendInspection(assetId: string, body: InspectionCreate, photos: B
     form.append('file', photo, 'photo');
     const res = await fetch(
       `/api/v1/assets/${encodeURIComponent(assetId)}/inspections/${id}/photos`,
-      { method: 'POST', body: form },
+      { method: 'POST', body: form, headers: authHeaders() },
     );
     // the inspection exists now; a rejected photo is reported, not retried forever
     if (!res.ok) throw new Rejected(`photo ${res.status}`);

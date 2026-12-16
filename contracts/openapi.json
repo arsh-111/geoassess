@@ -85,6 +85,27 @@
         }
       }
     },
+    "/api/v1/auth/config": {
+      "get": {
+        "tags": [
+          "catalog"
+        ],
+        "summary": "Sign-on settings for the browser (public; enabled=false when sign-on is off)",
+        "operationId": "get_auth_config",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthConfig"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/assets": {
       "get": {
         "tags": [
@@ -5875,6 +5896,48 @@
           "total"
         ],
         "title": "AuditPage"
+      },
+      "AuthConfig": {
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled"
+          },
+          "issuer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issuer"
+          },
+          "client_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Id"
+          },
+          "scope": {
+            "type": "string",
+            "title": "Scope",
+            "default": "openid profile email"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "enabled"
+        ],
+        "title": "AuthConfig",
+        "description": "Public sign-on settings for the browser (v0.8). ``enabled`` false: no sign-on."
       },
       "BehaviourAssessment": {
         "properties": {

@@ -44,6 +44,23 @@ jobs:
       - run: npm run lint
       - run: npm test -- --run
 
+  audit:
+    name: Dependency vulnerability audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pip-audit
+      - run: pip-audit -r requirements.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      # shipped packages; high: react-router 6 advisories need the v7 upgrade (SECURITY.md)
+      - run: npm audit --omit=dev --audit-level=critical
+        working-directory: frontend
+
   rag-eval:
     name: RAG evaluation gate
     runs-on: ubuntu-latest

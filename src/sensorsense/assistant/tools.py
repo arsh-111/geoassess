@@ -19,6 +19,7 @@ from ..contracts.catalog import DRIVERS
 from ..services.analytics import alerts, twin
 from ..services.analytics import service as analytics
 from ..services.assets import service as assets
+from ..services.common import auth
 from ..services.common.errors import DomainError
 from ..services.sensors import service as sensors
 
@@ -380,6 +381,9 @@ def run_tool(name: str, args: dict | None = None) -> dict:
     if name not in TOOLS:
         return {"error": f"Unknown tool '{name}'"}
     try:
+        aid = (args or {}).get("asset_id")
+        if aid is not None and not auth.visible(aid):    # tenancy: same answer as unknown
+            return {"error": f"asset '{aid}' not found"}
         return TOOLS[name](**(args or {}))
     except DomainError as exc:
         return {"error": exc.detail}

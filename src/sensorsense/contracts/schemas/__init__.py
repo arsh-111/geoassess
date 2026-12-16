@@ -58,6 +58,7 @@ from .assets import (  # noqa: F401
     AssetSummary,
     AssetTypeInfo,
     AssetUpdate,
+    AuthConfig,
     BimElement,
     BimModel,
     BimProject,

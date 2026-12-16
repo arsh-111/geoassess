@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { errorMessage } from '../../api/client';
+import { downloadWithAuth } from '../../app/auth';
 import {
   useCreateReportSchedule,
   useDeleteReportSchedule,
@@ -69,7 +70,12 @@ export function ReportsView({ assetId }: { assetId: string }) {
           <button type="button" className="btn btn-sm" onClick={() => setPreview(true)}>
             Preview narrative
           </button>{' '}
-          <a className="btn btn-sm" href={`${base}/report/pdf?${query.toString()}`} download>
+          <a
+            className="btn btn-sm"
+            href={`${base}/report/pdf?${query.toString()}`}
+            download
+            onClick={onDownload}
+          >
             Download PDF
           </a>
         </p>
@@ -209,7 +215,7 @@ function Generated({ assetId, base }: { assetId: string; base: string }) {
         <ul aria-label="Generated reports">
           {list.data.map((r) => (
             <li key={r.id}>
-              <a href={`${base}/reports/${r.id}/pdf`} download>
+              <a href={`${base}/reports/${r.id}/pdf`} download onClick={onDownload}>
                 {fmtDateTime(r.created_at)}
               </a>{' '}
               <span className="small muted">
@@ -221,4 +227,8 @@ function Generated({ assetId, base }: { assetId: string; base: string }) {
       )}
     </section>
   );
+}
+
+function onDownload(e: React.MouseEvent<HTMLAnchorElement>) {
+  downloadWithAuth(e)?.catch((err: unknown) => toast.error(errorMessage(err)));
 }

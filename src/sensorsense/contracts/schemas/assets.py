@@ -129,3 +129,11 @@ class BimModel(Model):
     site: BimSite
     elements: list[BimElement]
     external_models: list[ExternalModel] = []
+
+
+class AuthConfig(Model):
+    """Public sign-on settings for the browser (v0.8). ``enabled`` false: no sign-on."""
+    enabled: bool
+    issuer: str | None = None
+    client_id: str | None = None
+    scope: str = "openid profile email"

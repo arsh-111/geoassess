@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './app/App';
+import { initAuth } from './app/auth';
 import './app/theme.css';
 import './components/components.css';
 
@@ -12,6 +13,12 @@ async function bootstrap() {
   }
   const root = document.getElementById('root');
   if (!root) throw new Error('#root missing');
+  try {
+    if (!(await initAuth())) return; // redirecting to the identity provider
+  } catch (err) {
+    root.textContent = err instanceof Error ? err.message : 'Sign-in failed';
+    return;
+  }
   createRoot(root).render(
     <StrictMode>
       <App />

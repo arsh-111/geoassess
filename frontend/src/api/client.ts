@@ -1,4 +1,5 @@
 import createClient from 'openapi-fetch';
+import { accessToken, onUnauthorized } from '../app/auth';
 import type { paths, Problem } from './types';
 
 /**
@@ -9,7 +10,13 @@ import type { paths, Problem } from './types';
  */
 export const api = createClient<paths>({
   baseUrl: typeof window !== 'undefined' ? window.location.origin : 'http://localhost',
-  fetch: (request: Request) => globalThis.fetch(request),
+  fetch: async (request: Request) => {
+    const token = accessToken();
+    if (token) request.headers.set('Authorization', `Bearer ${token}`);
+    const res = await globalThis.fetch(request);
+    if (res.status === 401) onUnauthorized();
+    return res;
+  },
 });
 
 export interface FieldError {

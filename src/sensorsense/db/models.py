@@ -57,6 +57,9 @@ class Asset(Base):
     data_origin: Mapped[str] = mapped_column(String(16), default="synthetic",
                                              server_default="synthetic")
     source_ref: Mapped[str] = mapped_column(Text, default="", server_default="")
+    # owning organisation (tenancy, migration 0013); "default" for single-company installs
+    org_id: Mapped[str] = mapped_column(String(64), default="default", server_default="default",
+                                        index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow,
                                                  onupdate=utcnow)

@@ -11,3 +11,4 @@ langgraph>=0.2
 sqlalchemy>=2.0.30,<2.1  # 2.1 always loads compiled modules, which Windows Application Control can block; 2.0 honours DISABLE_SQLALCHEMY_CEXT_RUNTIME
 alembic>=1.13
 reportlab>=4.0  # PDF reports (BSD)
+PyJWT[crypto]>=2.8  # OIDC access-token verification (MIT)

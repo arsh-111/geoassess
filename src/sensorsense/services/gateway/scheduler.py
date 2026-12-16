@@ -12,7 +12,7 @@ and so invalidates the persisted results, which the evaluation then recomputes.
 Each cycle also opens live escalations for new TARP crossings (readings after each
 instrument's watermark) and runs the escalation deadline check (``escalation.engine.tick``):
 live escalations past their deadline move to the next role of the escalation chain. Historical
-(replayed) escalations are never escalated.
+(replayed) escalations are never escalated. Due report schedules then generate their PDFs.
 
 Results are recomputed only when an asset's data version or its active models changed (writes
 and refits invalidate the cached analyses), so a quiet system costs almost nothing per cycle.
@@ -72,6 +72,14 @@ class Evaluator:
                 summary["escalated"] = escalated
         except Exception:
             log.exception("escalation deadline check failed")
+        try:
+            from ..reports import service as reports
+
+            generated = reports.run_due()
+            if generated:
+                summary["reports"] = generated
+        except Exception:
+            log.exception("scheduled reports failed")
         for aid in ids:
             if self._stop.is_set():
                 break

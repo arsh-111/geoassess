@@ -9,8 +9,9 @@ from __future__ import annotations
 from typing import Literal
 
 # --------------------------------------------------------------------------- identifiers
-AssetType = Literal["dam", "mine", "lake", "metro_station", "airport"]
-ASSET_TYPES: tuple[str, ...] = ("dam", "mine", "lake", "metro_station", "airport")
+AssetType = Literal["dam", "mine", "lake", "metro_station", "airport", "tailings"]
+ASSET_TYPES: tuple[str, ...] = ("dam", "mine", "lake", "metro_station", "airport",
+                                "tailings")
 
 # Environmental / operational loads an instrument can respond to. "water_level" covers a
 # reservoir, a lake or groundwater depending on the asset.
@@ -47,6 +48,12 @@ ASSET_TYPE_INFO: dict[str, dict] = {
     "airport": {"label": "Airport", "icon": "airport",
                 "description": "Runway, taxiway and apron pavements on compressible ground.",
                 "drivers": ["rainfall", "temperature", "water_level", "traffic"]},
+    # v0.8: simulated with the embankment-dam physics (decant pond = water_level); the GISTM
+    # compliance pack (report kind "gistm") is aimed at this type.
+    "tailings": {"label": "Tailings facility", "icon": "tailings",
+                 "description": "Tailings storage facility: raised embankment retaining "
+                                "tailings and a decant pond.",
+                 "drivers": ["rainfall", "water_level", "temperature"]},
 }
 
 # --------------------------------------------------------------------------- sensor kinds
@@ -135,12 +142,12 @@ RCA_HYPOTHESES: dict[str, dict] = {
                          "title": "Telemetry corruption (isolated spikes)"},
     "instrument_drift": {"category": "instrument", "applies_to": ["*"],
                          "title": "Slow instrument drift (no physical corroboration)"},
-    "drain_blockage": {"category": "structural", "applies_to": ["dam", "lake"],
+    "drain_blockage": {"category": "structural", "applies_to": ["dam", "lake", "tailings"],
                        "title": "Blocked or clogged drainage"},
-    "internal_erosion": {"category": "structural", "applies_to": ["dam", "lake"],
+    "internal_erosion": {"category": "structural", "applies_to": ["dam", "lake", "tailings"],
                          "title": "Internal erosion / new seepage path"},
     "pore_pressure_driven_movement": {"category": "structural",
-                                      "applies_to": ["dam", "lake", "mine"],
+                                      "applies_to": ["dam", "lake", "mine", "tailings"],
                                       "title": "Movement driven by rising pore pressure"},
     "progressive_slope_failure": {"category": "structural", "applies_to": ["mine"],
                                   "title": "Accelerating slope movement (failure precursor)"},

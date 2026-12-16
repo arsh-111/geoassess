@@ -58,6 +58,7 @@ from .assets import (  # noqa: F401
     AssetSummary,
     AssetTypeInfo,
     AssetUpdate,
+    AuthConfig,
     BimElement,
     BimModel,
     BimProject,
@@ -110,6 +111,24 @@ from .design import (  # noqa: F401
     TarpPlanCreate,
     TarpStatus,
     TarpTrigger,
+    TimeOfFailure,
+    TofLinePoint,
+    TofWindow,
+)
+from .field import (  # noqa: F401
+    Inspection,
+    InspectionCreate,
+    InspectionPhoto,
+    ReadingFlag,
+    ReadingFlagRequest,
+    ReadingFlagResult,
+)
+from .insar import (  # noqa: F401
+    InsarEpoch,
+    InsarLayer,
+    InsarPoint,
+    InsarPointDetail,
+    NearbyInstrument,
 )
 from .models import (  # noqa: F401
     ExternalModel,
@@ -121,6 +140,14 @@ from .models import (  # noqa: F401
     ModelStoreSummary,
     RetrainRequest,
     RetrainResult,
+)
+from .reports import (  # noqa: F401
+    GeneratedReport,
+    ReportKind,
+    ReportNarrative,
+    ReportSchedule,
+    ReportScheduleCreate,
+    ReportSection,
 )
 from .sensors import (  # noqa: F401
     Calibration,
@@ -160,6 +187,11 @@ from .twin import (  # noqa: F401
 )
 
 __all__ = [
+    "InsarEpoch",
+    "InsarLayer",
+    "InsarPoint",
+    "InsarPointDetail",
+    "NearbyInstrument",
     "ASSET_ID_PATTERN",
     "AdaptiveSignal",
     "AlertAck",
@@ -275,6 +307,21 @@ __all__ = [
     "TarpPlanCreate",
     "TarpStatus",
     "TarpTrigger",
+    "GeneratedReport",
+    "Inspection",
+    "InspectionCreate",
+    "InspectionPhoto",
+    "ReadingFlag",
+    "ReadingFlagRequest",
+    "ReadingFlagResult",
+    "ReportKind",
+    "ReportNarrative",
+    "ReportSchedule",
+    "ReportScheduleCreate",
+    "ReportSection",
+    "TimeOfFailure",
+    "TofLinePoint",
+    "TofWindow",
     "Timeline",
     "ToolCall",
     "TrackRecord",

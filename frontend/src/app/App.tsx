@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { BrowserRouter, Link, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Link, Route, Routes } from 'react-router';
 import { ToastViewport } from '../components/Toast';
 import { GalleryPage } from '../features/gallery/GalleryPage';
 import { Providers } from './providers';
@@ -10,6 +10,9 @@ import { loadWorkspace } from './lazyRoutes';
 const WorkspacePage = lazy(() => loadWorkspace().then((m) => ({ default: m.WorkspacePage })));
 const ComponentCatalogue = lazy(() =>
   import('../features/dev/ComponentCatalogue').then((m) => ({ default: m.ComponentCatalogue })),
+);
+const FieldPage = lazy(() =>
+  import('../features/field/FieldPage').then((m) => ({ default: m.FieldPage })),
 );
 
 function WorkspaceFallback() {
@@ -62,6 +65,20 @@ export function App() {
                     }
                   >
                     <ComponentCatalogue />
+                  </Suspense>
+                }
+              />
+              <Route
+                path="/field/:assetId"
+                element={
+                  <Suspense
+                    fallback={
+                      <div className="route-loading" role="status">
+                        Loading field page…
+                      </div>
+                    }
+                  >
+                    <FieldPage />
                   </Suspense>
                 }
               />

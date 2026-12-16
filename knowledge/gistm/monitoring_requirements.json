@@ -1,0 +1,30 @@
+{
+  "standard": "Global Industry Standard on Tailings Management (GISTM), August 2020",
+  "status": "PARAPHRASED - NOT VERIFIED. The requirement texts below are short paraphrases written for this platform, not quotations, and the numbering is as recalled. Check every entry against the official Standard (globaltailingsreview.org) before using this pack, and edit this file to match.",
+  "requirements": [
+    {"id": "7.1", "principle": "7 - Monitoring systems",
+     "paraphrase": "Design, implement and operate a monitoring programme suited to the facility's credible failure modes, covering all phases of its life.",
+     "checks": ["instrument_coverage", "zone_coverage"]},
+    {"id": "7.2", "principle": "7 - Monitoring systems",
+     "paraphrase": "Keep the instrumentation working and the data reliable: maintenance, calibration and data-quality control.",
+     "checks": ["data_completeness", "calibrations"]},
+    {"id": "7.3", "principle": "7 - Monitoring systems",
+     "paraphrase": "Set measurable performance objectives and threshold levels (for example TARP levels) tied to the design, with defined responses.",
+     "checks": ["tarp_coverage", "design_envelopes"]},
+    {"id": "7.4", "principle": "7 - Monitoring systems",
+     "paraphrase": "Analyse the monitoring data at the frequency the Engineer of Record sets, compare it with the objectives and act on deviations.",
+     "checks": ["evaluation_running", "escalation_handling"]},
+    {"id": "7.5", "principle": "7 - Monitoring systems",
+     "paraphrase": "Report monitoring results regularly to the people accountable for the facility.",
+     "checks": ["scheduled_reports"]},
+    {"id": "13", "principle": "13 - Emergency preparedness and response",
+     "paraphrase": "Have response plans with named roles and actions that are triggered when monitored conditions deteriorate.",
+     "checks": ["response_roles", "notifications"]},
+    {"id": "8/9", "principle": "8-9 - Governance and accountability (EoR, responsible persons)",
+     "paraphrase": "Keep accountable people informed and keep a record of decisions on monitoring results.",
+     "checks": ["audit_trail", "field_verification"]},
+    {"id": "10", "principle": "10 - Reviews",
+     "paraphrase": "Review facility performance periodically and independently (annual performance review, dam safety review).",
+     "checks": ["organisational"]}
+  ]
+}

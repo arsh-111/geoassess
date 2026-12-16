@@ -178,6 +178,15 @@ def _alembic(conn) -> Config:
     return cfg
 
 
+def migration_head() -> str:
+    """The newest Alembic revision (tests assert a migrated database is at head)."""
+    from alembic.script import ScriptDirectory
+
+    cfg = Config(str(ROOT / "alembic.ini"))
+    cfg.set_main_option("script_location", str(ROOT / "migrations"))
+    return ScriptDirectory.from_config(cfg).get_current_head()
+
+
 def _engine(path) -> sa.Engine:
     return sa.create_engine("sqlite:///" + str(path).replace("\\", "/"))
 
@@ -198,7 +207,7 @@ def test_migration_0003_on_fresh_database(tmp_path):
             command.upgrade(_alembic(conn), "head")       # later revisions apply on top
         cols = {c["name"]: c for c in sa.inspect(eng).get_columns("alert_ack")}
         assert "verdict" in cols and cols["verdict"]["nullable"]
-        assert version() == "0009"
+        assert version() == migration_head()
     finally:
         eng.dispose()
 

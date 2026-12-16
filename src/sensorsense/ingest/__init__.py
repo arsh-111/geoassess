@@ -9,6 +9,14 @@ same services the API uses. Ingested assets are marked ``data_origin = "external
   reservoir / lake elevation, gage height, precipitation, air temperature, groundwater level.
 - ``wide_csv``: one timestamp column + one column per channel (typical SHM / logger export:
   strain, displacement, acceleration RMS, tilt, temperature ...) with a JSON channel map.
+- ``toa5``: Campbell Scientific TOA5 logger tables (same channel map).
+- ``prisms``: automated total station prism exports -> displacement per prism.
+- ``rest_json``: a monitoring platform's REST API (JSON) with a mapping config (vendor layouts
+  must be confirmed with the vendor's API documentation; none is built in).
+- ``egms``: Copernicus European Ground Motion Service (InSAR) point time series.
+
+``formats.FORMATS`` is the registry; ``importer.import_asset`` creates a new asset,
+``importer.add_channels`` adds instruments to an existing one.
 
 CLI: ``python -m sensorsense.ingest --help``.
 """

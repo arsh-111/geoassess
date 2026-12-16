@@ -1,5 +1,6 @@
-import type { ZoneState } from '../../api/types';
-import { zoneText, zoneTone } from '../twin/zones';
+import type { InsarLayer, ZoneState } from '../../api/types';
+import { InsarSection } from '../insar/InsarSection';
+import { criticalityText, zoneText, zoneTone } from '../twin/zones';
 import { useWorkspace, type SectionAxis } from '../workspace/workspaceStore';
 
 const AXIS_LABEL: Record<SectionAxis, { name: string; keep: [string, string] }> = {
@@ -16,10 +17,15 @@ const AXIS_LABEL: Record<SectionAxis, { name: string; keep: [string, string] }> 
 export function InspectPanel({
   extent,
   zones,
+  assetId,
+  insar,
 }: {
   extent: Record<SectionAxis, [number, number]>;
   /** v0.7 zone states; undefined while loading or when the asset has none. */
   zones?: ZoneState[];
+  /** v0.8 InSAR layer (empty when none was imported). */
+  assetId: string;
+  insar?: InsarLayer;
 }) {
   const showZones = useWorkspace((s) => s.showZones);
   const navMode = useWorkspace((s) => s.navMode);
@@ -148,12 +154,18 @@ export function InspectPanel({
                     {z.max_abs_z !== null && z.max_abs_z !== undefined && (
                       <span className="mono muted">{z.max_abs_z.toFixed(1)} σ</span>
                     )}
+                    {z.criticality != null && (
+                      <span className="mono" title={criticalityText(z) ?? undefined}>
+                        {Math.round(z.criticality)} {z.criticality_band}
+                      </span>
+                    )}
                   </button>
                 </li>
               ))}
             </ul>
           )}
         </fieldset>
+        <InsarSection assetId={assetId} layer={insar} />
         <fieldset>
           <legend>Ground</legend>
           <label className="inline-field">

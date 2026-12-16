@@ -1,0 +1,9 @@
+{
+  "name": "SensorSense",
+  "short_name": "SensorSense",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#1f3a5f",
+  "icons": []
+}

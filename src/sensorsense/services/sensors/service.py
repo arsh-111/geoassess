@@ -101,6 +101,13 @@ def load_asset_data(asset_id: str) -> AssetData:
                 return cached
         rows = repo.list_sensors(session, asset_id)
         data = repo.load(session, [r.id for r in rows])
+        # v0.8: readings flagged invalid in the field stay stored but are left out here
+        from ..field.service import flagged_ts
+
+        for sid, bad in flagged_ts(session, [r.id for r in rows]).items():
+            ts, vals = data[sid]
+            keep = ~np.isin(ts, np.fromiter(bad, np.int64, len(bad)))
+            data[sid] = (ts[keep], vals[keep])
         raw_frames = {r.code: frame_from_arrays(*data[r.id]) for r in rows}
         # analytics see the *reduced* series (identity for plain scalar instruments)
         state = raw_service.reduce_asset(session, asset_id, rows, raw_frames, version)

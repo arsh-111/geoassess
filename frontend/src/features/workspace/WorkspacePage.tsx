@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router';
 import { useAsset, useAssetModel, useAssetStatus } from '../../api/hooks/assets';
 import { useTimeline } from '../../api/hooks/analytics';
 import { isOpenEscalation, useEscalations, useTarpStatuses } from '../../api/hooks/tarp';
@@ -25,6 +25,7 @@ import { ReplayPanel } from '../replay/ReplayPanel';
 import { AssetViewer } from '../viewer3d/AssetViewer';
 import { localExtent } from '../viewer3d/geometry';
 import { InspectPanel } from '../viewer3d/InspectPanel';
+import { useInsarLayer } from '../../api/hooks/insar';
 import { useZones } from '../../api/hooks/twin';
 import { OriginBadge } from '../twin/OriginBadge';
 import { ViewCube } from '../viewer3d/ViewCube';
@@ -82,6 +83,7 @@ export function WorkspacePage() {
 
   const asset = useAsset(assetId);
   const zones = useZones(assetId);
+  const insar = useInsarLayer(assetId);
   const model = useAssetModel(assetId);
   const sensors = useSensors(assetId);
   const status = useAssetStatus(assetId);
@@ -413,6 +415,9 @@ export function WorkspacePage() {
           </nav>
           <ModeSwitch mode={mode} onMode={setMode} />
           <RetrainChip assetId={assetId} onOpen={() => setView('models')} />
+          <Link to={`/field/${assetId}`} className="btn btn-ghost btn-sm">
+            Field mode
+          </Link>
           <span className="ws-spacer" />
           <div className="ws-tools" role="toolbar" aria-label="3D view tools">
             <button
@@ -475,6 +480,7 @@ export function WorkspacePage() {
                   selectedCode={selectedCode}
                   onSelect={onSelect3d}
                   zones={zones.data?.zones}
+                  insar={insar.data?.points}
                 />
               ) : (
                 <div className="scene-msg" role="status">
@@ -493,7 +499,12 @@ export function WorkspacePage() {
               )}
               {model.data && (
                 <>
-                  <InspectPanel extent={extent} zones={zones.data?.zones} />
+                  <InspectPanel
+                    extent={extent}
+                    zones={zones.data?.zones}
+                    assetId={assetId}
+                    insar={insar.data}
+                  />
                   <ViewCube />
                   <CreditsOverlay models={externals} />
                 </>

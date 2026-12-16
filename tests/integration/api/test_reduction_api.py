@@ -56,7 +56,7 @@ def _raw_rows(table: str, asset_id: str, code: str) -> list[tuple]:
 def test_migration_0007_upgrade_and_downgrade_on_a_0006_database(tmp_path):
     from alembic import command
 
-    from .test_verdicts import _alembic, _engine
+    from .test_verdicts import _alembic, _engine, migration_head
 
     new = {"profile_survey", "raw_unit_reading", "calibration", "reading_meta"}
     eng = _engine(tmp_path / "v6.db")
@@ -89,7 +89,7 @@ def test_migration_0007_upgrade_and_downgrade_on_a_0006_database(tmp_path):
         with eng.begin() as conn:
             command.upgrade(_alembic(conn), "head")
             assert conn.execute(sa.text("select version_num from alembic_version")).scalar() \
-                == "0009"
+                == migration_head()
     finally:
         eng.dispose()
 

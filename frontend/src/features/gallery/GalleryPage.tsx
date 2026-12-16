@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router';
 import { useAssetTypes } from '../../api/hooks/catalog';
 import { useAssets } from '../../api/hooks/assets';
 import { ASSET_TYPES, type AssetSummary, type AssetType } from '../../api/types';
@@ -17,6 +17,7 @@ const FALLBACK_LABEL: Record<AssetType, string> = {
   lake: 'Lake site',
   metro_station: 'Metro station',
   airport: 'Airport',
+  tailings: 'Tailings facility',
 };
 
 export function GalleryPage() {

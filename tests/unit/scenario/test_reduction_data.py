@@ -52,6 +52,8 @@ def _without_v06(events):
 
 @pytest.mark.parametrize("asset_type", ASSET_TYPES)
 def test_existing_instruments_and_events_unchanged(asset_type):
+    if asset_type not in SNAPSHOT:
+        pytest.skip(f"{asset_type} was added after the snapshot (v0.8); nothing to compare")
     asset, _ = generated(asset_type)
     snap = SNAPSHOT[asset_type]
     old = {c for c in snap if not c.startswith("_")}

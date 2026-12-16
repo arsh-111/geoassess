@@ -26,6 +26,8 @@ DAYS = 420          # long enough for the 365-day reference year, short enough t
 def database(tmp_path_factory):
     path = tmp_path_factory.mktemp("db") / "test.db"
     os.environ["SENSORSENSE_MODEL_DIR"] = str(path.parent / "models")
+    os.environ["SENSORSENSE_REPORTS_DIR"] = str(path.parent / "reports")
+    os.environ["SENSORSENSE_PHOTOS_DIR"] = str(path.parent / "photos")
     db.configure("sqlite:///" + str(path).replace("\\", "/"))
     db.init_db()
     sensors.clear_cache()

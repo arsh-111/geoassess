@@ -21,6 +21,8 @@ TARP evaluation over a series (each reading is one evaluation instant)
     rate trigger    least-squares slope (units/day) of the readings in ``[t - window_days, t]``;
                     defined once the record covers the whole window, with >= 3 readings
                     spanning at least half of it.
+    tof trigger     predicted days to failure by inverse velocity (``tof.rolling_tof``) over
+                    ``window_days``, normally with ``<=``; NaN (no prediction) never fires.
     persistence     a condition counts only once it has held at every reading for
                     ``persistence_hours`` (0 = immediately).
     level           the highest level any of whose triggers holds with persistence.
@@ -291,9 +293,12 @@ def _persistent(cond: np.ndarray, t_ns: np.ndarray, hours: float,
 
 def _trigger_input(trig: dict, t_ns: np.ndarray, v: np.ndarray, margin: np.ndarray | None
                    ) -> np.ndarray:
-    if trig["kind"] == "rate":
+    if trig["kind"] in ("rate", "tof"):
         if not trig.get("window_days"):
-            raise ValueError("a rate trigger needs window_days")
+            raise ValueError(f"a {trig['kind']} trigger needs window_days")
+        if trig["kind"] == "tof":
+            from .tof import rolling_tof  # tof imports this module
+            return rolling_tof(t_ns, v, float(trig["window_days"]))
         return rolling_slope(t_ns, v, float(trig["window_days"]))
     if trig.get("basis", "reading") == "envelope_margin":
         return margin if margin is not None else np.full(len(v), np.nan)
@@ -312,6 +317,9 @@ def trigger_text(trig: dict, unit: str = "") -> str:
     thr = _fmt(float(trig["threshold"]))
     p = float(trig.get("persistence_hours") or 0)
     held = f" for {_fmt(p)} h" if p > 0 else ""
+    if trig["kind"] == "tof":
+        return (f"time to failure {trig['operator']} {thr} d (inverse velocity over "
+                f"{_fmt(float(trig['window_days']))} d){held}")
     if trig["kind"] == "rate":
         return (f"rate {trig['operator']} {thr}{u}/day over {_fmt(float(trig['window_days']))} d"
                 f"{held}")
@@ -466,7 +474,10 @@ def _crossing(i: int, frm: int, to: int, levels: list[dict], detail, index, t_ns
         trig, x = fired[0]
         text = trigger_text(trig, unit)
         obs = float(x[i])
-        if trig["kind"] == "rate":
+        if trig["kind"] == "tof":
+            text += f" (predicted {_fmt(obs)} d)"
+            value = obs
+        elif trig["kind"] == "rate":
             text += f" (observed {_fmt(obs)} {unit}/day)".replace("  ", " ")
             value = obs
         elif trig.get("basis") == "envelope_margin":

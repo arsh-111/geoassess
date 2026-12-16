@@ -165,3 +165,18 @@ export function useAudit(
       ),
   });
 }
+
+/** v0.8 inverse-velocity time of failure; fetched on demand (`enabled`), not on every view. */
+export function useTimeOfFailure(assetId: string, code: string, enabled: boolean) {
+  return useQuery({
+    queryKey: qk.sensor(assetId, code, 'tof'),
+    enabled,
+    staleTime: STALE,
+    queryFn: async () =>
+      unwrap(
+        await api.GET('/api/v1/assets/{asset_id}/sensors/{code}/tof', {
+          params: { path: { asset_id: assetId, code } },
+        }),
+      ),
+  });
+}

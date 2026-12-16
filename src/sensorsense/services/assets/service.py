@@ -22,6 +22,7 @@ from ...db import session_scope
 from ...db.models import Asset, ExternalModelRow, GroundTruthEventRow
 from ...modelstore import jobs as model_jobs
 from ...modelstore import registry as model_registry
+from ..common import auth
 from ..common.errors import Conflict, Invalid, NotFound
 from ..common.fingerprint import analytics_fingerprint
 from . import library, templates
@@ -35,6 +36,7 @@ DEMO_ASSETS: list[dict] = [
     {"id": "demo-lake", "name": "Clearwater Lake Shore", "type": "lake", "seed": 23},
     {"id": "demo-metro", "name": "Central Metro Station", "type": "metro_station", "seed": 31},
     {"id": "demo-airport", "name": "Riverside Airport", "type": "airport", "seed": 42},
+    {"id": "demo-tailings", "name": "Ridge Tailings Facility", "type": "tailings", "seed": 53},
 ]
 SEED_MARKER = "demo_seeded"
 MAX_EXTERNAL_MODELS = 50
@@ -269,7 +271,7 @@ def list_assets(asset_type: str | None = None, q: str | None = None) -> s.AssetP
     from ..sensors import service as sensors
 
     with session_scope() as session:
-        assets = repo.list_assets(session, asset_type, q.strip() if q else None)
+        assets = repo.list_assets(session, asset_type, q.strip() if q else None, auth.org())
     counts = sensors.counts_by_asset()
     items = [s.AssetSummary(**_summary_fields(a, counts.get(a.id, 0))) for a in assets]
     return s.AssetPage(items=items, total=len(items))
@@ -375,7 +377,7 @@ def remove_external_model(asset_id: str, model_id: str) -> None:
 def create_asset(body: s.AssetCreate, asset_id: str | None = None,
                  detail: bool = True) -> s.AssetDetail | str:
     with session_scope() as session:
-        if repo.name_taken(session, body.name):
+        if repo.name_taken(session, body.name, org=auth.org()):
             raise Conflict(f"an asset named '{body.name}' already exists")
         if asset_id and repo.get(session, asset_id) is not None:
             raise Conflict(f"asset '{asset_id}' already exists")
@@ -398,7 +400,7 @@ def create_asset(body: s.AssetCreate, asset_id: str | None = None,
     from ..sensors import service as sensors
 
     with _create_lock, session_scope() as session:
-        if repo.name_taken(session, body.name):
+        if repo.name_taken(session, body.name, org=auth.org()):
             raise Conflict(f"an asset named '{body.name}' already exists")
         aid = asset_id or _unique_slug(session, slugify(body.name, body.type))
         asset = Asset(id=aid, name=body.name, type=body.type, lon=origin[0], lat=origin[1],
@@ -406,7 +408,8 @@ def create_asset(body: s.AssetCreate, asset_id: str | None = None,
                       description=body.description or gen.description or
                       ASSET_TYPE_INFO[body.type]["description"],
                       seed=seed, extent=_extent(model), data_version=1,
-                      data_origin="synthetic" if body.with_demo_data else "external")
+                      data_origin="synthetic" if body.with_demo_data else "external",
+                      org_id=auth.org() or auth.DEFAULT_ORG)
         repo.add(session, asset)
         repo.set_model(session, aid, model)
         n_readings = 0
@@ -442,7 +445,7 @@ def update_asset(asset_id: str, body: s.AssetUpdate) -> s.AssetDetail:
     with session_scope() as session:
         a = get_or_404(session, asset_id)
         if body.name is not None:
-            if repo.name_taken(session, body.name, exclude=asset_id):
+            if repo.name_taken(session, body.name, exclude=asset_id, org=auth.org()):
                 raise Conflict(f"an asset named '{body.name}' already exists")
             a.name = body.name
         if body.description is not None:
@@ -476,7 +479,7 @@ def delete_asset(asset_id: str) -> None:
 
 # --------------------------------------------------------------------------- seeding
 def seed_demo_assets(warm: bool = True) -> list[str]:
-    """Create the five demo assets that are missing (idempotent). Returns the ids created.
+    """Create the demo assets that are missing (idempotent). Returns the ids created.
 
     The marker in ``meta`` records completion, so assets a user deletes later are not
     re-created on the next start.

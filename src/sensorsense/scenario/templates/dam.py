@@ -104,7 +104,8 @@ class DamTemplate(BaseTemplate):
                 if getattr(spec, a, None) is not None}
         lags.update(dam_reduction.true_lags())
         bundle = self.tarp_bundle_dam(sc, readings, events)
-        return GeneratedAsset(asset_type="dam", name=name, description=self.description,
+        return GeneratedAsset(asset_type=self.asset_type, name=name,
+                              description=self.description,
                               origin=origin, datum_level=self.datum_level,
                               driver_sensors=dict(DRIVER_SENSORS),
                               sensors=self.sensor_definitions(), readings=readings,

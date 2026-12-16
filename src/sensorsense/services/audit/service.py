@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from ...contracts import schemas as s
 from ...db import session_scope
 from ..assets import service as assets
+from ..common import auth
 from ..common.errors import Invalid
 from . import repository as repo
 
@@ -45,6 +46,9 @@ def plain(obj):
 def record(session: Session, *, action: str, entity_type: str, entity_id: str,
            asset_id: str | None, actor: str | None = None, before=None, after=None,
            note: str = "") -> None:
+    signed_in = auth.current()
+    if signed_in is not None:          # with sign-on the token's identity is the actor
+        actor = signed_in.name
     repo.insert(session, actor=(actor or "").strip() or SYSTEM, action=action,
                 entity_type=entity_type, entity_id=entity_id, asset_id=asset_id,
                 before=plain(before) if before is not None else None,

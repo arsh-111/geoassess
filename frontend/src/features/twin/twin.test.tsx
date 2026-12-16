@@ -9,7 +9,7 @@ import { renderWithProviders } from '../../test/utils';
 import { OriginBadge } from './OriginBadge';
 import { WhatIfTab } from './WhatIfTab';
 import { defaultForm, headline, validate, withDriver } from './whatif';
-import { zoneText, zoneTone } from './zones';
+import { criticalityText, zoneText, zoneTone } from './zones';
 
 const DAM = 'alpine-dam';
 const damSensors = buildAsset(seeds[0]!, 0).sensors;
@@ -55,6 +55,16 @@ describe('zones', () => {
     }) as unknown as ZoneState;
 
   it('takes the worse signal and names each one', () => {
+    expect(criticalityText(zone({}))).toBeNull();
+    expect(
+      criticalityText(
+        zone({
+          criticality: 61.6,
+          criticality_band: 'high',
+          criticality_parts: { design: 0.667, statistical: 0.5 },
+        }),
+      ),
+    ).toBe('Criticality 62 (high): TARP 0.67, statistical 0.50');
     expect(zoneTone(zone({}))).toBe('normal');
     expect(zoneTone(zone({ early_warning: ['PZ-03'] }))).toBe('warning');
     expect(zoneTone(zone({ statistical_signal: 'ALERT' }))).toBe('critical');

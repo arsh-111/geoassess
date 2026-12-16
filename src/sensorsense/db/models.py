@@ -57,6 +57,9 @@ class Asset(Base):
     data_origin: Mapped[str] = mapped_column(String(16), default="synthetic",
                                              server_default="synthetic")
     source_ref: Mapped[str] = mapped_column(Text, default="", server_default="")
+    # owning organisation (tenancy, migration 0013); "default" for single-company installs
+    org_id: Mapped[str] = mapped_column(String(64), default="default", server_default="default",
+                                        index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow,
                                                  onupdate=utcnow)
@@ -177,12 +180,111 @@ class ReadingMetaRow(Base):
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
+class ReadingFlagRow(Base):
+    """A reading marked invalid (v0.8, migration 0012). The reading itself is never changed;
+    analytics leave flagged readings out. Removing the flag restores it."""
+
+    __tablename__ = "reading_flag"
+
+    sensor_id: Mapped[int] = mapped_column(ForeignKey("sensor.id", ondelete="CASCADE"),
+                                           primary_key=True)
+    ts: Mapped[int] = mapped_column(BigInteger, primary_key=True)        # UNIX seconds, UTC
+    reason: Mapped[str] = mapped_column(Text)
+    flagged_by: Mapped[str] = mapped_column(String(80))
+    flagged_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class InspectionRow(Base):
+    """A field inspection note of an asset, optionally about one instrument (v0.8)."""
+
+    __tablename__ = "inspection"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    asset_id: Mapped[str] = mapped_column(ForeignKey("asset.id", ondelete="CASCADE"),
+                                          index=True)
+    sensor_code: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    zone: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    condition: Mapped[str] = mapped_column(String(16))           # ok | concern | urgent
+    note: Mapped[str] = mapped_column(Text, default="")
+    inspector: Mapped[str] = mapped_column(String(80))
+    observed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class InspectionPhotoRow(Base):
+    """A photo of an inspection; the file lives in the photos directory under its id."""
+
+    __tablename__ = "inspection_photo"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    inspection_id: Mapped[str] = mapped_column(ForeignKey("inspection.id", ondelete="CASCADE"),
+                                               index=True)
+    content_type: Mapped[str] = mapped_column(String(32))
+    size_bytes: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class BimModelRow(Base):
     __tablename__ = "bim_model"
 
     asset_id: Mapped[str] = mapped_column(ForeignKey("asset.id", ondelete="CASCADE"),
                                           primary_key=True)
     model: Mapped[dict] = mapped_column(JSON)
+
+
+class InsarPointRow(Base):
+    """A satellite InSAR measurement point near an asset (EGMS import, migration 0010). Not an
+    instrument: its 6-12 day series stays out of the hourly instrument analytics."""
+    __tablename__ = "insar_point"
+    __table_args__ = (UniqueConstraint("asset_id", "pid", name="uq_insar_point"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    asset_id: Mapped[str] = mapped_column(ForeignKey("asset.id", ondelete="CASCADE"),
+                                          index=True)
+    pid: Mapped[str] = mapped_column(String(64))
+    latitude: Mapped[float] = mapped_column(Float)
+    longitude: Mapped[float] = mapped_column(Float)
+    east: Mapped[float] = mapped_column(Float)
+    north: Mapped[float] = mapped_column(Float)
+    height: Mapped[float | None] = mapped_column(Float, nullable=True)
+    mean_velocity: Mapped[float] = mapped_column(Float)              # mm/year
+    velocity_std: Mapped[float | None] = mapped_column(Float, nullable=True)
+    coherence: Mapped[float | None] = mapped_column(Float, nullable=True)
+    product: Mapped[str] = mapped_column(String(80), default="")
+    source_ref: Mapped[str] = mapped_column(Text, default="")
+    series: Mapped[dict] = mapped_column(JSON)                      # {"dates": [...], "values"}
+    imported_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class ReportScheduleRow(Base):
+    """A recurring report of an asset (v0.8, migration 0011)."""
+    __tablename__ = "report_schedule"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    asset_id: Mapped[str] = mapped_column(ForeignKey("asset.id", ondelete="CASCADE"),
+                                          index=True)
+    kind: Mapped[str] = mapped_column(String(32))
+    cadence: Mapped[str] = mapped_column(String(16))           # daily | weekly | monthly
+    hour_utc: Mapped[int] = mapped_column(Integer)
+    use_assistant: Mapped[bool] = mapped_column(Boolean, default=False)
+    next_run: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    last_run: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class GeneratedReportRow(Base):
+    """A generated PDF report; the file lives in the reports directory under its id."""
+    __tablename__ = "generated_report"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    asset_id: Mapped[str] = mapped_column(ForeignKey("asset.id", ondelete="CASCADE"),
+                                          index=True)
+    schedule_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    kind: Mapped[str] = mapped_column(String(32))
+    author: Mapped[str] = mapped_column(String(16))            # template | assistant
+    size_bytes: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
 class GroundTruthEventRow(Base):

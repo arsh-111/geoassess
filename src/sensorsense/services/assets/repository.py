@@ -21,8 +21,10 @@ def get(session: Session, asset_id: str) -> Asset | None:
 
 
 def list_assets(session: Session, asset_type: str | None = None,
-                q: str | None = None) -> list[Asset]:
+                q: str | None = None, org: str | None = None) -> list[Asset]:
     stmt = select(Asset).order_by(Asset.created_at, Asset.id)
+    if org is not None:
+        stmt = stmt.where(Asset.org_id == org)
     if asset_type:
         stmt = stmt.where(Asset.type == asset_type)
     if q:
@@ -36,8 +38,11 @@ def ids(session: Session) -> set[str]:
     return set(session.scalars(select(Asset.id)))
 
 
-def name_taken(session: Session, name: str, exclude: str | None = None) -> bool:
+def name_taken(session: Session, name: str, exclude: str | None = None,
+               org: str | None = None) -> bool:
     stmt = select(Asset.id).where(func.lower(Asset.name) == name.strip().lower())
+    if org is not None:                # names are unique per organisation
+        stmt = stmt.where(Asset.org_id == org)
     if exclude:
         stmt = stmt.where(Asset.id != exclude)
     return session.scalars(stmt).first() is not None

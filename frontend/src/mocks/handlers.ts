@@ -1,6 +1,11 @@
+import { buildInsar, buildInsarPoint } from './insarFixtures';
+import { buildTof } from './tofFixtures';
+import { inspectionFrom, mockFlags, mockInspections, resetField } from './fieldFixtures';
+import { buildNarrative, mockSchedules, scheduleFrom } from './reportFixtures';
 import { http, HttpResponse, delay } from 'msw';
 import type {
   AskResponse,
+  InspectionCreate,
   AssetCreate,
   AssetDetail,
   AssetPage,
@@ -36,6 +41,7 @@ import type {
   WhatIfRequest,
   WhatIfResult,
   ZoneState,
+  ReportScheduleCreate,
   ZoneSummary,
 } from '../api/types';
 import {
@@ -132,6 +138,7 @@ export function setMockEscalations(assetId: string, list: Escalation[]) {
 
 export function resetMockDb(options: { latencyMs?: number } = {}) {
   latencyMs = options.latencyMs ?? 0;
+  resetField();
   db = new Map(seeds.map((s, i) => [s.id, buildAsset(s, i)]));
   acks = new Map();
   modelSeq = 0;
@@ -840,6 +847,55 @@ ${line}`
   }),
 
   // ---------------------------------------------------------------- v0.7 digital twin
+  http.get(`${BASE}/assets/:assetId/sensors/:code/tof`, async ({ params }) => {
+    await wait();
+    if (!getAsset(params.assetId)) return notFoundAsset(params.assetId);
+    return HttpResponse.json(buildTof(String(params.code)));
+  }),
+  http.get(`${BASE}/assets/:assetId/report/narrative`, async ({ params, request }) => {
+    await wait();
+    const a = getAsset(params.assetId);
+    if (!a) return notFoundAsset(params.assetId);
+    const assistant = new URL(request.url).searchParams.get('assistant') === 'true';
+    return HttpResponse.json(buildNarrative(a.detail.id, a.detail.name, assistant));
+  }),
+  http.get(`${BASE}/assets/:assetId/report-schedules`, async ({ params }) => {
+    await wait();
+    if (!getAsset(params.assetId)) return notFoundAsset(params.assetId);
+    return HttpResponse.json(mockSchedules.filter((x) => x.asset_id === params.assetId));
+  }),
+  http.post(`${BASE}/assets/:assetId/report-schedules`, async ({ params, request }) => {
+    await wait();
+    if (!getAsset(params.assetId)) return notFoundAsset(params.assetId);
+    const body = (await request.json()) as ReportScheduleCreate;
+    const row = scheduleFrom(String(params.assetId), body);
+    mockSchedules.push(row);
+    return HttpResponse.json(row, { status: 201 });
+  }),
+  http.delete(`${BASE}/assets/:assetId/report-schedules/:id`, async ({ params }) => {
+    await wait();
+    const i = mockSchedules.findIndex((x) => x.id === params.id && x.asset_id === params.assetId);
+    if (i < 0) return problem(404, 'Not Found', `report schedule '${params.id}' not found`);
+    mockSchedules.splice(i, 1);
+    return new HttpResponse(null, { status: 204 });
+  }),
+  http.get(`${BASE}/assets/:assetId/reports`, async ({ params }) => {
+    await wait();
+    if (!getAsset(params.assetId)) return notFoundAsset(params.assetId);
+    return HttpResponse.json([]);
+  }),
+  http.get(`${BASE}/assets/:assetId/insar`, async ({ params }) => {
+    await wait();
+    if (!getAsset(params.assetId)) return notFoundAsset(params.assetId);
+    return HttpResponse.json(buildInsar(String(params.assetId)));
+  }),
+  http.get(`${BASE}/assets/:assetId/insar/:pid`, async ({ params }) => {
+    await wait();
+    if (!getAsset(params.assetId)) return notFoundAsset(params.assetId);
+    const d = buildInsarPoint(String(params.assetId), String(params.pid));
+    if (!d) return problem(404, 'Not Found', `InSAR point '${params.pid}' not found`);
+    return HttpResponse.json(d);
+  }),
   http.get(`${BASE}/assets/:assetId/zones`, async ({ params }) => {
     await wait();
     const a = getAsset(params.assetId);
@@ -869,6 +925,31 @@ ${line}`
           design_rank: design?.rank ?? null,
           max_abs_z: Math.max(...list.map((s) => (s.status === 'ALERT' ? 3.6 : 0.4))),
           early_warning: list.filter((s) => s.status === 'ALERT').map((s) => s.code),
+        };
+      })
+      .map((z) => {
+        // same weights as analytics/criticality.py
+        const parts = {
+          design: z.design_rank ? Math.min(1, z.design_rank / 3) : 0,
+          statistical: { OK: 0, UNKNOWN: 0.25, WATCH: 0.5, ALERT: 1 }[z.statistical_signal],
+          departure: Math.min(1, (z.max_abs_z ?? 0) / 6),
+          shift: (z.early_warning ?? []).length / z.sensor_codes.length,
+        };
+        const score =
+          Math.round(
+            1000 *
+              (0.4 * parts.design +
+                0.25 * parts.statistical +
+                0.2 * parts.departure +
+                0.15 * parts.shift),
+          ) / 10;
+        const band =
+          score < 25 ? 'low' : score < 50 ? 'moderate' : score < 75 ? 'high' : 'critical';
+        return {
+          ...z,
+          criticality: score,
+          criticality_band: band as ZoneState['criticality_band'],
+          criticality_parts: parts,
         };
       });
     return HttpResponse.json({ asset_id: a.detail.id, zones } satisfies ZoneSummary);
@@ -1307,5 +1388,69 @@ ${line}`
       sources: [],
     };
     return HttpResponse.json(body);
+  }),
+  http.get(`${BASE}/auth/config`, () =>
+    HttpResponse.json({ enabled: false, scope: 'openid profile email' }),
+  ),
+  // v0.8 field workflow
+  http.get(`${BASE}/assets/:assetId/sensors/:code/reading-flags`, async ({ params }) => {
+    await wait();
+    const a = getAsset(params.assetId);
+    if (!a || !getSensor(a, params.code)) return notFoundSensor(params.code);
+    return HttpResponse.json(mockFlags.get(`${params.assetId}/${params.code}`) ?? []);
+  }),
+  ...(['', '/clear'] as const).map((suffix) =>
+    http.post(
+      `${BASE}/assets/:assetId/sensors/:code/reading-flags${suffix}`,
+      async ({ params, request }) => {
+        await wait();
+        const a = getAsset(params.assetId);
+        if (!a || !getSensor(a, params.code)) return notFoundSensor(params.code);
+        const body = (await request.json()) as { timestamps: string[]; reason: string; by: string };
+        const key = `${params.assetId}/${params.code}`;
+        const keep = (mockFlags.get(key) ?? []).filter(
+          (f) => !body.timestamps.some((t) => Date.parse(t) === Date.parse(f.timestamp)),
+        );
+        const added = suffix
+          ? []
+          : body.timestamps.map((t) => ({
+              timestamp: t,
+              reason: body.reason,
+              flagged_by: body.by,
+              flagged_at: new Date().toISOString(),
+            }));
+        const before = mockFlags.get(key)?.length ?? 0;
+        mockFlags.set(key, [...keep, ...added]);
+        return HttpResponse.json({
+          changed: suffix ? before - keep.length : added.length,
+          unknown: [],
+        });
+      },
+    ),
+  ),
+  http.get(`${BASE}/assets/:assetId/inspections`, async ({ params }) => {
+    await wait();
+    if (!getAsset(params.assetId)) return notFoundAsset(params.assetId);
+    return HttpResponse.json(mockInspections.filter((x) => x.asset_id === params.assetId));
+  }),
+  http.post(`${BASE}/assets/:assetId/inspections`, async ({ params, request }) => {
+    await wait();
+    if (!getAsset(params.assetId)) return notFoundAsset(params.assetId);
+    const row = inspectionFrom(String(params.assetId), (await request.json()) as InspectionCreate);
+    mockInspections.unshift(row);
+    return HttpResponse.json(row, { status: 201 });
+  }),
+  http.post(`${BASE}/assets/:assetId/inspections/:id/photos`, async ({ params }) => {
+    await wait();
+    const row = mockInspections.find((x) => x.id === params.id);
+    if (!row) return problem(404, 'Not Found', `inspection '${params.id}' not found`);
+    const photo = {
+      id: `photo-${(row.photos ?? []).length + 1}`,
+      content_type: 'image/jpeg',
+      size_bytes: 1,
+      created_at: new Date().toISOString(),
+    };
+    row.photos = [...(row.photos ?? []), photo];
+    return HttpResponse.json(photo, { status: 201 });
   }),
 ];

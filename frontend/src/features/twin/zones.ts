@@ -36,3 +36,19 @@ export const ZONE_HEX: Record<ZoneTone, string> = {
   warning: '#fab219',
   critical: '#d03b3b',
 };
+
+const PART_LABEL: Record<string, string> = {
+  design: 'TARP',
+  statistical: 'statistical',
+  departure: 'departure',
+  shift: 'shift alarms',
+};
+
+/** "Criticality 62 (high): TARP 0.67, statistical 0.50, …" — the index with its parts. */
+export function criticalityText(z: ZoneState): string | null {
+  if (z.criticality == null) return null;
+  const parts = Object.entries(z.criticality_parts ?? {})
+    .map(([k, v]) => `${PART_LABEL[k] ?? k} ${v.toFixed(2)}`)
+    .join(', ');
+  return `Criticality ${Math.round(z.criticality)} (${z.criticality_band}): ${parts}`;
+}

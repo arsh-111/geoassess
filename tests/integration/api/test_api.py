@@ -23,7 +23,8 @@ def problem(res, status: int) -> dict:
 # --------------------------------------------------------------------------- catalog
 def test_catalog(client):
     types = client.get(f"{API}/asset-types").json()
-    assert [t["type"] for t in types] == ["dam", "mine", "lake", "metro_station", "airport"]
+    assert [t["type"] for t in types] == ["dam", "mine", "lake", "metro_station", "airport",
+                                          "tailings"]
     kinds = client.get(f"{API}/sensor-kinds").json()
     assert {"piezometer", "rain_gauge", "prism"} <= {k["kind"] for k in kinds}
     metro = {k["kind"] for k in client.get(f"{API}/sensor-kinds?asset_type=metro_station").json()}

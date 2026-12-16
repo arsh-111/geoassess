@@ -83,7 +83,7 @@ MANIFEST: list[ManifestItem] = [
                "construction sites.", "James Ray Cock", ("mine", "airport", "dam")),
     _polyhaven("portable_generator", "Portable generator",
                "Site generator (e.g. powering dewatering pumps or a remote logger hut).",
-               "James Ray Cock", ("mine", "dam", "lake", "metro_station")),
+               "James Ray Cock", ("mine", "dam", "lake", "metro_station", "tailings")),
     _polyhaven("boulder_01", "Boulder",
                "Scanned boulder (~1.8 m) - rockfall debris on mine benches or riprap on "
                "lake shorelines and dam faces.", "Rico Cilliers", ("mine", "lake", "dam")),

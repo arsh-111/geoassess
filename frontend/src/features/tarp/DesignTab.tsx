@@ -15,6 +15,7 @@ import {
   type EnvelopeBand,
 } from '../../components/viz';
 import { EscalationPanel } from './EscalationPanel';
+import { TimeOfFailureSection } from './TimeOfFailureSection';
 import { triggerText } from './escalationText';
 import './tarp.css';
 
@@ -279,6 +280,7 @@ export function DesignTab({ assetId, sensor }: { assetId: string; sensor: Sensor
       ) : (
         <p className="muted small">No design envelope imported.</p>
       )}
+      {sensor.role !== 'driver' && <TimeOfFailureSection assetId={assetId} sensor={sensor} />}
     </div>
   );
 }

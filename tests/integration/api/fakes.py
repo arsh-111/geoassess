@@ -35,6 +35,8 @@ RESPONSES: dict[str, list[tuple]] = {
     "mine": [("PR-01", "prism", 0, 50, 20, "north_wall"),
              ("PR-02", "prism", 20, 55, 22, "north_wall"),
              ("PZ-01", "piezometer", 10, 40, -10, "north_wall")],
+    "tailings": [("PZ-01", "piezometer", 0, -20, -10, "embankment"),
+                 ("SW-01", "seepage_weir", 0, -80, -30, "toe")],
     "lake": [("SP-01", "standpipe", 0, 10, -5, "shore"),
              ("IN-01", "inclinometer", 20, 15, 0, "shore")],
     "metro_station": [("ST-01", "settlement_point", 0, 0, 0, "box"),

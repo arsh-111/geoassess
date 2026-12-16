@@ -31,6 +31,11 @@ def get_quality(asset_id: str, code: str, days: int = Query(60)):
     return service.quality_of(asset_id, code, days)
 
 
+@contract_route(router, "get_time_of_failure")
+def get_time_of_failure(asset_id: str, code: str, at: str | None = Query(None)):
+    return service.time_of_failure(asset_id, code, at)
+
+
 @contract_route(router, "get_root_cause")
 def get_root_cause(asset_id: str, code: str):
     return service.root_cause(asset_id, code)

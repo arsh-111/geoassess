@@ -31,12 +31,25 @@ ALLOWED = {"kind", "code", "zone", "position", "scale", "offset", "description"}
 
 
 def parse(csv_path, channel_map: dict) -> tuple[list[Channel], dict]:
-    if not isinstance(channel_map.get("channels"), dict) or not channel_map["channels"]:
-        raise ValueError("channel map needs a non-empty 'channels' object")
-    ts_col = channel_map.get("timestamp_column", "timestamp")
+    _check_map(channel_map)
     frame = pd.read_csv(csv_path)
+    return map_frame(frame, channel_map, getattr(csv_path, "name", str(csv_path)))
+
+
+def _check_map(channel_map: dict) -> None:
+    if not isinstance(channel_map, dict) or not isinstance(channel_map.get("channels"), dict) \
+            or not channel_map["channels"]:
+        raise ValueError("channel map needs a non-empty 'channels' object")
+
+
+def map_frame(frame: pd.DataFrame, channel_map: dict, source_name: str,
+              ts_col: str | None = None) -> tuple[list[Channel], dict]:
+    """Turn a wide frame (one timestamp column, one column per channel) into ``Channel``s with
+    the channel map. Shared by every wide format (CSV, Campbell TOA5, REST JSON)."""
+    _check_map(channel_map)
+    ts_col = ts_col or channel_map.get("timestamp_column", "timestamp")
     if ts_col not in frame:
-        raise ValueError(f"CSV has no timestamp column '{ts_col}'")
+        raise ValueError(f"no timestamp column '{ts_col}'")
     index = pd.DatetimeIndex(pd.to_datetime(frame[ts_col], errors="raise"))
     tz = channel_map.get("timezone", "UTC")
     if index.tz is None:
@@ -44,12 +57,14 @@ def parse(csv_path, channel_map: dict) -> tuple[list[Channel], dict]:
     index = index.tz_convert("UTC").tz_localize(None)
     missing = sorted(set(channel_map["channels"]) - set(frame.columns))
     if missing:
-        raise ValueError(f"channel map names column(s) not in the CSV: {', '.join(missing)}")
+        raise ValueError(f"channel map names column(s) not in the data: {', '.join(missing)}")
     channels = []
     for col, spec in channel_map["channels"].items():
         extra = set(spec) - ALLOWED
         if extra:
             raise ValueError(f"{col}: unknown key(s) {sorted(extra)}")
+        if "kind" not in spec:
+            raise ValueError(f"{col}: 'kind' is required")
         raw = pd.to_numeric(frame[col], errors="coerce")
         values = pd.Series(raw.to_numpy() * float(spec.get("scale", 1.0))
                            + float(spec.get("offset", 0.0)), index)
@@ -57,7 +72,7 @@ def parse(csv_path, channel_map: dict) -> tuple[list[Channel], dict]:
         pos = spec.get("position")
         if pos is not None and len(pos) != 3:
             raise ValueError(f"{col}: position must be [east, north, up] in metres")
-        notes = [f"column '{col}' of {getattr(csv_path, 'name', csv_path)}"]
+        notes = [f"column '{col}' of {source_name}"]
         if spec.get("scale", 1.0) != 1.0 or spec.get("offset", 0.0) != 0.0:
             notes.append(f"converted: raw * {spec.get('scale', 1.0)} + {spec.get('offset', 0.0)}")
         dropped = int(raw.isna().sum())

@@ -77,7 +77,7 @@ KIND_ROOTS = {"baseline": "baseline", "behaviour_reference": "behaviour",
               "departure_reference": "explain", "lag": "lag", "forecast": "qra"}
 _BEHAVIOUR_MODULES = ["_json.py", "accessor.py", "adaptive.py", "alerts.py", "baseline.py",
                       "behaviour.py", "changepoint.py", "explain.py", "faults.py", "health.py",
-                      "quality.py", "rca.py", "store.py", "tarp.py", "umap_lite.py"]
+                      "quality.py", "rca.py", "store.py", "tarp.py", "tof.py", "umap_lite.py"]
 KIND_MODULES: dict[str, list[str]] = {
     "baseline": ["accessor.py", "baseline.py", "store.py"],
     "behaviour_reference": list(_BEHAVIOUR_MODULES),

@@ -95,6 +95,8 @@ export type TarpPlan = S['TarpPlan'];
 export type TarpPlanCreate = S['TarpPlanCreate'];
 export type TarpCrossing = S['TarpCrossing'];
 export type TarpStatus = S['TarpStatus'];
+export type TimeOfFailure = S['TimeOfFailure'];
+export type TofWindow = S['TofWindow'];
 export type EnvelopePosition = S['TarpStatus']['envelope'];
 export type EscalationAction = S['EscalationAction'];
 export type Escalation = S['Escalation'];
@@ -125,3 +127,16 @@ export type FieldReport = S['FieldReport'];
 export type DriverAdjustment = S['DriverAdjustment'];
 export type WhatIfRequest = S['WhatIfRequest'];
 export type WhatIfResult = S['WhatIfResult'];
+
+// v0.8: satellite InSAR layer
+export type InsarLayer = S['InsarLayer'];
+export type InsarPoint = S['InsarPoint'];
+export type InsarPointDetail = S['InsarPointDetail'];
+export type ReportNarrative = S['ReportNarrative'];
+export type ReportSchedule = S['ReportSchedule'];
+export type ReportScheduleCreate = S['ReportScheduleCreate'];
+export type GeneratedReport = S['GeneratedReport'];
+export type ReportKind = S['ReportNarrative']['kind'];
+export type InspectionCreate = S['InspectionCreate'];
+export type Inspection = S['Inspection'];
+export type ReadingFlag = S['ReadingFlag'];

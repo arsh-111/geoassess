@@ -88,7 +88,7 @@ def test_wide_csv_channel_map(tmp_path):
     assert list(sg.series) == [0.5, 2.5, 4.5, 6.5]                     # 30-min -> hourly mean
     assert by["joint_meter"].series.iloc[0] == pytest.approx(2.0)      # m -> mm
     assert report["ignored_columns"] == ["junk"]
-    with pytest.raises(ValueError, match="not in the CSV"):
+    with pytest.raises(ValueError, match="not in the data"):
         wide_csv.parse(path, {"timestamp_column": "time", "channels": {"nope": {"kind": "gnss"}}})
     with pytest.raises(ValueError, match="unknown sensor kind"):
         wide_csv.parse(path, {"timestamp_column": "time",

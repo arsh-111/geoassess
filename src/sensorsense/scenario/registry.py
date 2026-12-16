@@ -14,7 +14,8 @@ from ..contracts.domain import AssetTemplate
 _MODULES = {"dam": ("dam", "DamTemplate"), "mine": ("mine", "MineTemplate"),
             "lake": ("lake", "LakeTemplate"),
             "metro_station": ("metro_station", "MetroStationTemplate"),
-            "airport": ("airport", "AirportTemplate")}
+            "airport": ("airport", "AirportTemplate"),
+            "tailings": ("tailings", "TailingsTemplate")}
 _CACHE: dict[str, AssetTemplate] = {}
 
 

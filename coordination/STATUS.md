@@ -1873,3 +1873,12 @@ Format and semantics as in my interface-ready entry above (unchanged since).
 - tests/ -> tests/unit (220) and tests/integration (387), auto-marked `unit` / `integration`; shared data in
   tests/support. ownership.json, agent definitions and skills updated to the new paths.
 - CI: contract check, unit and integration steps, frontend job (typecheck, lint, vitest).
+
+## integrator | done | v0.8 competitive features (branch feat/v0.8-competitive)
+- ingest: TOA5, prism and REST readers (`ingest/`); InSAR EGMS layer (`services/insar`, `features/insar`)
+- analytics: `analytics/tof.py` (inverse velocity, `tof` TARP trigger), `analytics/criticality.py`
+- reports: `reports/` (pure: narrative, numbers guard, PDF, GISTM), `services/reports` (schedules)
+- tailings asset type + `knowledge/gistm` (paraphrased, unverified)
+- field: `services/field`, `features/field` (offline queue, reading flags, inspections + photos, PWA shell)
+- security: `services/common/auth.py` (OIDC, roles, tenancy), `frontend/src/app/auth.ts`, SECURITY.md
+- migrations 0010–0013; contract has 73 operations

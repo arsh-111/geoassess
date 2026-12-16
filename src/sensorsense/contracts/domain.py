@@ -40,6 +40,9 @@ class GroundTruthEvent:
     start: pd.Timestamp
     description: str
     expected_cause: dict[str, str]    # sensor code -> catalog.RCA_HYPOTHESES key
+    # When each affected instrument starts to deviate (lets early warnings be scored by lead
+    # time). Optional: empty means "from ``start``".
+    sensor_onsets: dict[str, pd.Timestamp] = field(default_factory=dict)
 
 
 @dataclass
@@ -55,6 +58,27 @@ class GeneratedAsset:
     bim_model: dict                               # validates against schemas.BimModel
     events: list[GroundTruthEvent] = field(default_factory=list)
     true_lag_hours: dict[tuple[str, str], float] = field(default_factory=dict)
+    # ---- v0.6 reduction layer (all optional; empty for assets without such instruments)
+    # profile instruments: code -> surveys, each a dict shaped like schemas.ProfileSurvey
+    profile_surveys: dict[str, list[dict]] = field(default_factory=dict)
+    # vibrating-wire instruments: code -> frame [timestamp, digits, temperature_c]
+    raw_units: dict[str, pd.DataFrame] = field(default_factory=dict)
+    # code -> certificates, each a dict shaped like schemas.CalibrationCreate
+    calibrations: dict[str, list[dict]] = field(default_factory=dict)
+    # code -> frame [timestamp, value, reader_id, probe_serial, notes] at irregular times
+    manual_readings: dict[str, pd.DataFrame] = field(default_factory=dict)
+    # ground truth for the reduction layer, e.g. {"IP-01": {"shear_zone_depth_m": 12.5,
+    # "bias_shift_surveys": [...], "rotation_deg": 1.5}, "VW-01": {"true_pressure": frame}}
+    reduction_truth: dict[str, dict] = field(default_factory=dict)
+    # ---- v0.6 Phase 2: design envelopes and TARP (all optional)
+    # code -> dict shaped like schemas.DesignEnvelopeCreate
+    design_envelopes: dict[str, dict] = field(default_factory=dict)
+    # code -> dict shaped like schemas.TarpPlanCreate
+    tarp_plans: dict[str, dict] = field(default_factory=dict)
+    # code -> expected crossings of the TRUE (noise-free) signal:
+    #   [{"at": Timestamp, "from_level": str, "to_level": str, "event_id": str | None}]
+    # an empty list for an instrument with a plan means "must never leave the base level"
+    tarp_truth: dict[str, list[dict]] = field(default_factory=dict)
 
 
 @runtime_checkable
@@ -75,3 +99,28 @@ class AssetTemplate(Protocol):
         driver frame (index = timestamps, columns = driver names present on the asset).
         Returns a [timestamp, value] frame on the same timestamps."""
         ...
+
+
+# --------------------------------------------------------------------------- model library
+# scenario-engineer implements ``sensorsense.model_library.registry`` with
+#     list_entries() -> list[LibraryEntry]      get_entry(library_id) -> LibraryEntry (KeyError)
+# backend-engineer serves ``local_path`` files statically at ``/static/models/<file_name>``
+# and exposes entries through GET /api/v1/model-library (schemas.LibraryModel).
+
+
+@dataclass(frozen=True)
+class LibraryEntry:
+    library_id: str
+    name: str
+    description: str
+    format: str                       # "glb" | "gltf" | "3dtiles"
+    licence: str                      # SPDX-like id, e.g. CC-BY-4.0
+    attribution: str
+    source_url: str
+    suggested_asset_types: tuple[str, ...]
+    file_name: str                    # file (or tileset folder) inside data/external_models/
+    sha256: str | None = None
+    size_bytes: int | None = None
+
+    def local_path(self, root: str = "data/external_models") -> str:
+        return f"{root}/{self.file_name}"

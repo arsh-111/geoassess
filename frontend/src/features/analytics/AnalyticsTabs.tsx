@@ -1,19 +1,21 @@
 import { useMemo, useState } from 'react';
-import { Line, Scatter } from 'react-chartjs-2';
 import {
+  useAlerts,
   useChangepoints,
-  useForecast,
   useHealth,
-  useHysteresis,
-  useLag,
   useQuality,
   useRootCause,
 } from '../../api/hooks/analytics';
+import { useCalibrations, useManualReadings } from '../../api/hooks/reduction';
 import { useReadings } from '../../api/hooks/sensors';
-import type { Driver, Sensor } from '../../api/types';
+import type { ReadingLayer, Sensor } from '../../api/types';
 import { ErrorBox, Pending } from '../../components/Feedback';
 import { StatusPill } from '../../components/StatusPill';
-import { baseOptions, chartColors, shortDate } from './charts';
+import { TimeSeriesChart } from '../../components/viz';
+import { shortDate, useReadingChart } from './charts';
+import { knownChanges, manualMarkers } from '../reduction/knownChanges';
+import { ProvenanceDisclosure } from '../reduction/ProvenanceDisclosure';
+import '../reduction/reduction.css';
 import './analytics.css';
 
 interface TabProps {
@@ -21,65 +23,118 @@ interface TabProps {
   sensor: Sensor;
 }
 
-const DRIVER_LABEL: Record<Driver, string> = {
-  rainfall: 'Rainfall',
-  water_level: 'Water level',
-  temperature: 'Temperature',
-  excavation: 'Excavation',
-  traffic: 'Traffic',
-};
-
 function num(v: number | null | undefined, digits = 2) {
   return v === null || v === undefined || !Number.isFinite(v) ? '—' : v.toFixed(digits);
+}
+
+// ------------------------------------------------------------------ Reading chart
+const LAYER_LABEL: Record<ReadingLayer, string> = { reduced: 'Reduced', raw: 'Raw' };
+
+/**
+ * Zoomable reading vs expected chart of one sensor (alerts shaded, changepoints marked).
+ * v0.6: a raw / reduced toggle (reduced by default; raw = stored units, e.g. digits for a
+ * vibrating-wire gauge), gaps from `gap_mask` drawn as breaks, manual readings as markers,
+ * known instrument changes (certificate / probe changes) as labelled lines, and the
+ * provenance of the shown series on demand.
+ */
+export function ReadingChart({
+  assetId,
+  sensor,
+  height = 220,
+  compact = false,
+  title = 'Reading vs expected',
+}: TabProps & { height?: number; compact?: boolean; title?: string }) {
+  const [layer, setLayer] = useState<ReadingLayer>('reduced');
+  const readings = useReadings(assetId, sensor.code, 'D', layer);
+  const reduced = useReadings(assetId, sensor.code, 'D');
+  const cps = useChangepoints(assetId, sensor.code);
+  const alerts = useAlerts(assetId);
+  const cals = useCalibrations(assetId, sensor.code);
+  const manual = useManualReadings(assetId, sensor.code);
+  const chart = useReadingChart(readings.data, alerts.data, sensor.code, cps.data?.changepoints);
+  const changes = useMemo(() => knownChanges(cals.data, manual.data), [cals.data, manual.data]);
+  // Manual readings are in engineering units: only meaningful on the reduced layer.
+  const markers = useMemo(
+    () => (layer === 'reduced' ? manualMarkers(manual.data) : []),
+    [layer, manual.data],
+  );
+  const dataType = sensor.data_type ?? 'scalar';
+  const method = reduced.data?.provenance?.method;
+  // Profile raw data are the surveys (see the profile plot); scalar raw == reduced unless a
+  // calibration applies.
+  const canRaw =
+    dataType === 'vibrating_wire' ||
+    (dataType === 'scalar' && method !== undefined && method !== 'identity');
+  const data = readings.data;
+  const gapCount = data?.gap_mask?.filter(Boolean).length ?? 0;
+  const caption =
+    layer === 'raw'
+      ? `Raw stored values in ${data?.unit ?? 'instrument units'}, never modified. Steps at a known instrument change come from the new probe or certificate, not from the structure. Switch to Reduced for engineering values.`
+      : (chart?.band
+          ? 'Blue = measured, dashed grey = what the loads (drivers) explain; the grey band is the typical scatter (±2σ of past residuals). Amber columns = days outside it.'
+          : 'Blue = measured.') +
+        (gapCount ? ' Shaded grey columns are gaps: no readings, never interpolated.' : '') +
+        (markers.length ? ' Hollow dots are hand-taken readings.' : '') +
+        ' Drag to zoom, double-click to reset.';
+  return (
+    <div className="reading-block">
+      {canRaw && (
+        <div className="reading-toolbar">
+          <span className="seg" role="group" aria-label="Reading layer">
+            {(['reduced', 'raw'] as const).map((l) => (
+              <button
+                key={l}
+                type="button"
+                className="btn btn-sm"
+                aria-pressed={layer === l}
+                onClick={() => setLayer(l)}
+              >
+                {LAYER_LABEL[l]}
+              </button>
+            ))}
+          </span>
+          <span className="muted small">
+            {layer === 'raw'
+              ? `as stored (${data?.unit ?? '…'})`
+              : 'engineering values with calibration applied'}
+          </span>
+        </div>
+      )}
+      {readings.isPending ? (
+        <Pending>Loading readings…</Pending>
+      ) : readings.isError ? (
+        <ErrorBox error={readings.error} onRetry={() => void readings.refetch()} />
+      ) : chart ? (
+        <>
+          <TimeSeriesChart
+            key={layer}
+            title={layer === 'raw' ? `Raw readings (${data?.unit ?? ''})` : title}
+            ariaLabel={
+              layer === 'raw'
+                ? `Raw daily readings of ${sensor.code} in ${data?.unit ?? 'instrument units'}`
+                : `Daily readings of ${sensor.code} with the load-based expectation`
+            }
+            caption={caption}
+            height={height}
+            compact={compact}
+            linkZoom
+            {...chart}
+            gapMask={data?.gap_mask ?? null}
+            markers={markers}
+            changes={changes}
+          />
+          <ProvenanceDisclosure provenance={data?.provenance} />
+        </>
+      ) : (
+        <p className="muted">No readings yet.</p>
+      )}
+    </div>
+  );
 }
 
 // ------------------------------------------------------------------ Overview
 export function OverviewTab({ assetId, sensor }: TabProps) {
   const health = useHealth(assetId, sensor.code);
-  const readings = useReadings(assetId, sensor.code, 'D');
-  const cps = useChangepoints(assetId, sensor.code);
-
-  const data = useMemo(() => {
-    const r = readings.data;
-    if (!r) return null;
-    const c = chartColors();
-    const labels = r.timestamps.map(shortDate);
-    const cpSet = new Set((cps.data?.changepoints ?? []).map(shortDate));
-    const datasets = [
-      {
-        label: 'Observed',
-        data: r.values,
-        borderColor: c.observed,
-        backgroundColor: c.observed,
-        spanGaps: false,
-      },
-      ...(r.expected
-        ? [
-            {
-              label: 'Expected',
-              data: r.expected,
-              borderColor: c.expected,
-              backgroundColor: c.expected,
-              borderDash: [5, 4],
-            },
-          ]
-        : []),
-      ...(cpSet.size
-        ? [
-            {
-              label: 'Changepoint',
-              data: labels.map((l, i) => (cpSet.has(l) ? (r.values[i] ?? null) : null)),
-              borderColor: c.critical,
-              backgroundColor: c.critical,
-              showLine: false,
-              pointRadius: 6,
-              pointStyle: 'triangle' as const,
-            },
-          ]
-        : []),
-    ];
-    return { labels, datasets };
-  }, [readings.data, cps.data]);
 
   return (
     <div className="tab-stack">
@@ -102,8 +157,12 @@ export function OverviewTab({ assetId, sensor }: TabProps) {
             </dd>
           </div>
           <div>
-            <dt>Alert level</dt>
-            <dd className="mono">{num(health.data.alert_level)}</dd>
+            <dt>Alert threshold</dt>
+            <dd className="mono">
+              {health.data.alert_level === null || health.data.alert_level === undefined
+                ? 'none set'
+                : `${num(health.data.alert_level, 1)} ${health.data.unit}`}
+            </dd>
           </div>
           <div>
             <dt>Residual z (30 d)</dt>
@@ -123,22 +182,7 @@ export function OverviewTab({ assetId, sensor }: TabProps) {
           )}
         </dl>
       )}
-      <h3>Reading vs expected</h3>
-      {readings.isPending ? (
-        <Pending>Loading readings…</Pending>
-      ) : readings.isError ? (
-        <ErrorBox error={readings.error} onRetry={() => void readings.refetch()} />
-      ) : data && readings.data.timestamps.length ? (
-        <div
-          className="chart-box"
-          role="img"
-          aria-label={`Daily readings of ${sensor.code} with expected response`}
-        >
-          <Line data={data} options={baseOptions(readings.data.unit, data.datasets.length >= 2)} />
-        </div>
-      ) : (
-        <p className="muted">No readings yet.</p>
-      )}
+      <ReadingChart assetId={assetId} sensor={sensor} />
     </div>
   );
 }
@@ -207,222 +251,24 @@ export function RootCauseTab({ assetId, sensor }: TabProps) {
   );
 }
 
-function DriverSelect({
-  drivers,
-  value,
-  onChange,
-  label,
-}: {
-  drivers: Driver[];
-  value: Driver | undefined;
-  onChange: (d: Driver) => void;
-  label: string;
-}) {
-  return (
-    <label className="inline-field">
-      {label}{' '}
-      <select
-        className="input"
-        value={value ?? ''}
-        onChange={(e) => onChange(e.target.value as Driver)}
-      >
-        {drivers.map((d) => (
-          <option key={d} value={d}>
-            {DRIVER_LABEL[d]}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
-}
-
-// ------------------------------------------------------------------ Lag
-export function LagTab({ assetId, sensor }: TabProps) {
-  const [driver, setDriver] = useState<Driver | undefined>(sensor.drivers[0]);
-  const lag = useLag(assetId, sensor.code, driver);
-  if (!sensor.drivers.length)
-    return <p className="muted">This instrument has no drivers configured (see Settings).</p>;
-  return (
-    <div className="tab-stack">
-      <DriverSelect drivers={sensor.drivers} value={driver} onChange={setDriver} label="Driver" />
-      {lag.isPending ? (
-        <Pending>Estimating lag…</Pending>
-      ) : lag.isError ? (
-        <ErrorBox error={lag.error} onRetry={() => void lag.refetch()} />
-      ) : (
-        <>
-          <p className="big-number">
-            {lag.data.lag_hours === null ? 'No reliable lag' : `${num(lag.data.lag_hours, 0)} h`}{' '}
-            <span className={`pill pill-${lag.data.accepted ? 'OK' : 'UNKNOWN'}`}>
-              {lag.data.accepted ? 'accepted' : 'not accepted'}
-            </span>
-          </p>
-          <p className="muted">
-            Agreement: {lag.data.agreement} ({lag.data.agreeing_methods.join(', ') || 'none'}) ·
-            resolution {lag.data.resolution}
-          </p>
-          <table className="table">
-            <thead>
-              <tr>
-                <th scope="col">Method</th>
-                <th scope="col">Lag (h)</th>
-              </tr>
-            </thead>
-            <tbody>
-              {Object.entries(lag.data.methods).map(([m, v]) => (
-                <tr key={m}>
-                  <td>{m}</td>
-                  <td className="mono">{num(v.lag_hours, 1)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </>
-      )}
-    </div>
-  );
-}
-
-// ------------------------------------------------------------------ Hysteresis
-export function HysteresisTab({ assetId, sensor }: TabProps) {
-  const loads = sensor.drivers.filter((d) => d === 'water_level' || d === 'temperature');
-  const options = loads.length ? loads : sensor.drivers;
-  const [load, setLoad] = useState<Driver | undefined>(options[0]);
-  const hyst = useHysteresis(assetId, sensor.code, load);
-  const chart = useMemo(() => {
-    const loop = hyst.data?.loop;
-    if (!loop) return null;
-    const c = chartColors();
-    return {
-      datasets: [
-        {
-          label: 'Load vs response',
-          data: loop.load.map((x, i) => ({ x, y: loop.response[i] ?? null })),
-          borderColor: c.observed,
-          backgroundColor: c.observed,
-          showLine: true,
-          pointRadius: 0,
-          borderWidth: 2,
-        },
-      ],
-    };
-  }, [hyst.data]);
-  if (!options.length)
-    return <p className="muted">No load driver configured for this instrument.</p>;
-  return (
-    <div className="tab-stack">
-      <DriverSelect drivers={options} value={load} onChange={setLoad} label="Load" />
-      {hyst.isPending ? (
-        <Pending>Computing hysteresis loop…</Pending>
-      ) : hyst.isError ? (
-        <ErrorBox error={hyst.error} onRetry={() => void hyst.refetch()} />
-      ) : (
-        <>
-          {hyst.data.note && <p className="muted">{hyst.data.note}</p>}
-          <table className="table">
-            <tbody>
-              {Object.entries(hyst.data.metrics).map(([k, v]) => (
-                <tr key={k}>
-                  <th scope="row" title={hyst.data.descriptions?.[k]}>
-                    {k.replace(/_/g, ' ')}
-                  </th>
-                  <td className="mono">{num(v)}</td>
-                </tr>
-              ))}
-              <tr>
-                <th scope="row">cycles</th>
-                <td className="mono">{hyst.data.n_cycles}</td>
-              </tr>
-            </tbody>
-          </table>
-          {chart && (
-            <div className="chart-box" role="img" aria-label="Hysteresis loop">
-              <Scatter
-                data={chart}
-                options={{
-                  ...(baseOptions(sensor.unit, false) as object),
-                  interaction: { mode: 'nearest', intersect: false },
-                  scales: {
-                    x: {
-                      type: 'linear',
-                      title: { display: true, text: DRIVER_LABEL[hyst.data.load] },
-                    },
-                    y: { title: { display: true, text: sensor.unit } },
-                  },
-                }}
-              />
-            </div>
-          )}
-        </>
-      )}
-    </div>
-  );
-}
-
-// ------------------------------------------------------------------ Forecast
-export function ForecastTab({ assetId, sensor }: TabProps) {
-  const fc = useForecast(assetId, sensor.code, 72);
-  const data = useMemo(() => {
-    const f = fc.data;
-    if (!f) return null;
-    const c = chartColors();
-    return {
-      labels: f.points.map((p) => `+${p.horizon_hours} h`),
-      datasets: [
-        {
-          label: 'Lower',
-          data: f.points.map((p) => p.lower),
-          borderColor: 'transparent',
-          pointRadius: 0,
-          fill: false,
-        },
-        {
-          label: `${Math.round(f.coverage_target * 100)}% interval`,
-          data: f.points.map((p) => p.upper),
-          borderColor: 'transparent',
-          backgroundColor: c.observedSoft,
-          pointRadius: 0,
-          fill: '-1',
-        },
-        {
-          label: 'Forecast',
-          data: f.points.map((p) => p.yhat),
-          borderColor: c.observed,
-          backgroundColor: c.observed,
-        },
-      ],
-    };
-  }, [fc.data]);
-  if (fc.isPending) return <Pending>Computing forecast…</Pending>;
-  if (fc.isError) return <ErrorBox error={fc.error} onRetry={() => void fc.refetch()} />;
-  return (
-    <div className="tab-stack">
-      <p className="muted">
-        {fc.data.method} · from {shortDate(fc.data.origin)} · latest {num(fc.data.latest)}{' '}
-        {sensor.unit}
-      </p>
-      {data && (
-        <div className="chart-box" role="img" aria-label="72 hour forecast with interval">
-          <Line
-            data={data}
-            options={{
-              ...baseOptions(sensor.unit, true),
-              plugins: {
-                legend: { display: true, labels: { filter: (item) => item.text !== 'Lower' } },
-                tooltip: { mode: 'index', intersect: false },
-              },
-            }}
-          />
-        </div>
-      )}
-    </div>
-  );
-}
-
 // ------------------------------------------------------------------ Data quality
 export function QualityTab({ assetId, sensor }: TabProps) {
   const [days, setDays] = useState(60);
   const q = useQuality(assetId, sensor.code, days);
+  const raw = useReadings(assetId, sensor.code, 'D');
+  const rawSeries = useMemo(
+    () =>
+      raw.data
+        ? [{ id: 'reading', label: 'Reading', values: raw.data.values, role: 'primary' as const }]
+        : [],
+    [raw.data],
+  );
+  const lastDays = useMemo<[number, number] | null>(() => {
+    const ts = raw.data?.timestamps;
+    if (!ts?.length) return null;
+    const end = Date.parse(ts[ts.length - 1]!);
+    return [end - days * 86_400_000, end];
+  }, [raw.data, days]);
   return (
     <div className="tab-stack">
       <label className="inline-field">
@@ -449,6 +295,18 @@ export function QualityTab({ assetId, sensor }: TabProps) {
             <li key={i}>{i}</li>
           ))}
         </ul>
+      )}
+      {raw.data && raw.data.timestamps.length > 0 && (
+        <TimeSeriesChart
+          key={days}
+          title="Raw daily readings"
+          caption="Gaps in the line are missing days; spikes and flat stretches are what the checks above look for. Opens on the checked window; drag to zoom, double-click for everything."
+          timestamps={raw.data.timestamps}
+          series={rawSeries}
+          unit={raw.data.unit}
+          initialRange={lastDays}
+          height={170}
+        />
       )}
     </div>
   );

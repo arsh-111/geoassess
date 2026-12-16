@@ -27,7 +27,19 @@ export default defineConfig(({ mode }) => ({
     port: 5173,
     strictPort: true,
     proxy: {
-      '/api': { target: 'http://localhost:8000', changeOrigin: true },
+      // Cold /behaviour can take ~2 min on the backend: no proxy timeout below 10 min.
+      // SENSORSENSE_API overrides the gateway (e.g. http://localhost:8010).
+      '/api': {
+        target: process.env.SENSORSENSE_API ?? 'http://localhost:8000',
+        changeOrigin: true,
+        timeout: 600_000,
+        proxyTimeout: 600_000,
+      },
+      // Library models placed on an asset are served by the gateway (relative URLs).
+      '/static': {
+        target: process.env.SENSORSENSE_API ?? 'http://localhost:8000',
+        changeOrigin: true,
+      },
     },
   },
   build: {
@@ -45,5 +57,7 @@ export default defineConfig(({ mode }) => ({
     setupFiles: ['src/test/setup.ts'],
     css: false,
     include: ['src/**/*.test.{ts,tsx}'],
+    // The machine is shared with backend/ML jobs; slow-but-correct UI flows need headroom.
+    testTimeout: 15000,
   },
 }));

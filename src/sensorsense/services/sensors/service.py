@@ -7,6 +7,8 @@ service), which invalidates the accessor and every analysis memoised on it.
 
 from __future__ import annotations
 
+import dataclasses
+import inspect
 import threading
 import zlib
 from collections import OrderedDict
@@ -19,6 +21,7 @@ from ...analytics.accessor import (
     DRIVER_KINDS,
     AssetData,
     SensorInfo,
+    TruthEvent,
     clean_frame,
     frame_from_arrays,
 )
@@ -27,9 +30,12 @@ from ...contracts.catalog import ASSET_TYPE_INFO, SENSOR_KINDS
 from ...contracts.domain import SensorDefinition
 from ...db import session_scope
 from ...db.models import Sensor
+from ...modelstore import attach as attach_store
 from ..assets import service as assets
 from ..assets import templates
 from ..common.errors import Conflict, Invalid, NotFound
+from . import raw_repository as raw_repo
+from . import raw_service
 from . import repository as repo
 
 CACHE_SIZE = 8
@@ -64,6 +70,23 @@ def _info(row: Sensor) -> SensorInfo:
                       limits=tuple(row.limits) if row.limits else None)
 
 
+_TRUTH_FIELDS = {f.name for f in dataclasses.fields(TruthEvent)}
+
+
+def _truth(row) -> TruthEvent:
+    """Ground-truth event row -> analytics TruthEvent (UTC-naive timestamps like the data);
+    sensor_onsets is passed when the analytics' TruthEvent has that field."""
+    def naive(t) -> pd.Timestamp:
+        t = pd.Timestamp(t)
+        return t.tz_convert("UTC").tz_localize(None) if t.tzinfo else t
+
+    kw = {"event_id": row.event_id, "category": row.category, "start": naive(row.start),
+          "description": row.description, "expected_cause": dict(row.expected or {})}
+    if "sensor_onsets" in _TRUTH_FIELDS:
+        kw["sensor_onsets"] = {k: naive(v) for k, v in (row.sensor_onsets or {}).items()}
+    return TruthEvent(**kw)
+
+
 # --------------------------------------------------------------------------- accessor cache
 def load_asset_data(asset_id: str) -> AssetData:
     with _cache_lock:
@@ -78,8 +101,19 @@ def load_asset_data(asset_id: str) -> AssetData:
                 return cached
         rows = repo.list_sensors(session, asset_id)
         data = repo.load(session, [r.id for r in rows])
-        frames = {r.code: frame_from_arrays(*data[r.id]) for r in rows}
-        ad = AssetData(asset_id, asset.type, [_info(r) for r in rows], frames, version)
+        raw_frames = {r.code: frame_from_arrays(*data[r.id]) for r in rows}
+        # analytics see the *reduced* series (identity for plain scalar instruments)
+        state = raw_service.reduce_asset(session, asset_id, rows, raw_frames, version)
+        frames = {c: red.frame for c, red in state["reduced"].items()}
+        events = [_truth(e) for e in assets.repo.events(session, asset_id)]
+        kw = {}
+        if _ACCESSOR_TAKES_CHANGES:
+            kw["known_changes"] = state["known_changes"]
+            kw["reduction_meta"] = {c: red.meta() for c, red in state["reduced"].items()
+                                    if not red.plain}
+        ad = AssetData(asset_id, asset.type, [_info(r) for r in rows], frames, version,
+                       events=events, **kw)
+        attach_store(ad)        # fitted models are loaded from / saved to the model store
     with _cache_lock:
         _cache[asset_id] = ad
         _cache.move_to_end(asset_id)
@@ -88,14 +122,21 @@ def load_asset_data(asset_id: str) -> AssetData:
     return ad
 
 
+# driver instruments that are compensation inputs, not loads (no ``DRIVER_KINDS`` entry)
+_AUX_DRIVERS = {"barometer": "barometric_pressure"}
+_ACCESSOR_TAKES_CHANGES = "known_changes" in inspect.signature(AssetData.__init__).parameters
+
+
 def forget(asset_id: str) -> None:
     with _cache_lock:
         _cache.pop(asset_id, None)
+    raw_service.forget(asset_id)
 
 
 def clear_cache() -> None:
     with _cache_lock:
         _cache.clear()
+    raw_service.forget()
 
 
 # --------------------------------------------------------------------------- inventory
@@ -160,7 +201,28 @@ def _to_schema(row: Sensor, status: str, latest: tuple[int, float] | None) -> s.
                     latest_value=None if latest is None else round(latest[1], 6),
                     latest_timestamp=None if latest is None else
                     datetime.fromtimestamp(latest[0], UTC),
-                    created_at=_aware(row.created_at))
+                    created_at=_aware(row.created_at),
+                    data_type=raw_service.data_type(row.kind))
+
+
+def _latest(asset_id: str, rows: list[Sensor], session) -> dict[int, tuple[int, float]]:
+    """Latest stored value per scalar sensor; latest *reduced* value for raw-unit and
+    profile instruments (their raw rows are not engineering values)."""
+    latest = repo.latest(session, [r.id for r in rows
+                                   if raw_service.data_type(r.kind) == "scalar"])
+    return latest
+
+
+def _latest_reduced(asset_id: str, rows: list[Sensor], latest: dict) -> dict:
+    other = [r for r in rows if raw_service.data_type(r.kind) != "scalar"]
+    for r in other:
+        try:
+            v = raw_service.latest_reduced(asset_id, r.code)
+        except Exception:
+            v = None
+        if v is not None:
+            latest[r.id] = v
+    return latest
 
 
 def _get_or_404(session, asset_id: str, code: str) -> Sensor:
@@ -175,7 +237,8 @@ def list_sensors(asset_id: str) -> list[s.Sensor]:
     with session_scope() as session:
         assets.get_or_404(session, asset_id)
         rows = repo.list_sensors(session, asset_id)
-        latest = repo.latest(session, [r.id for r in rows])
+        latest = _latest(asset_id, rows, session)
+    latest = _latest_reduced(asset_id, rows, latest)
     status = _status_of(asset_id, [r.code for r in rows])
     return [_to_schema(r, status.get(r.code, "UNKNOWN"), latest.get(r.id)) for r in rows]
 
@@ -183,7 +246,8 @@ def list_sensors(asset_id: str) -> list[s.Sensor]:
 def get_sensor(asset_id: str, code: str) -> s.Sensor:
     with session_scope() as session:
         row = _get_or_404(session, asset_id, code)
-        latest = repo.latest(session, [row.id]).get(row.id)
+        latest = _latest(asset_id, [row], session)
+    latest = _latest_reduced(asset_id, [row], latest).get(row.id)
     return _to_schema(row, _status_of(asset_id, [row.code]).get(row.code, "UNKNOWN"), latest)
 
 
@@ -225,8 +289,9 @@ def create_sensor(asset_id: str, body: s.SensorCreate) -> s.Sensor:
     if code in existing:
         raise Conflict(f"sensor code '{code}' already exists on asset '{asset_id}'")
     if role == "driver":
-        drv = DRIVER_KINDS[body.kind]
-        if drv not in ASSET_TYPE_INFO[atype]["drivers"]:
+        drv = DRIVER_KINDS.get(body.kind) or _AUX_DRIVERS.get(body.kind, body.kind)
+        # auxiliary drivers (barometer) are compensation inputs on any asset type
+        if body.kind not in _AUX_DRIVERS and drv not in ASSET_TYPE_INFO[atype]["drivers"]:
             raise Invalid(f"a {atype} asset does not use the {drv} driver")
         taken = [r.code for r in existing_rows if r.role == "driver" and r.kind == body.kind]
         if taken:
@@ -297,7 +362,13 @@ def update_sensor(asset_id: str, code: str, body: s.SensorUpdate) -> s.Sensor:
             if row.role == "driver" and body.drivers:
                 raise Invalid("driver instruments do not respond to other drivers")
             row.drivers = _validate_drivers(atype, body.drivers)
-        if "alert_level" in fields:
+        if "alert_level" in fields and body.alert_level != row.alert_level:
+            from ..audit import service as audit
+
+            audit.record(session, action="sensor.alert_level", entity_type="sensor",
+                         entity_id=row.code, asset_id=asset_id,
+                         before={"alert_level": row.alert_level},
+                         after={"alert_level": body.alert_level})
             row.alert_level = body.alert_level
         assets.bump_version(session, asset_id)
         code = row.code
@@ -307,7 +378,13 @@ def update_sensor(asset_id: str, code: str, body: s.SensorUpdate) -> s.Sensor:
 def delete_sensor(asset_id: str, code: str) -> None:
     with session_scope() as session:
         row = _get_or_404(session, asset_id, code)
-        if row.role == "driver":
+        if row.kind in _AUX_DRIVERS:
+            users = raw_service.barometer_users(session, asset_id)
+            if users:
+                raise Conflict(f"{row.code} is the barometer that compensates the unvented "
+                               f"vibrating-wire gauge(s) {', '.join(users)}; delete them or "
+                               f"their certificates' zero_barometric_kpa first")
+        elif row.role == "driver":
             drv = DRIVER_KINDS.get(row.kind)
             dependants = [r.code for r in repo.list_sensors(session, asset_id)
                           if r.role != "driver" and drv in (r.drivers or [])]
@@ -316,8 +393,13 @@ def delete_sensor(asset_id: str, code: str) -> None:
                                f"{len(dependants)} instrument(s) depend on "
                                f"({', '.join(dependants)}); remove {drv} from their drivers "
                                f"or delete them first")
+        raw_repo.delete_for_sensor(session, row.id)
         repo.delete_sensor(session, row)
         assets.bump_version(session, asset_id)
+        deleted = row.code
+    from ...modelstore import registry as model_registry
+
+    model_registry.on_sensor_deleted(asset_id, deleted)
 
 
 # --------------------------------------------------------------------------- readings
@@ -331,33 +413,18 @@ def _parse_time(value: str | None, name: str) -> pd.Timestamp | None:
     return t.tz_convert("UTC").tz_localize(None) if t.tzinfo else t
 
 
-def _clean_list(values) -> list[float | None]:
-    return [None if v is None or not np.isfinite(v) else round(float(v), 4) for v in values]
-
-
 def get_readings(asset_id: str, code: str, freq: str = "D", start: str | None = None,
-                 end: str | None = None) -> s.Series:
+                 end: str | None = None, layer: str = "reduced") -> s.Series:
+    """Resampled readings. ``layer=raw``: stored values (digits for vibrating-wire gauges);
+    ``layer=reduced``: engineering values. Both carry provenance and a gap mask; bins inside a
+    gap longer than ``max_gap`` are None, never interpolated."""
+    if layer not in ("raw", "reduced"):
+        raise Invalid("layer must be 'raw' or 'reduced'")
     t0, t1 = _parse_time(start, "start"), _parse_time(end, "end")
     if t0 is not None and t1 is not None and t1 < t0:
         raise Invalid("end must not be before start")
     info = sensor_meta(asset_id, code)
-    ad = load_asset_data(asset_id)
-    series = ad.as_series(info.code, freq)
-    if t0 is not None:
-        series = series[series.index >= t0]
-    if t1 is not None:
-        series = series[series.index <= t1]
-    expected = None
-    if freq == "D" and info.role != "driver" and len(series):
-        from ..analytics import service as analytics
-
-        exp = analytics.expected_series(asset_id, info.code)
-        if exp is not None:
-            expected = _clean_list(exp.reindex(series.index).to_numpy(dtype=float))
-    stamps = [datetime.fromtimestamp(int(t), UTC)
-              for t in series.index.values.astype("datetime64[s]").astype(np.int64)]
-    return s.Series(sensor_code=info.code, unit=info.unit, freq=freq, timestamps=stamps,
-                    values=_clean_list(series.to_numpy(dtype=float)), expected=expected)
+    return raw_service.get_readings(asset_id, info, freq, t0, t1, layer)
 
 
 def ingest_readings(asset_id: str, code: str, batch: s.ReadingBatch) -> s.IngestResult:
@@ -369,7 +436,13 @@ def ingest_readings(asset_id: str, code: str, batch: s.ReadingBatch) -> s.Ingest
     frame = pd.DataFrame({"ts": ts, "value": frame["value"]}).drop_duplicates("ts", keep="last")
     with session_scope() as session:
         row = _get_or_404(session, asset_id, code)
+        if raw_service.data_type(row.kind) != "scalar":
+            raise Invalid(f"{row.code} is a {row.kind} instrument: POST raw units to "
+                          f".../readings/raw or surveys to .../readings/profile")
         inserted, updated = repo.upsert(session, row.id, frame["ts"].to_numpy(),
                                         frame["value"].to_numpy())
         assets.bump_version(session, asset_id)
+    from ..escalation import engine as escalation
+
+    escalation.process_live_safe(asset_id)       # TARP crossings in the new data
     return s.IngestResult(inserted=inserted, updated=updated)

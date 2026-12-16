@@ -45,7 +45,8 @@ _measurement_noise = measurement_noise
 
 
 def build_scenario(end: pd.Timestamp = SCENARIO_END, days: int = SCENARIO_DAYS,
-                   seed: int = SEED) -> Scenario:
+                   seed: int = SEED, with_incidents: bool = True) -> Scenario:
+    """``with_incidents=False`` gives the clean series (tests compare against it)."""
     rng = np.random.default_rng(seed)
     index = pd.date_range(end=end, periods=days * 24, freq="h")
     events = build_events(end)
@@ -61,7 +62,8 @@ def build_scenario(end: pd.Timestamp = SCENARIO_END, days: int = SCENARIO_DAYS,
         if spec.role != "driver":
             clean[sid] = respond(spec, drivers) + _measurement_noise(len(index), spec.noise, rng)
 
-    series = apply_events(clean, drivers, events)
+    series = (apply_events(clean, drivers, events) if with_incidents
+              else {k: v.astype(float).copy() for k, v in clean.items()})
     for sid, spec in SENSORS.items():  # physical limits (soil moisture saturates, etc.)
         if spec.limits:
             series[sid] = np.clip(series[sid], *spec.limits)

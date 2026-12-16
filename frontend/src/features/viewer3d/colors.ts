@@ -1,13 +1,21 @@
 import type { Sensor, Status } from '../../api/types';
 
-/** Status tokens (kept in sync with theme.css) as hex for Cesium. */
+/**
+ * Status colours for Cesium. ISA-101 / high-performance HMI: normal is a neutral grey so the
+ * abnormal (amber WATCH, red ALERT) instruments stand out; colour never carries status alone
+ * (the tooltip, list and panels add icon + text).
+ */
 export const STATUS_HEX: Record<Status, string> = {
-  OK: '#0ca30c',
+  OK: '#6f7780',
   WATCH: '#fab219',
   ALERT: '#d03b3b',
-  UNKNOWN: '#8a9099',
+  UNKNOWN: '#b4bac1',
 };
-export const DRIVER_HEX = '#4c8dff';
+/**
+ * Driver instruments (rain / level gauges) are normal context, not a status: neutral like OK,
+ * told apart by a thick ring (see SensorLayer), never by colour.
+ */
+export const DRIVER_HEX = '#a3aab2';
 
 /** Residual z on a day -> status bucket (|z| < 2 OK, < 3 WATCH, else ALERT). */
 export function statusFromZ(z: number | null | undefined): Status {

@@ -4,2207 +4,5503 @@
  */
 
 export interface paths {
-  '/api/v1/asset-types': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/asset-types": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Asset types the platform supports */
+        get: operations["list_asset_types"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** Asset types the platform supports */
-    get: operations['list_asset_types'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/sensor-kinds': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/sensor-kinds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Instrument kinds, optionally those typical for one asset type */
+        get: operations["list_sensor_kinds"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** Instrument kinds, optionally those typical for one asset type */
-    get: operations['list_sensor_kinds'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/assets': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/assets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List assets (tile view) */
+        get: operations["list_assets"];
+        put?: never;
+        /** Create an asset, optionally with a synthetic demo history */
+        post: operations["create_asset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** List assets (tile view) */
-    get: operations['list_assets'];
-    put?: never;
-    /** Create an asset, optionally with a synthetic demo history */
-    post: operations['create_asset'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/assets/{asset_id}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/assets/{asset_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Asset detail */
+        get: operations["get_asset"];
+        put?: never;
+        post?: never;
+        /** Delete an asset and all its data */
+        delete: operations["delete_asset"];
+        options?: never;
+        head?: never;
+        /** Rename / relocate / describe an asset */
+        patch: operations["update_asset"];
+        trace?: never;
     };
-    /** Asset detail */
-    get: operations['get_asset'];
-    put?: never;
-    post?: never;
-    /** Delete an asset and all its data */
-    delete: operations['delete_asset'];
-    options?: never;
-    head?: never;
-    /** Rename / relocate / describe an asset */
-    patch: operations['update_asset'];
-    trace?: never;
-  };
-  '/api/v1/assets/{asset_id}/model': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/assets/{asset_id}/model": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** BIM model for the 3D view */
+        get: operations["get_asset_model"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** BIM model for the 3D view */
-    get: operations['get_asset_model'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/assets/{asset_id}/sensors': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/assets/{asset_id}/sensors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Instruments of an asset */
+        get: operations["list_sensors"];
+        put?: never;
+        /** Add an instrument (simulated history or manual readings) */
+        post: operations["create_sensor"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** Instruments of an asset */
-    get: operations['list_sensors'];
-    put?: never;
-    /** Add an instrument (simulated history or manual readings) */
-    post: operations['create_sensor'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/assets/{asset_id}/sensors/{code}': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/assets/{asset_id}/sensors/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One instrument */
+        get: operations["get_sensor"];
+        put?: never;
+        post?: never;
+        /** Delete an instrument and its readings (409 if it measures a driver other instruments depend on) */
+        delete: operations["delete_sensor"];
+        options?: never;
+        head?: never;
+        /** Edit an instrument */
+        patch: operations["update_sensor"];
+        trace?: never;
     };
-    /** One instrument */
-    get: operations['get_sensor'];
-    put?: never;
-    post?: never;
-    /** Delete an instrument and its readings (409 if it measures a driver other instruments depend on) */
-    delete: operations['delete_sensor'];
-    options?: never;
-    head?: never;
-    /** Edit an instrument */
-    patch: operations['update_sensor'];
-    trace?: never;
-  };
-  '/api/v1/assets/{asset_id}/sensors/{code}/readings': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/assets/{asset_id}/sensors/{code}/readings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Readings, resampled. layer=raw returns stored values, layer=reduced the derived engineering values; both carry provenance and a gap mask */
+        get: operations["get_readings"];
+        put?: never;
+        /** Insert or update readings */
+        post: operations["ingest_readings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** Readings, resampled */
-    get: operations['get_readings'];
-    put?: never;
-    /** Insert or update readings */
-    post: operations['ingest_readings'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/assets/{asset_id}/status': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/assets/{asset_id}/sensors/{code}/readings/raw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Insert raw-unit readings (vibrating-wire frequency/digits + temperature) */
+        post: operations["ingest_raw_readings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** OK/WATCH/ALERT for every instrument */
-    get: operations['get_asset_status'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/assets/{asset_id}/timeline': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/assets/{asset_id}/sensors/{code}/readings/manual": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Hand-taken readings with reader, probe and notes (R-frontend-2) */
+        get: operations["list_manual_readings"];
+        put?: never;
+        /** Insert hand-taken readings at irregular times (reader, probe, notes) */
+        post: operations["ingest_manual_readings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** Daily drivers and residuals for the time slider */
-    get: operations['get_timeline'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/assets/{asset_id}/sensors/{code}/health': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/assets/{asset_id}/sensors/{code}/readings/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Insert traversing-inclinometer surveys (depth x A0/A180/B0/B180) */
+        post: operations["ingest_profile_readings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** Instrument status and reasons */
-    get: operations['get_health'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/assets/{asset_id}/sensors/{code}/quality': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/assets/{asset_id}/sensors/{code}/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Reduced inclinometer profile: corrected incremental and cumulative displacement against depth, resultant, azimuth and shear zone */
+        get: operations["get_profile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** Data-quality checks */
-    get: operations['get_quality'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/assets/{asset_id}/sensors/{code}/rca': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/assets/{asset_id}/sensors/{code}/calibrations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Calibration certificates of an instrument, oldest first */
+        get: operations["list_calibrations"];
+        put?: never;
+        /** Add a calibration certificate. Readings are reduced with the certificate valid at their time; a new certificate marks a known instrument change */
+        post: operations["add_calibration"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** Root cause analysis */
-    get: operations['get_root_cause'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/assets/{asset_id}/sensors/{code}/lag': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/assets/{asset_id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** OK/WATCH/ALERT for every instrument */
+        get: operations["get_asset_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** Response lag behind a driver */
-    get: operations['get_lag'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/assets/{asset_id}/sensors/{code}/changepoints': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/assets/{asset_id}/timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Daily drivers and residuals for the time slider */
+        get: operations["get_timeline"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** PELT changepoints */
-    get: operations['get_changepoints'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/assets/{asset_id}/sensors/{code}/hysteresis': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/assets/{asset_id}/sensors/{code}/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Instrument status and reasons */
+        get: operations["get_health"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** Hysteresis loop metrics */
-    get: operations['get_hysteresis'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/assets/{asset_id}/sensors/{code}/forecast': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/assets/{asset_id}/sensors/{code}/quality": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Data-quality checks */
+        get: operations["get_quality"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    /** Forecast with conformal intervals */
-    get: operations['get_forecast'];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/assets/{asset_id}/ask': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/assets/{asset_id}/sensors/{code}/rca": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Root cause analysis */
+        get: operations["get_root_cause"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /** Ask the assistant about this asset */
-    post: operations['ask'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
-  '/api/v1/research': {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    "/api/v1/assets/{asset_id}/sensors/{code}/lag": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Response lag behind a driver */
+        get: operations["get_lag"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
     };
-    get?: never;
-    put?: never;
-    /** Cited answer from the runbooks */
-    post: operations['research'];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
+    "/api/v1/assets/{asset_id}/sensors/{code}/changepoints": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** PELT changepoints */
+        get: operations["get_changepoints"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assets/{asset_id}/sensors/{code}/hysteresis": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Hysteresis loop metrics */
+        get: operations["get_hysteresis"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assets/{asset_id}/sensors/{code}/forecast": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Forecast with conformal intervals */
+        get: operations["get_forecast"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assets/{asset_id}/sensors/{code}/synthesis": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Cross-feature consensus of lag, hysteresis and forecast */
+        get: operations["get_synthesis"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assets/{asset_id}/alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Alert episodes over time (health, quality, behaviour, MSPC, self-check) */
+        get: operations["get_alert_timeline"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assets/{asset_id}/alerts/{alert_id}/ack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Acknowledge an alert episode (human in the loop) */
+        post: operations["acknowledge_alert"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assets/{asset_id}/behaviour": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Asset-wide behavioural assessment: MSPC (PCA T2/SPE), PCA + UMAP embeddings, clusters, transitions, early warnings, self-corrections and model health */
+        get: operations["get_behaviour"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assets/{asset_id}/sensors/{code}/envelope": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Design-predicted envelope of an instrument (404 if none) */
+        get: operations["get_envelope"];
+        /** Import or replace the design envelope (audited) */
+        put: operations["put_envelope"];
+        post?: never;
+        /** Remove the design envelope (audited) */
+        delete: operations["delete_envelope"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assets/{asset_id}/sensors/{code}/tarp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** TARP levels of an instrument (404 if none) */
+        get: operations["get_tarp_plan"];
+        /** Define or replace the TARP levels (versioned, audited) */
+        put: operations["put_tarp_plan"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assets/{asset_id}/sensors/{code}/tarp/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Design signal: current TARP level, envelope position and crossing history (independent of the statistical health signal) */
+        get: operations["get_tarp_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assets/{asset_id}/escalations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Escalations created by TARP crossings */
+        get: operations["list_escalations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assets/{asset_id}/escalations/{escalation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Acknowledge, record an action, add a note or close an escalation (audited) */
+        post: operations["update_escalation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assets/{asset_id}/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Append-only audit log of the asset (newest first) */
+        get: operations["list_audit_events"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assets/{asset_id}/field-report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Status and audit summary for export: both signals per instrument, open escalations and acknowledged / field-verified alerts */
+        get: operations["get_field_report"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assets/{asset_id}/zones": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Zone states for the 3D view: worst status, highest TARP level, largest residual departure and adaptive early-warning alarms per zone */
+        get: operations["get_zone_summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assets/{asset_id}/sensors/{code}/what-if": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** What-if driver scenario: predicted response with conformal interval and TARP level per day */
+        post: operations["simulate_what_if"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assets/{asset_id}/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Fitted models persisted for this asset (versions, freshness, metrics) */
+        get: operations["list_models"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assets/{asset_id}/models/retrain": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Queue a refit of this asset's models (runs in the background) */
+        post: operations["retrain_models"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/model-library": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Freely licensed 3D models that can be placed on assets */
+        get: operations["list_model_library"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assets/{asset_id}/external-models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Place a library model on an asset */
+        post: operations["add_external_model"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assets/{asset_id}/external-models/{model_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a placed library model */
+        delete: operations["remove_external_model"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assets/{asset_id}/ask": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ask the assistant about this asset */
+        post: operations["ask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/research": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cited answer from the runbooks */
+        post: operations["research"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
-  schemas: {
-    /** AskRequest */
-    AskRequest: {
-      /** Question */
-      question: string;
+    schemas: {
+        /**
+         * AdaptiveSignal
+         * @description Adaptive early-detection signal (CUSUM on the residual with a regime-aware scale).
+         *     Separate from ``Health.status``; it never changes it.
+         */
+        AdaptiveSignal: {
+            /** Alarm */
+            alarm: boolean;
+            /** Since */
+            since?: string | null;
+            /** Direction */
+            direction?: ("up" | "down") | null;
+            /** Cusum */
+            cusum: number;
+            /** Threshold */
+            threshold: number;
+            /** Sigma */
+            sigma?: number | null;
+            /** Sigma Ratio */
+            sigma_ratio?: number | null;
+            /** Zone */
+            zone?: string | null;
+            /**
+             * Zone Support
+             * @default []
+             */
+            zone_support?: string[];
+        };
+        /** AlertAck */
+        AlertAck: {
+            /** Acknowledged By */
+            acknowledged_by: string;
+            /**
+             * Note
+             * @default
+             */
+            note?: string;
+            /** Verdict */
+            verdict?: ("confirmed" | "false_alarm" | "known_cause") | null;
+            /** Field Cause */
+            field_cause?: ("structural" | "environmental" | "instrument" | "telemetry" | "unknown") | null;
+            /** Inspected At */
+            inspected_at?: string | null;
+        };
+        /** AlertEpisode */
+        AlertEpisode: {
+            /** Id */
+            id: string;
+            /** Sensor Code */
+            sensor_code: string | null;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "health" | "quality" | "behaviour" | "mspc" | "self_check";
+            /**
+             * Level
+             * @enum {string}
+             */
+            level: "WATCH" | "ALERT";
+            /**
+             * Start
+             * Format: date-time
+             */
+            start: string;
+            /** End */
+            end: string | null;
+            /** Title */
+            title: string;
+            /** Reasons */
+            reasons: string[];
+            /** Peak Z */
+            peak_z?: number | null;
+            /**
+             * Acknowledged
+             * @default false
+             */
+            acknowledged?: boolean;
+            /** Acknowledged By */
+            acknowledged_by?: string | null;
+            /** Acknowledged At */
+            acknowledged_at?: string | null;
+            /** Acknowledgement Note */
+            acknowledgement_note?: string | null;
+            /** Verdict */
+            verdict?: ("confirmed" | "false_alarm" | "known_cause") | null;
+            /** Verdict By */
+            verdict_by?: string | null;
+            /** Verdict At */
+            verdict_at?: string | null;
+            /** Field Cause */
+            field_cause?: ("structural" | "environmental" | "instrument" | "telemetry" | "unknown") | null;
+            /** Inspected At */
+            inspected_at?: string | null;
+        };
+        /** AlertTimeline */
+        AlertTimeline: {
+            /** Asset Id */
+            asset_id: string;
+            /**
+             * Start
+             * Format: date-time
+             */
+            start: string;
+            /**
+             * End
+             * Format: date-time
+             */
+            end: string;
+            /** Episodes */
+            episodes: components["schemas"]["AlertEpisode"][];
+            /**
+             * Events
+             * @default []
+             */
+            events?: components["schemas"]["EventMarker"][];
+        };
+        /**
+         * AnalysisSynthesis
+         * @description Cross-feature consensus: do lag, hysteresis and forecast tell a consistent story?
+         */
+        AnalysisSynthesis: {
+            /** Code */
+            code: string;
+            /** Lag */
+            lag: {
+                [key: string]: components["schemas"]["LagResult"];
+            };
+            hysteresis: components["schemas"]["HysteresisResult"] | null;
+            forecast: components["schemas"]["Forecast"] | null;
+            /** Checks */
+            checks: components["schemas"]["ConsistencyCheck"][];
+            /**
+             * Confidence
+             * @enum {string}
+             */
+            confidence: "high" | "medium" | "low";
+            /** Summary */
+            summary: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /** AskRequest */
+        AskRequest: {
+            /** Question */
+            question: string;
+        };
+        /** AskResponse */
+        AskResponse: {
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "llm" | "offline";
+            /** Answer */
+            answer: string;
+            /** Tool Calls */
+            tool_calls: components["schemas"]["ToolCall"][];
+            /**
+             * Sources
+             * @default []
+             */
+            sources?: {
+                [key: string]: unknown;
+            }[];
+        } & {
+            [key: string]: unknown;
+        };
+        /** AssetCreate */
+        AssetCreate: {
+            /** Name */
+            name: string;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "dam" | "mine" | "lake" | "metro_station" | "airport";
+            location?: components["schemas"]["GeoPoint"] | null;
+            /**
+             * Description
+             * @default
+             */
+            description?: string;
+            /**
+             * With Demo Data
+             * @default true
+             */
+            with_demo_data?: boolean;
+            /** Seed */
+            seed?: number | null;
+        };
+        /** AssetDetail */
+        AssetDetail: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "dam" | "mine" | "lake" | "metro_station" | "airport";
+            location: components["schemas"]["GeoPoint"];
+            /** Description */
+            description: string;
+            /** Sensor Count */
+            sensor_count: number;
+            status_counts: components["schemas"]["StatusCounts"];
+            /**
+             * Overall Status
+             * @enum {string}
+             */
+            overall_status: "OK" | "WATCH" | "ALERT" | "UNKNOWN";
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /**
+             * Data Origin
+             * @default synthetic
+             * @enum {string}
+             */
+            data_origin?: "synthetic" | "external";
+            /**
+             * Source Ref
+             * @default
+             */
+            source_ref?: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Datum Level */
+            datum_level: number;
+            extent: components["schemas"]["Extent"];
+            /** Drivers */
+            drivers: {
+                [key: string]: string;
+            };
+            /** Data Start */
+            data_start: string | null;
+            /** Data End */
+            data_end: string | null;
+        };
+        /** AssetPage */
+        AssetPage: {
+            /** Items */
+            items: components["schemas"]["AssetSummary"][];
+            /** Total */
+            total: number;
+        };
+        /** AssetStatus */
+        AssetStatus: {
+            /** Asset Id */
+            asset_id: string;
+            counts: components["schemas"]["StatusCounts"];
+            /** Sensors */
+            sensors: components["schemas"]["SensorStatusRow"][];
+        };
+        /** AssetSummary */
+        AssetSummary: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "dam" | "mine" | "lake" | "metro_station" | "airport";
+            location: components["schemas"]["GeoPoint"];
+            /** Description */
+            description: string;
+            /** Sensor Count */
+            sensor_count: number;
+            status_counts: components["schemas"]["StatusCounts"];
+            /**
+             * Overall Status
+             * @enum {string}
+             */
+            overall_status: "OK" | "WATCH" | "ALERT" | "UNKNOWN";
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /**
+             * Data Origin
+             * @default synthetic
+             * @enum {string}
+             */
+            data_origin?: "synthetic" | "external";
+            /**
+             * Source Ref
+             * @default
+             */
+            source_ref?: string;
+        };
+        /** AssetTypeInfo */
+        AssetTypeInfo: {
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "dam" | "mine" | "lake" | "metro_station" | "airport";
+            /** Label */
+            label: string;
+            /** Description */
+            description: string;
+            /** Icon */
+            icon: string;
+            /** Drivers */
+            drivers: ("rainfall" | "water_level" | "temperature" | "excavation" | "traffic" | "barometric_pressure")[];
+        };
+        /** AssetUpdate */
+        AssetUpdate: {
+            /** Name */
+            name?: string | null;
+            /** Description */
+            description?: string | null;
+            location?: components["schemas"]["GeoPoint"] | null;
+        };
+        /** AuditEvent */
+        AuditEvent: {
+            /** Id */
+            id: number;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Actor */
+            actor: string;
+            /** Action */
+            action: string;
+            /** Entity Type */
+            entity_type: string;
+            /** Entity Id */
+            entity_id: string;
+            /** Before */
+            before?: {
+                [key: string]: unknown;
+            } | null;
+            /** After */
+            after?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Note
+             * @default
+             */
+            note?: string;
+        };
+        /** AuditPage */
+        AuditPage: {
+            /** Items */
+            items: components["schemas"]["AuditEvent"][];
+            /** Total */
+            total: number;
+        };
+        /** BehaviourAssessment */
+        BehaviourAssessment: {
+            /** Asset Id */
+            asset_id: string;
+            /** Method */
+            method: string;
+            /** Window Days */
+            window_days: number;
+            /** Windows */
+            windows: string[];
+            mspc: components["schemas"]["MspcChart"];
+            /** Embeddings */
+            embeddings: {
+                [key: string]: components["schemas"]["EmbeddingPoint"][];
+            };
+            /** Clusters */
+            clusters: components["schemas"]["ClusterInfo"][];
+            /** Tracks */
+            tracks: components["schemas"]["SensorTrack"][];
+            /** Transitions */
+            transitions: components["schemas"]["ClusterTransition"][];
+            /** Warnings */
+            warnings: components["schemas"]["EarlyWarning"][];
+            /** Corrections */
+            corrections: components["schemas"]["SensorCorrection"][];
+            model_health: components["schemas"]["ModelHealth"];
+            summary?: components["schemas"]["BehaviourSummary"] | null;
+            /**
+             * Findings
+             * @default []
+             */
+            findings?: components["schemas"]["BehaviourFinding"][];
+            departure?: components["schemas"]["DepartureMatrix"] | null;
+            track_record?: components["schemas"]["TrackRecord"] | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * BehaviourFinding
+         * @description A plain-language, evidence-backed statement about a change in asset behaviour.
+         */
+        BehaviourFinding: {
+            /** Id */
+            id: string;
+            /**
+             * Level
+             * @enum {string}
+             */
+            level: "WATCH" | "ALERT";
+            /** Zone */
+            zone: string;
+            /** Sensors */
+            sensors: string[];
+            /**
+             * Started
+             * Format: date-time
+             */
+            started: string;
+            /** Headline */
+            headline: string;
+            /** Changes */
+            changes: components["schemas"]["FeatureChange"][];
+            /**
+             * Confidence
+             * @enum {string}
+             */
+            confidence: "low" | "medium" | "high";
+            /** Confidence Reasons */
+            confidence_reasons: string[];
+            /** Warning Id */
+            warning_id?: string | null;
+            /**
+             * Related Alert Ids
+             * @default []
+             */
+            related_alert_ids?: string[];
+            /**
+             * Suggested Checks
+             * @default []
+             */
+            suggested_checks?: string[];
+        };
+        /** BehaviourSummary */
+        BehaviourSummary: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "normal" | "changing" | "abnormal" | "unknown";
+            /** Since */
+            since?: string | null;
+            /** Headline */
+            headline: string;
+            /** Sensors Departed */
+            sensors_departed: number;
+            /** Sensors Total */
+            sensors_total: number;
+        };
+        /** BimElement */
+        BimElement: {
+            /** Id */
+            id: string;
+            /** Global Id */
+            global_id: string;
+            /** Ifc Class */
+            ifc_class: string;
+            /** Name */
+            name: string;
+            /** Color */
+            color: string;
+            /** Opacity */
+            opacity: number;
+            /**
+             * Pickable
+             * @default true
+             */
+            pickable?: boolean;
+            /** Properties */
+            properties: {
+                [key: string]: string | number | boolean | null;
+            };
+            mesh?: components["schemas"]["Mesh"] | null;
+            water_surface?: components["schemas"]["WaterSurface"] | null;
+        };
+        /** BimModel */
+        BimModel: {
+            project: components["schemas"]["BimProject"];
+            site: components["schemas"]["BimSite"];
+            /** Elements */
+            elements: components["schemas"]["BimElement"][];
+            /**
+             * External Models
+             * @default []
+             */
+            external_models?: components["schemas"]["ExternalModel"][];
+        };
+        /** BimProject */
+        BimProject: {
+            /** Name */
+            name: string;
+            /** Global Id */
+            global_id: string;
+            /** Schema Name */
+            schema_name: string;
+        };
+        /** BimSite */
+        BimSite: {
+            origin: components["schemas"]["GeoPoint"];
+            /** Datum Level */
+            datum_level: number;
+            /**
+             * Frame
+             * @default local-enu-m
+             * @constant
+             */
+            frame?: "local-enu-m";
+        };
+        /** Calibration */
+        Calibration: {
+            /** Serial */
+            serial: string;
+            /**
+             * Method
+             * @enum {string}
+             */
+            method: "linear" | "polynomial";
+            /** Coefficients */
+            coefficients: number[];
+            /** Zero Reading */
+            zero_reading?: number | null;
+            /** Thermal Factor */
+            thermal_factor?: number | null;
+            /** Zero Temperature C */
+            zero_temperature_c?: number | null;
+            /** Zero Barometric Kpa */
+            zero_barometric_kpa?: number | null;
+            /**
+             * Valid From
+             * Format: date-time
+             */
+            valid_from: string;
+            /** Valid To */
+            valid_to?: string | null;
+            /**
+             * Source
+             * @default
+             */
+            source?: string;
+            /** Id */
+            id: string;
+            /** Sensor Code */
+            sensor_code: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /**
+         * CalibrationCreate
+         * @description A calibration certificate, with R in digits:
+         *     ``linear``: P = G * (R - R0), coefficients [G];
+         *     ``polynomial``: P = A*R^2 + B*R + C, coefficients [A, B, C].
+         *     Thermal correction adds K * (T - T0); barometric compensation subtracts (B - B0) for
+         *     unvented gauges.
+         */
+        CalibrationCreate: {
+            /** Serial */
+            serial: string;
+            /**
+             * Method
+             * @enum {string}
+             */
+            method: "linear" | "polynomial";
+            /** Coefficients */
+            coefficients: number[];
+            /** Zero Reading */
+            zero_reading?: number | null;
+            /** Thermal Factor */
+            thermal_factor?: number | null;
+            /** Zero Temperature C */
+            zero_temperature_c?: number | null;
+            /** Zero Barometric Kpa */
+            zero_barometric_kpa?: number | null;
+            /**
+             * Valid From
+             * Format: date-time
+             */
+            valid_from: string;
+            /** Valid To */
+            valid_to?: string | null;
+            /**
+             * Source
+             * @default
+             */
+            source?: string;
+        };
+        /** Changepoints */
+        Changepoints: {
+            /** Code */
+            code: string;
+            /**
+             * On
+             * @enum {string}
+             */
+            on: "residual" | "raw";
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "level" | "rate";
+            /** Changepoints */
+            changepoints: string[];
+        } & {
+            [key: string]: unknown;
+        };
+        /** Citation */
+        Citation: {
+            /** Source */
+            source: string;
+            /** Heading */
+            heading: string;
+            /** Text */
+            text: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /** ClusterInfo */
+        ClusterInfo: {
+            /** Id */
+            id: number;
+            /** Size */
+            size: number;
+            /** Label */
+            label: string;
+        };
+        /** ClusterTransition */
+        ClusterTransition: {
+            /** Sensor Code */
+            sensor_code: string;
+            /** Zone */
+            zone: string;
+            /** From Cluster */
+            from_cluster: number | null;
+            /** To Cluster */
+            to_cluster: number | null;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Persistence Windows */
+            persistence_windows: number;
+        };
+        /** ConsistencyCheck */
+        ConsistencyCheck: {
+            /** Check */
+            check: string;
+            /** Title */
+            title: string;
+            /** Passed */
+            passed: boolean | null;
+            /** Detail */
+            detail: string;
+        };
+        /**
+         * Correlogram
+         * @description Cross-correlation of the prepared (differenced / prewhitened) series, for plotting.
+         */
+        Correlogram: {
+            /** Lags Hours */
+            lags_hours: number[];
+            /** Values */
+            values: number[];
+            /** Significance */
+            significance: number;
+        };
+        /**
+         * DepartureMatrix
+         * @description How far each sensor's behaviour is from its own reference, per window (robust z,
+         *     0 = as usual). Rows follow ``sensors``; columns follow BehaviourAssessment.windows.
+         */
+        DepartureMatrix: {
+            /** Sensors */
+            sensors: string[];
+            /** Zones */
+            zones: string[];
+            /** Scores */
+            scores: (number | null)[][];
+            /** Threshold */
+            threshold: number;
+        };
+        /** DesignEnvelope */
+        DesignEnvelope: {
+            /**
+             * Basis
+             * @enum {string}
+             */
+            basis: "time" | "load";
+            /** Load Driver */
+            load_driver?: ("rainfall" | "water_level" | "temperature" | "excavation" | "traffic" | "barometric_pressure") | null;
+            /** Points */
+            points: components["schemas"]["EnvelopePoint"][];
+            /** Source */
+            source: string;
+            /** Id */
+            id: string;
+            /** Sensor Code */
+            sensor_code: string;
+            /**
+             * Imported At
+             * Format: date-time
+             */
+            imported_at: string;
+            /** Imported By */
+            imported_by: string;
+        };
+        /**
+         * DesignEnvelopeCreate
+         * @description Design-predicted behaviour of one instrument (e.g. from FEM output).
+         */
+        DesignEnvelopeCreate: {
+            /**
+             * Basis
+             * @enum {string}
+             */
+            basis: "time" | "load";
+            /** Load Driver */
+            load_driver?: ("rainfall" | "water_level" | "temperature" | "excavation" | "traffic" | "barometric_pressure") | null;
+            /** Points */
+            points: components["schemas"]["EnvelopePoint"][];
+            /** Source */
+            source: string;
+        };
+        /** DriverAdjustment */
+        DriverAdjustment: {
+            /**
+             * Driver
+             * @enum {string}
+             */
+            driver: "rainfall" | "water_level" | "temperature" | "excavation" | "traffic" | "barometric_pressure";
+            /**
+             * Mode
+             * @enum {string}
+             */
+            mode: "offset" | "scale" | "set";
+            /** Value */
+            value: number;
+            /**
+             * Ramp
+             * @default false
+             */
+            ramp?: boolean;
+        };
+        /** EarlyWarning */
+        EarlyWarning: {
+            /** Id */
+            id: string;
+            /**
+             * Level
+             * @enum {string}
+             */
+            level: "WATCH" | "ALERT";
+            /**
+             * Raised At
+             * Format: date-time
+             */
+            raised_at: string;
+            /** Title */
+            title: string;
+            /** Detail */
+            detail: string;
+            /** Sensors */
+            sensors: string[];
+            /** Evidence */
+            evidence: string[];
+        };
+        /** EmbeddingPoint */
+        EmbeddingPoint: {
+            /** Sensor Code */
+            sensor_code: string;
+            /** Window */
+            window: number;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+            /** Cluster */
+            cluster: number | null;
+        };
+        /** EnvelopePoint */
+        EnvelopePoint: {
+            /** X */
+            x: number | string;
+            /** Expected */
+            expected: number;
+            /** Lower */
+            lower: number;
+            /** Upper */
+            upper: number;
+        };
+        /** Escalation */
+        Escalation: {
+            /** Id */
+            id: string;
+            /** Asset Id */
+            asset_id: string;
+            /** Sensor Code */
+            sensor_code: string;
+            /** Level */
+            level: string;
+            /**
+             * Triggered At
+             * Format: date-time
+             */
+            triggered_at: string;
+            /** Required Actions */
+            required_actions: string[];
+            /** Assignee Role */
+            assignee_role: string;
+            /** Deadline */
+            deadline: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "open" | "acknowledged" | "actioned" | "closed" | "escalated";
+            /**
+             * Historical
+             * @default false
+             */
+            historical?: boolean;
+            /**
+             * History
+             * @default []
+             */
+            history?: components["schemas"]["EscalationAction"][];
+        };
+        /** EscalationAction */
+        EscalationAction: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Actor */
+            actor: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "acknowledged" | "action" | "note" | "escalated" | "closed" | "notified" | "notify_failed";
+            /**
+             * Text
+             * @default
+             */
+            text?: string;
+        };
+        /** EscalationUpdate */
+        EscalationUpdate: {
+            /** Actor */
+            actor: string;
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "acknowledge" | "record_action" | "note" | "close";
+            /**
+             * Text
+             * @default
+             */
+            text?: string;
+        };
+        /**
+         * EventMarker
+         * @description Ground-truth incident (synthetic demo assets only) for comparing with alerts.
+         */
+        EventMarker: {
+            /** Event Id */
+            event_id: string;
+            /** Category */
+            category: string;
+            /**
+             * Start
+             * Format: date-time
+             */
+            start: string;
+            /** Description */
+            description: string;
+            /** Sensors */
+            sensors: string[];
+        };
+        /** Extent */
+        Extent: {
+            /** East */
+            east: [
+                number,
+                number
+            ];
+            /** North */
+            north: [
+                number,
+                number
+            ];
+            /** Up */
+            up: [
+                number,
+                number
+            ];
+        };
+        /** ExternalModel */
+        ExternalModel: {
+            /** Id */
+            id: string;
+            /** Library Id */
+            library_id: string;
+            /** Name */
+            name: string;
+            /**
+             * Format
+             * @enum {string}
+             */
+            format: "glb" | "gltf" | "3dtiles";
+            /** Url */
+            url: string;
+            position: components["schemas"]["LocalPosition"];
+            /** Heading Deg */
+            heading_deg: number;
+            /** Scale */
+            scale: number;
+            /** Licence */
+            licence: string;
+            /** Attribution */
+            attribution: string;
+        };
+        /** ExternalModelCreate */
+        ExternalModelCreate: {
+            /** Library Id */
+            library_id: string;
+            position: components["schemas"]["LocalPosition"];
+            /**
+             * Heading Deg
+             * @default 0
+             */
+            heading_deg?: number;
+            /**
+             * Scale
+             * @default 1
+             */
+            scale?: number;
+        };
+        /**
+         * FeatureChange
+         * @description One behaviour change of one sensor, in engineering terms (before = reference period,
+         *     after = the window where the finding is evaluated).
+         */
+        FeatureChange: {
+            /** Sensor Code */
+            sensor_code: string;
+            /**
+             * Feature
+             * @enum {string}
+             */
+            feature: "level" | "trend" | "driver_sensitivity" | "response_lag" | "noise" | "autocorrelation" | "driver_correlation";
+            /** Driver */
+            driver?: ("rainfall" | "water_level" | "temperature" | "excavation" | "traffic" | "barometric_pressure") | null;
+            /** Label */
+            label: string;
+            /** Before */
+            before: number | null;
+            /** After */
+            after: number | null;
+            /** Unit */
+            unit: string;
+            /** Z */
+            z: number;
+        };
+        /**
+         * FieldReport
+         * @description Status and audit summary for export: both signals per instrument, open escalations and
+         *     every acknowledged / field-verified alert.
+         */
+        FieldReport: {
+            /** Asset Id */
+            asset_id: string;
+            /** Asset Name */
+            asset_name: string;
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            /**
+             * Data Origin
+             * @enum {string}
+             */
+            data_origin: "synthetic" | "external";
+            /**
+             * Source Ref
+             * @default
+             */
+            source_ref?: string;
+            /** Sensors */
+            sensors: components["schemas"]["FieldReportSensor"][];
+            /** Open Escalations */
+            open_escalations: components["schemas"]["Escalation"][];
+            /** Verifications */
+            verifications: components["schemas"]["FieldVerification"][];
+            /** Cause Counts */
+            cause_counts: {
+                [key: string]: number;
+            };
+            /** Audit Events */
+            audit_events: number;
+        };
+        /** FieldReportSensor */
+        FieldReportSensor: {
+            /** Code */
+            code: string;
+            /** Zone */
+            zone: string;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "driver" | "response";
+            /**
+             * Statistical Signal
+             * @enum {string}
+             */
+            statistical_signal: "OK" | "WATCH" | "ALERT" | "UNKNOWN";
+            /** Design Level */
+            design_level?: string | null;
+            /** Design Rank */
+            design_rank?: number | null;
+            /**
+             * Early Warning
+             * @default false
+             */
+            early_warning?: boolean;
+        };
+        /** FieldVerification */
+        FieldVerification: {
+            /** Alert Id */
+            alert_id: string;
+            /** Sensor Code */
+            sensor_code: string | null;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "health" | "quality" | "behaviour" | "mspc" | "self_check";
+            /**
+             * Level
+             * @enum {string}
+             */
+            level: "WATCH" | "ALERT";
+            /**
+             * Start
+             * Format: date-time
+             */
+            start: string;
+            /** Title */
+            title: string;
+            /** Verdict */
+            verdict?: ("confirmed" | "false_alarm" | "known_cause") | null;
+            /** Field Cause */
+            field_cause?: ("structural" | "environmental" | "instrument" | "telemetry" | "unknown") | null;
+            /** Inspected At */
+            inspected_at?: string | null;
+            /** Acknowledged By */
+            acknowledged_by?: string | null;
+            /**
+             * Note
+             * @default
+             */
+            note?: string;
+        };
+        /** Forecast */
+        Forecast: {
+            /** Code */
+            code: string;
+            /** Method */
+            method: string;
+            /** Coverage Target */
+            coverage_target: number;
+            /**
+             * Origin
+             * Format: date-time
+             */
+            origin: string;
+            /** Latest */
+            latest: number;
+            /** Points */
+            points: components["schemas"]["ForecastPoint"][];
+            /**
+             * Members
+             * @default []
+             */
+            members?: components["schemas"]["ForecastMember"][];
+            evaluation?: components["schemas"]["ForecastEvaluation"] | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * ForecastEvaluation
+         * @description Held-out evaluation of the combined probabilistic forecast.
+         */
+        ForecastEvaluation: {
+            /** Coverage */
+            coverage: number;
+            /** Pinball Loss */
+            pinball_loss?: number | null;
+            /** Winkler Score */
+            winkler_score?: number | null;
+            /** Crps */
+            crps?: number | null;
+            /** Pit Histogram */
+            pit_histogram?: number[] | null;
+            /** Reliability */
+            reliability?: [
+                number,
+                number
+            ][] | null;
+        };
+        /** ForecastMember */
+        ForecastMember: {
+            /** Name */
+            name: string;
+            /** Description */
+            description: string;
+            /** Weight */
+            weight?: number | null;
+        };
+        /** ForecastPoint */
+        ForecastPoint: {
+            /**
+             * Timestamp
+             * Format: date-time
+             */
+            timestamp: string;
+            /** Horizon Hours */
+            horizon_hours: number;
+            /** Yhat */
+            yhat: number;
+            /** Lower */
+            lower: number;
+            /** Upper */
+            upper: number;
+            /** Quantiles */
+            quantiles?: {
+                [key: string]: number;
+            } | null;
+        };
+        /** GeoPoint */
+        GeoPoint: {
+            /** Longitude */
+            longitude: number;
+            /** Latitude */
+            latitude: number;
+            /**
+             * Height
+             * @default 0
+             */
+            height?: number;
+        };
+        /** HTTPValidationError */
+        HTTPValidationError: {
+            /** Detail */
+            detail?: components["schemas"]["ValidationError"][];
+        };
+        /** Health */
+        Health: {
+            /** Code */
+            code: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "OK" | "WATCH" | "ALERT" | "UNKNOWN";
+            /** Reasons */
+            reasons: string[];
+            /** Latest */
+            latest?: number | null;
+            /** Unit */
+            unit: string;
+            /** Alert Level */
+            alert_level?: number | null;
+            /** Residual Z 30D */
+            residual_z_30d?: number | null;
+            /** Residual Sigma */
+            residual_sigma?: number | null;
+            /** Statistical Signal */
+            statistical_signal?: ("OK" | "WATCH" | "ALERT" | "UNKNOWN") | null;
+            design_signal?: components["schemas"]["TarpStatus"] | null;
+            early_warning?: components["schemas"]["AdaptiveSignal"] | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /** Hypothesis */
+        Hypothesis: {
+            /** Hypothesis */
+            hypothesis: string;
+            /** Title */
+            title: string;
+            /** Category */
+            category: string;
+            /** Score */
+            score: number;
+            /** Support */
+            support: number;
+            /** Evidence For */
+            evidence_for: string[];
+            /** Evidence Against */
+            evidence_against: string[];
+            /** Recommended Actions */
+            recommended_actions: string[];
+        } & {
+            [key: string]: unknown;
+        };
+        /** HysteresisConsensus */
+        HysteresisConsensus: {
+            /** Hysteretic */
+            hysteretic: boolean | null;
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "clockwise" | "anticlockwise" | "none" | "mixed";
+            /** Agreement */
+            agreement: string;
+            /** Phase Lag Hours */
+            phase_lag_hours?: number | null;
+        };
+        /** HysteresisLoop */
+        HysteresisLoop: {
+            /** Load */
+            load: number[];
+            /** Response */
+            response: number[];
+            /** Timestamps */
+            timestamps: string[];
+        };
+        /** HysteresisResult */
+        HysteresisResult: {
+            /** Code */
+            code: string;
+            /**
+             * Load
+             * @enum {string}
+             */
+            load: "rainfall" | "water_level" | "temperature" | "excavation" | "traffic" | "barometric_pressure";
+            /** Metrics */
+            metrics: {
+                [key: string]: number | null;
+            };
+            /**
+             * Descriptions
+             * @default {}
+             */
+            descriptions?: {
+                [key: string]: string;
+            };
+            /** N Cycles */
+            n_cycles: number;
+            loop?: components["schemas"]["HysteresisLoop"] | null;
+            /** Note */
+            note?: string | null;
+            /**
+             * Indices
+             * @default {}
+             */
+            indices?: {
+                [key: string]: number | null;
+            };
+            consensus?: components["schemas"]["HysteresisConsensus"] | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /** InclinometerProfile */
+        InclinometerProfile: {
+            /** Sensor Code */
+            sensor_code: string;
+            /** Interval M */
+            interval_m: number;
+            /** Depths */
+            depths: number[];
+            /**
+             * Baseline Timestamp
+             * Format: date-time
+             */
+            baseline_timestamp: string;
+            /** Surveys */
+            surveys: components["schemas"]["ReducedSurvey"][];
+            shear_zone?: components["schemas"]["ShearZone"] | null;
+            provenance: components["schemas"]["Provenance"];
+        };
+        /** IngestResult */
+        IngestResult: {
+            /** Inserted */
+            inserted: number;
+            /** Updated */
+            updated: number;
+        };
+        /** LagMethod */
+        LagMethod: {
+            /** Lag Hours */
+            lag_hours: number;
+            /** Ci Low Hours */
+            ci_low_hours?: number | null;
+            /** Ci High Hours */
+            ci_high_hours?: number | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /** LagResult */
+        LagResult: {
+            /** Code */
+            code: string;
+            /**
+             * Driver
+             * @enum {string}
+             */
+            driver: "rainfall" | "water_level" | "temperature" | "excavation" | "traffic" | "barometric_pressure";
+            /** Resolution */
+            resolution: string;
+            /** Lag Hours */
+            lag_hours: number | null;
+            /** Accepted */
+            accepted: boolean;
+            /** Agreement */
+            agreement: string;
+            /** Agreeing Methods */
+            agreeing_methods: string[];
+            /** Methods */
+            methods: {
+                [key: string]: components["schemas"]["LagMethod"];
+            };
+            /** Consensus Ci Hours */
+            consensus_ci_hours?: [
+                number,
+                number
+            ] | null;
+            /** Confidence */
+            confidence?: ("high" | "medium" | "low" | "none") | null;
+            correlogram?: components["schemas"]["Correlogram"] | null;
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * LibraryModel
+         * @description A freely licensed 3D model the platform can place on any asset.
+         */
+        LibraryModel: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Description */
+            description: string;
+            /**
+             * Format
+             * @enum {string}
+             */
+            format: "glb" | "gltf" | "3dtiles";
+            /** Licence */
+            licence: string;
+            /** Attribution */
+            attribution: string;
+            /** Source Url */
+            source_url: string;
+            /** Suggested Asset Types */
+            suggested_asset_types: ("dam" | "mine" | "lake" | "metro_station" | "airport")[];
+            /** Size Bytes */
+            size_bytes?: number | null;
+            /** Available */
+            available: boolean;
+        };
+        /** LocalPosition */
+        LocalPosition: {
+            /** East */
+            east: number;
+            /** North */
+            north: number;
+            /** Up */
+            up: number;
+        };
+        /** ManualBatch */
+        ManualBatch: {
+            /** Readings */
+            readings: components["schemas"]["ManualReading"][];
+        };
+        /**
+         * ManualReading
+         * @description A hand-taken reading at an irregular time, in engineering units.
+         */
+        ManualReading: {
+            /**
+             * Timestamp
+             * Format: date-time
+             */
+            timestamp: string;
+            /** Value */
+            value: number;
+            /** Reader Id */
+            reader_id: string;
+            /** Probe Serial */
+            probe_serial?: string | null;
+            /** Notes */
+            notes?: string | null;
+        };
+        /** Mesh */
+        Mesh: {
+            /** Positions */
+            positions: number[];
+            /** Indices */
+            indices: number[];
+        };
+        /**
+         * ModelArtifact
+         * @description A fitted model persisted in the model store (parameters only, safe formats: JSON + npz).
+         *     Reused until its code fingerprint, sensor set or training-window data change, or it is due
+         *     for a scheduled refit.
+         */
+        ModelArtifact: {
+            /** Id */
+            id: string;
+            /** Asset Id */
+            asset_id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "baseline" | "behaviour_reference" | "departure_reference" | "lag" | "forecast";
+            /** Subject */
+            subject: string;
+            /** Version */
+            version: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "active" | "superseded" | "stale" | "failed";
+            /**
+             * Trained At
+             * Format: date-time
+             */
+            trained_at: string;
+            /** Train Start */
+            train_start?: string | null;
+            /** Train End */
+            train_end?: string | null;
+            /** N Samples */
+            n_samples?: number | null;
+            /** Code Fingerprint */
+            code_fingerprint: string;
+            /** Data Fingerprint */
+            data_fingerprint: string;
+            /** Size Bytes */
+            size_bytes: number;
+            /** Sha256 */
+            sha256: string;
+            /**
+             * Metrics
+             * @default {}
+             */
+            metrics?: {
+                [key: string]: number;
+            };
+            /** Reason */
+            reason: string;
+            /** Stale Reason */
+            stale_reason?: string | null;
+        };
+        /** ModelHealth */
+        ModelHealth: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "healthy" | "degraded" | "retrain_recommended";
+            /**
+             * Reference Start
+             * Format: date-time
+             */
+            reference_start: string;
+            /**
+             * Reference End
+             * Format: date-time
+             */
+            reference_end: string;
+            /** Explained Variance Ratio */
+            explained_variance_ratio: number;
+            /** Reference False Alarm Rate */
+            reference_false_alarm_rate: number;
+            /**
+             * Last Updated
+             * Format: date-time
+             */
+            last_updated: string;
+            /** Notes */
+            notes: string[];
+        };
+        /** ModelStoreSummary */
+        ModelStoreSummary: {
+            /** Asset Id */
+            asset_id: string;
+            /** Artifacts */
+            artifacts: components["schemas"]["ModelArtifact"][];
+            /** Active */
+            active: number;
+            /** Stale */
+            stale: number;
+            /** Total Bytes */
+            total_bytes: number;
+            /** Next Scheduled Refit */
+            next_scheduled_refit?: string | null;
+            /** Last Hit Ratio */
+            last_hit_ratio?: number | null;
+            /** Hits */
+            hits?: number | null;
+            /** Misses */
+            misses?: number | null;
+            /** Counters Since */
+            counters_since?: string | null;
+        };
+        /**
+         * MspcChart
+         * @description Multivariate statistical process control on driver-corrected residuals (PCA).
+         */
+        MspcChart: {
+            /** Variables */
+            variables: string[];
+            /** N Components */
+            n_components: number;
+            /** Explained Variance */
+            explained_variance: number[];
+            /** Timestamps */
+            timestamps: string[];
+            /** T2 */
+            t2: (number | null)[];
+            /** Spe */
+            spe: (number | null)[];
+            /** T2 Limit */
+            t2_limit: number;
+            /** Spe Limit */
+            spe_limit: number;
+            /**
+             * Contributions
+             * @default {}
+             */
+            contributions?: {
+                [key: string]: (number | null)[];
+            };
+        };
+        /** Problem */
+        Problem: {
+            /**
+             * Type
+             * @default about:blank
+             */
+            type?: string;
+            /** Title */
+            title: string;
+            /** Status */
+            status: number;
+            /** Detail */
+            detail?: string | null;
+            /** Instance */
+            instance?: string | null;
+        };
+        /** ProfileBatch */
+        ProfileBatch: {
+            /** Surveys */
+            surveys: components["schemas"]["ProfileSurvey"][];
+        };
+        /**
+         * ProfileSurvey
+         * @description One traversing-inclinometer survey: readings at each depth in both probe orientations
+         *     (A0/A180 along the A axis, B0/B180 along B), in instrument units.
+         */
+        ProfileSurvey: {
+            /**
+             * Timestamp
+             * Format: date-time
+             */
+            timestamp: string;
+            /** Probe Serial */
+            probe_serial: string;
+            /** Reader Id */
+            reader_id?: string | null;
+            /** Depths */
+            depths: number[];
+            /** A0 */
+            a0: number[];
+            /** A180 */
+            a180: number[];
+            /** B0 */
+            b0: number[];
+            /** B180 */
+            b180: number[];
+            /** Notes */
+            notes?: string | null;
+        };
+        /**
+         * Provenance
+         * @description Where a series came from. Raw readings are never modified; every reduced value is
+         *     derived from them by ``method`` with ``parameters`` (v0.6 reduction layer).
+         */
+        Provenance: {
+            /**
+             * Layer
+             * @enum {string}
+             */
+            layer: "raw" | "reduced";
+            /** Method */
+            method: string;
+            /** Version */
+            version: string;
+            /**
+             * Parameters
+             * @default {}
+             */
+            parameters?: {
+                [key: string]: unknown;
+            };
+            /** Computed At */
+            computed_at?: string | null;
+            /**
+             * Inputs
+             * @default []
+             */
+            inputs?: string[];
+            /**
+             * Notes
+             * @default []
+             */
+            notes?: string[];
+        };
+        /** QualityReport */
+        QualityReport: {
+            /** Code */
+            code: string;
+            /** Window Days */
+            window_days: number;
+            /** Issues */
+            issues: string[];
+        } & {
+            [key: string]: unknown;
+        };
+        /** RawUnitBatch */
+        RawUnitBatch: {
+            /** Readings */
+            readings: components["schemas"]["RawUnitReading"][];
+        };
+        /**
+         * RawUnitReading
+         * @description Vibrating-wire style raw reading: frequency (Hz) or digits (f^2/1000), with the
+         *     gauge thermistor temperature.
+         */
+        RawUnitReading: {
+            /**
+             * Timestamp
+             * Format: date-time
+             */
+            timestamp: string;
+            /** Frequency Hz */
+            frequency_hz?: number | null;
+            /** Digits */
+            digits?: number | null;
+            /** Temperature C */
+            temperature_c?: number | null;
+            /** Reader Id */
+            reader_id?: string | null;
+            /** Probe Serial */
+            probe_serial?: string | null;
+            /** Notes */
+            notes?: string | null;
+            /**
+             * Manual
+             * @default false
+             */
+            manual?: boolean;
+        };
+        /** Reading */
+        Reading: {
+            /**
+             * Timestamp
+             * Format: date-time
+             */
+            timestamp: string;
+            /** Value */
+            value: number;
+        };
+        /** ReadingBatch */
+        ReadingBatch: {
+            /** Readings */
+            readings: components["schemas"]["Reading"][];
+        };
+        /** ReducedSurvey */
+        ReducedSurvey: {
+            /**
+             * Timestamp
+             * Format: date-time
+             */
+            timestamp: string;
+            /** Probe Serial */
+            probe_serial: string;
+            /** Checksum A */
+            checksum_a: number[];
+            /** Checksum B */
+            checksum_b: number[];
+            /** Incremental A */
+            incremental_a: number[];
+            /** Incremental B */
+            incremental_b: number[];
+            /** Cumulative A */
+            cumulative_a: number[];
+            /** Cumulative B */
+            cumulative_b: number[];
+            /** Resultant */
+            resultant: number[];
+            /** Azimuth Deg */
+            azimuth_deg: number[];
+            /**
+             * Corrections
+             * @default {}
+             */
+            corrections?: {
+                [key: string]: number;
+            };
+            /**
+             * Flags
+             * @default []
+             */
+            flags?: string[];
+        };
+        /** ResearchResponse */
+        ResearchResponse: {
+            /** Answer */
+            answer: string;
+        } & {
+            [key: string]: unknown;
+        };
+        /** RetrainRequest */
+        RetrainRequest: {
+            /** Kinds */
+            kinds?: ("baseline" | "behaviour_reference" | "departure_reference" | "lag" | "forecast")[] | null;
+            /**
+             * Reason
+             * @default manual
+             */
+            reason?: string;
+        };
+        /** RetrainResult */
+        RetrainResult: {
+            /** Asset Id */
+            asset_id: string;
+            /** Queued Kinds */
+            queued_kinds: ("baseline" | "behaviour_reference" | "departure_reference" | "lag" | "forecast")[];
+            /**
+             * Queued At
+             * Format: date-time
+             */
+            queued_at: string;
+            /** Message */
+            message: string;
+        };
+        /** RootCause */
+        RootCause: {
+            /** Code */
+            code: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "OK" | "WATCH" | "ALERT" | "UNKNOWN";
+            /** Summary */
+            summary: string;
+            /** Most Likely */
+            most_likely: string;
+            /** Hypotheses */
+            hypotheses: components["schemas"]["Hypothesis"][];
+            /** Onset */
+            onset?: string | null;
+            /**
+             * Runbook Citations
+             * @default []
+             */
+            runbook_citations?: components["schemas"]["Citation"][];
+        } & {
+            [key: string]: unknown;
+        };
+        /** Sensor */
+        Sensor: {
+            /** Code */
+            code: string;
+            /** Asset Id */
+            asset_id: string;
+            /** Kind */
+            kind: string;
+            /** Unit */
+            unit: string;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "driver" | "response";
+            /** Description */
+            description: string;
+            position: components["schemas"]["LocalPosition"];
+            /** Zone */
+            zone: string;
+            /** Host Element */
+            host_element: string | null;
+            /** Drivers */
+            drivers: ("rainfall" | "water_level" | "temperature" | "excavation" | "traffic" | "barometric_pressure")[];
+            /** Alert Level */
+            alert_level: number | null;
+            /**
+             * Data Source
+             * @enum {string}
+             */
+            data_source: "simulated" | "manual";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "OK" | "WATCH" | "ALERT" | "UNKNOWN";
+            /** Latest Value */
+            latest_value: number | null;
+            /** Latest Timestamp */
+            latest_timestamp: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Data Type
+             * @default scalar
+             * @enum {string}
+             */
+            data_type?: "scalar" | "profile" | "vibrating_wire";
+        };
+        /**
+         * SensorCorrection
+         * @description Self-correction at data level: a faulty sensor's values are replaced by a PCA
+         *     reconstruction for analytics only (raw readings are never modified).
+         */
+        SensorCorrection: {
+            /** Sensor Code */
+            sensor_code: string;
+            /**
+             * Start
+             * Format: date-time
+             */
+            start: string;
+            /** End */
+            end: string | null;
+            /** Reason */
+            reason: string;
+            /**
+             * Method
+             * @constant
+             */
+            method: "pca_reconstruction";
+            /** Validity Index */
+            validity_index: number;
+        };
+        /** SensorCreate */
+        SensorCreate: {
+            /** Code */
+            code?: string | null;
+            /** Kind */
+            kind: string;
+            /**
+             * Description
+             * @default
+             */
+            description?: string;
+            position: components["schemas"]["LocalPosition"];
+            /**
+             * Zone
+             * @default
+             */
+            zone?: string;
+            /** Host Element */
+            host_element?: string | null;
+            /** Drivers */
+            drivers?: ("rainfall" | "water_level" | "temperature" | "excavation" | "traffic" | "barometric_pressure")[] | null;
+            /** Alert Level */
+            alert_level?: number | null;
+            /**
+             * Data Source
+             * @default simulated
+             * @enum {string}
+             */
+            data_source?: "simulated" | "manual";
+        };
+        /** SensorKindInfo */
+        SensorKindInfo: {
+            /** Kind */
+            kind: string;
+            /** Label */
+            label: string;
+            /** Unit */
+            unit: string;
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "hydraulic" | "deformation" | "structural" | "environmental" | "operational";
+            /** Prefix */
+            prefix: string;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "driver" | "response";
+            /** Default Drivers */
+            default_drivers: ("rainfall" | "water_level" | "temperature" | "excavation" | "traffic" | "barometric_pressure")[];
+            /**
+             * Data Type
+             * @default scalar
+             * @enum {string}
+             */
+            data_type?: "scalar" | "profile" | "vibrating_wire";
+        };
+        /** SensorStatusRow */
+        SensorStatusRow: {
+            /** Code */
+            code: string;
+            /** Kind */
+            kind: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "OK" | "WATCH" | "ALERT" | "UNKNOWN";
+            /** Reasons */
+            reasons: string[];
+            /** Residual Z 30D */
+            residual_z_30d: number | null;
+            /**
+             * Early Warning
+             * @default false
+             */
+            early_warning?: boolean;
+        };
+        /** SensorTrack */
+        SensorTrack: {
+            /** Sensor Code */
+            sensor_code: string;
+            /** Zone */
+            zone: string;
+            /** Reference Cluster */
+            reference_cluster: number | null;
+            /** Clusters */
+            clusters: (number | null)[];
+            /** Transitioned */
+            transitioned: boolean;
+        };
+        /** SensorUpdate */
+        SensorUpdate: {
+            /** Description */
+            description?: string | null;
+            position?: components["schemas"]["LocalPosition"] | null;
+            /** Zone */
+            zone?: string | null;
+            /** Host Element */
+            host_element?: string | null;
+            /** Drivers */
+            drivers?: ("rainfall" | "water_level" | "temperature" | "excavation" | "traffic" | "barometric_pressure")[] | null;
+            /** Alert Level */
+            alert_level?: number | null;
+        };
+        /** Series */
+        Series: {
+            /** Sensor Code */
+            sensor_code: string;
+            /** Unit */
+            unit: string;
+            /**
+             * Freq
+             * @enum {string}
+             */
+            freq: "h" | "6h" | "D";
+            /** Timestamps */
+            timestamps: string[];
+            /** Values */
+            values: (number | null)[];
+            /** Expected */
+            expected?: (number | null)[] | null;
+            /**
+             * Layer
+             * @default reduced
+             * @enum {string}
+             */
+            layer?: "raw" | "reduced";
+            provenance?: components["schemas"]["Provenance"] | null;
+            /** Gap Mask */
+            gap_mask?: boolean[] | null;
+        };
+        /** ShearZone */
+        ShearZone: {
+            /** Depth M */
+            depth_m: number;
+            /** Depth Uncertainty M */
+            depth_uncertainty_m: number;
+            /** Displacement Mm */
+            displacement_mm: number;
+            /** Rate Mm Per Day */
+            rate_mm_per_day?: number | null;
+            /** Since */
+            since?: string | null;
+        };
+        /** StatusCounts */
+        StatusCounts: {
+            /**
+             * Ok
+             * @default 0
+             */
+            OK?: number;
+            /**
+             * Watch
+             * @default 0
+             */
+            WATCH?: number;
+            /**
+             * Alert
+             * @default 0
+             */
+            ALERT?: number;
+            /**
+             * Unknown
+             * @default 0
+             */
+            UNKNOWN?: number;
+        };
+        /** TarpCrossing */
+        TarpCrossing: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** From Level */
+            from_level: string;
+            /** To Level */
+            to_level: string;
+            /** Trigger */
+            trigger: string;
+            /** Value */
+            value?: number | null;
+            /**
+             * Data Quality Caveat
+             * @default false
+             */
+            data_quality_caveat?: boolean;
+        };
+        /** TarpLevelDef */
+        TarpLevelDef: {
+            /** Name */
+            name: string;
+            /** Rank */
+            rank: number;
+            /**
+             * Triggers
+             * @default []
+             */
+            triggers?: components["schemas"]["TarpTrigger"][];
+            /**
+             * Required Actions
+             * @default []
+             */
+            required_actions?: string[];
+            /**
+             * Responsible Role
+             * @default
+             */
+            responsible_role?: string;
+            /** Response Time H */
+            response_time_h?: number | null;
+            /**
+             * Escalation Chain
+             * @default []
+             */
+            escalation_chain?: string[];
+        };
+        /** TarpPlan */
+        TarpPlan: {
+            /** Levels */
+            levels: components["schemas"]["TarpLevelDef"][];
+            /**
+             * Source
+             * @default
+             */
+            source?: string;
+            /** Sensor Code */
+            sensor_code: string;
+            /** Version */
+            version: number;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Updated By */
+            updated_by: string;
+        };
+        /** TarpPlanCreate */
+        TarpPlanCreate: {
+            /** Levels */
+            levels: components["schemas"]["TarpLevelDef"][];
+            /**
+             * Source
+             * @default
+             */
+            source?: string;
+        };
+        /** TarpStatus */
+        TarpStatus: {
+            /** Sensor Code */
+            sensor_code: string;
+            /** Level */
+            level: string | null;
+            /** Rank */
+            rank: number | null;
+            /** Since */
+            since?: string | null;
+            /**
+             * Envelope
+             * @default none
+             * @enum {string}
+             */
+            envelope?: "inside" | "above" | "below" | "not_covered" | "none";
+            /** Envelope Margin */
+            envelope_margin?: number | null;
+            /**
+             * Crossings
+             * @default []
+             */
+            crossings?: components["schemas"]["TarpCrossing"][];
+            /**
+             * Levels
+             * @default []
+             */
+            levels?: string[];
+        };
+        /** TarpTrigger */
+        TarpTrigger: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "value" | "rate";
+            /**
+             * Basis
+             * @default reading
+             * @enum {string}
+             */
+            basis?: "reading" | "envelope_margin";
+            /**
+             * Operator
+             * @enum {string}
+             */
+            operator: ">=" | "<=";
+            /** Threshold */
+            threshold: number;
+            /** Window Days */
+            window_days?: number | null;
+            /**
+             * Persistence Hours
+             * @default 0
+             */
+            persistence_hours?: number;
+        };
+        /**
+         * Timeline
+         * @description Everything the time slider needs in one request: driver curves and, per response
+         *     sensor, the residual in sigma units on each day (for colouring the 3D view).
+         */
+        Timeline: {
+            /**
+             * Freq
+             * @default D
+             * @constant
+             */
+            freq?: "D";
+            /** Timestamps */
+            timestamps: string[];
+            /** Drivers */
+            drivers: {
+                [key: string]: (number | null)[];
+            };
+            /** Residual Z */
+            residual_z: {
+                [key: string]: (number | null)[];
+            };
+        };
+        /** ToolCall */
+        ToolCall: {
+            /** Tool */
+            tool: string;
+            /** Args */
+            args: {
+                [key: string]: unknown;
+            };
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * TrackRecord
+         * @description How this early-warning model performed on this asset's own history.
+         */
+        TrackRecord: {
+            /**
+             * Basis
+             * @enum {string}
+             */
+            basis: "ground_truth" | "analyst_verdicts" | "none";
+            /** Period Start */
+            period_start?: string | null;
+            /** Period End */
+            period_end?: string | null;
+            /** Warnings */
+            warnings: number;
+            /** Confirmed */
+            confirmed: number;
+            /** False Alarms */
+            false_alarms: number;
+            /** Missed */
+            missed: number;
+            /** Median Lead Days Vs Health Alert */
+            median_lead_days_vs_health_alert?: number | null;
+            /** Median Lead Days Vs Onset */
+            median_lead_days_vs_onset?: number | null;
+            /**
+             * Notes
+             * @default []
+             */
+            notes?: string[];
+        };
+        /** ValidationError */
+        ValidationError: {
+            /** Location */
+            loc: (string | number)[];
+            /** Message */
+            msg: string;
+            /** Error Type */
+            type: string;
+            /** Input */
+            input?: unknown;
+            /** Context */
+            ctx?: Record<string, never>;
+        };
+        /**
+         * WaterSurface
+         * @description A dynamic flat surface whose height follows a level sensor (reservoir, lake,
+         *     groundwater). Rendered by the client and updated only when the selected date changes.
+         */
+        WaterSurface: {
+            /** Polygon */
+            polygon: [
+                number,
+                number
+            ][];
+            /** Level Sensor */
+            level_sensor: string;
+            /** Datum Level */
+            datum_level: number;
+        };
+        /** WhatIfDriverSeries */
+        WhatIfDriverSeries: {
+            /** Driver */
+            driver: string;
+            /** Baseline */
+            baseline: number[];
+            /** Scenario */
+            scenario: number[];
+        };
+        /** WhatIfPoint */
+        WhatIfPoint: {
+            /**
+             * Timestamp
+             * Format: date-time
+             */
+            timestamp: string;
+            /** Baseline */
+            baseline: number;
+            /** Scenario */
+            scenario: number;
+            /** Lower */
+            lower: number;
+            /** Upper */
+            upper: number;
+            /** Tarp Level */
+            tarp_level?: string | null;
+        };
+        /** WhatIfRequest */
+        WhatIfRequest: {
+            /** Adjustments */
+            adjustments: components["schemas"]["DriverAdjustment"][];
+            /**
+             * Days
+             * @default 30
+             */
+            days?: number;
+            /** Start */
+            start?: string | null;
+        };
+        /** WhatIfResult */
+        WhatIfResult: {
+            /** Code */
+            code: string;
+            /** Unit */
+            unit: string;
+            /**
+             * Start
+             * Format: date-time
+             */
+            start: string;
+            /** Days */
+            days: number;
+            /** Points */
+            points: components["schemas"]["WhatIfPoint"][];
+            /** Drivers */
+            drivers: components["schemas"]["WhatIfDriverSeries"][];
+            /** Coverage */
+            coverage: number;
+            /** Anchor */
+            anchor: number;
+            /** Method */
+            method: string;
+            /** Peak Tarp Level */
+            peak_tarp_level?: string | null;
+            /** Alert Level */
+            alert_level?: number | null;
+            /** Exceeds Alert Level */
+            exceeds_alert_level: boolean;
+            /**
+             * Caveats
+             * @default []
+             */
+            caveats?: string[];
+        };
+        /** ZoneState */
+        ZoneState: {
+            /** Zone */
+            zone: string;
+            /** Sensor Codes */
+            sensor_codes: string[];
+            centroid: components["schemas"]["LocalPosition"];
+            /**
+             * Statistical Signal
+             * @enum {string}
+             */
+            statistical_signal: "OK" | "WATCH" | "ALERT" | "UNKNOWN";
+            /** Design Level */
+            design_level?: string | null;
+            /** Design Rank */
+            design_rank?: number | null;
+            /** Max Abs Z */
+            max_abs_z?: number | null;
+            /**
+             * Early Warning
+             * @default []
+             */
+            early_warning?: string[];
+        };
+        /** ZoneSummary */
+        ZoneSummary: {
+            /** Asset Id */
+            asset_id: string;
+            /** Zones */
+            zones: components["schemas"]["ZoneState"][];
+        };
     };
-    /** AskResponse */
-    AskResponse: {
-      /**
-       * Mode
-       * @enum {string}
-       */
-      mode: 'llm' | 'offline';
-      /** Answer */
-      answer: string;
-      /** Tool Calls */
-      tool_calls: components['schemas']['ToolCall'][];
-      /**
-       * Sources
-       * @default []
-       */
-      sources?: {
-        [key: string]: unknown;
-      }[];
-    } & {
-      [key: string]: unknown;
-    };
-    /** AssetCreate */
-    AssetCreate: {
-      /** Name */
-      name: string;
-      /**
-       * Type
-       * @enum {string}
-       */
-      type: 'dam' | 'mine' | 'lake' | 'metro_station' | 'airport';
-      location?: components['schemas']['GeoPoint'] | null;
-      /**
-       * Description
-       * @default
-       */
-      description?: string;
-      /**
-       * With Demo Data
-       * @default true
-       */
-      with_demo_data?: boolean;
-      /** Seed */
-      seed?: number | null;
-    };
-    /** AssetDetail */
-    AssetDetail: {
-      /** Id */
-      id: string;
-      /** Name */
-      name: string;
-      /**
-       * Type
-       * @enum {string}
-       */
-      type: 'dam' | 'mine' | 'lake' | 'metro_station' | 'airport';
-      location: components['schemas']['GeoPoint'];
-      /** Description */
-      description: string;
-      /** Sensor Count */
-      sensor_count: number;
-      status_counts: components['schemas']['StatusCounts'];
-      /**
-       * Overall Status
-       * @enum {string}
-       */
-      overall_status: 'OK' | 'WATCH' | 'ALERT' | 'UNKNOWN';
-      /**
-       * Updated At
-       * Format: date-time
-       */
-      updated_at: string;
-      /**
-       * Created At
-       * Format: date-time
-       */
-      created_at: string;
-      /** Datum Level */
-      datum_level: number;
-      extent: components['schemas']['Extent'];
-      /** Drivers */
-      drivers: {
-        [key: string]: string;
-      };
-      /** Data Start */
-      data_start: string | null;
-      /** Data End */
-      data_end: string | null;
-    };
-    /** AssetPage */
-    AssetPage: {
-      /** Items */
-      items: components['schemas']['AssetSummary'][];
-      /** Total */
-      total: number;
-    };
-    /** AssetStatus */
-    AssetStatus: {
-      /** Asset Id */
-      asset_id: string;
-      counts: components['schemas']['StatusCounts'];
-      /** Sensors */
-      sensors: components['schemas']['SensorStatusRow'][];
-    };
-    /** AssetSummary */
-    AssetSummary: {
-      /** Id */
-      id: string;
-      /** Name */
-      name: string;
-      /**
-       * Type
-       * @enum {string}
-       */
-      type: 'dam' | 'mine' | 'lake' | 'metro_station' | 'airport';
-      location: components['schemas']['GeoPoint'];
-      /** Description */
-      description: string;
-      /** Sensor Count */
-      sensor_count: number;
-      status_counts: components['schemas']['StatusCounts'];
-      /**
-       * Overall Status
-       * @enum {string}
-       */
-      overall_status: 'OK' | 'WATCH' | 'ALERT' | 'UNKNOWN';
-      /**
-       * Updated At
-       * Format: date-time
-       */
-      updated_at: string;
-    };
-    /** AssetTypeInfo */
-    AssetTypeInfo: {
-      /**
-       * Type
-       * @enum {string}
-       */
-      type: 'dam' | 'mine' | 'lake' | 'metro_station' | 'airport';
-      /** Label */
-      label: string;
-      /** Description */
-      description: string;
-      /** Icon */
-      icon: string;
-      /** Drivers */
-      drivers: ('rainfall' | 'water_level' | 'temperature' | 'excavation' | 'traffic')[];
-    };
-    /** AssetUpdate */
-    AssetUpdate: {
-      /** Name */
-      name?: string | null;
-      /** Description */
-      description?: string | null;
-      location?: components['schemas']['GeoPoint'] | null;
-    };
-    /** BimElement */
-    BimElement: {
-      /** Id */
-      id: string;
-      /** Global Id */
-      global_id: string;
-      /** Ifc Class */
-      ifc_class: string;
-      /** Name */
-      name: string;
-      /** Color */
-      color: string;
-      /** Opacity */
-      opacity: number;
-      /**
-       * Pickable
-       * @default true
-       */
-      pickable?: boolean;
-      /** Properties */
-      properties: {
-        [key: string]: string | number | boolean | null;
-      };
-      mesh?: components['schemas']['Mesh'] | null;
-      water_surface?: components['schemas']['WaterSurface'] | null;
-    };
-    /** BimModel */
-    BimModel: {
-      project: components['schemas']['BimProject'];
-      site: components['schemas']['BimSite'];
-      /** Elements */
-      elements: components['schemas']['BimElement'][];
-    };
-    /** BimProject */
-    BimProject: {
-      /** Name */
-      name: string;
-      /** Global Id */
-      global_id: string;
-      /** Schema Name */
-      schema_name: string;
-    };
-    /** BimSite */
-    BimSite: {
-      origin: components['schemas']['GeoPoint'];
-      /** Datum Level */
-      datum_level: number;
-      /**
-       * Frame
-       * @default local-enu-m
-       * @constant
-       */
-      frame?: 'local-enu-m';
-    };
-    /** Changepoints */
-    Changepoints: {
-      /** Code */
-      code: string;
-      /**
-       * On
-       * @enum {string}
-       */
-      on: 'residual' | 'raw';
-      /**
-       * Mode
-       * @enum {string}
-       */
-      mode: 'level' | 'rate';
-      /** Changepoints */
-      changepoints: string[];
-    } & {
-      [key: string]: unknown;
-    };
-    /** Citation */
-    Citation: {
-      /** Source */
-      source: string;
-      /** Heading */
-      heading: string;
-      /** Text */
-      text: string;
-    } & {
-      [key: string]: unknown;
-    };
-    /** Extent */
-    Extent: {
-      /** East */
-      east: [number, number];
-      /** North */
-      north: [number, number];
-      /** Up */
-      up: [number, number];
-    };
-    /** Forecast */
-    Forecast: {
-      /** Code */
-      code: string;
-      /** Method */
-      method: string;
-      /** Coverage Target */
-      coverage_target: number;
-      /**
-       * Origin
-       * Format: date-time
-       */
-      origin: string;
-      /** Latest */
-      latest: number;
-      /** Points */
-      points: components['schemas']['ForecastPoint'][];
-    } & {
-      [key: string]: unknown;
-    };
-    /** ForecastPoint */
-    ForecastPoint: {
-      /**
-       * Timestamp
-       * Format: date-time
-       */
-      timestamp: string;
-      /** Horizon Hours */
-      horizon_hours: number;
-      /** Yhat */
-      yhat: number;
-      /** Lower */
-      lower: number;
-      /** Upper */
-      upper: number;
-    };
-    /** GeoPoint */
-    GeoPoint: {
-      /** Longitude */
-      longitude: number;
-      /** Latitude */
-      latitude: number;
-      /**
-       * Height
-       * @default 0
-       */
-      height?: number;
-    };
-    /** HTTPValidationError */
-    HTTPValidationError: {
-      /** Detail */
-      detail?: components['schemas']['ValidationError'][];
-    };
-    /** Health */
-    Health: {
-      /** Code */
-      code: string;
-      /**
-       * Status
-       * @enum {string}
-       */
-      status: 'OK' | 'WATCH' | 'ALERT' | 'UNKNOWN';
-      /** Reasons */
-      reasons: string[];
-      /** Latest */
-      latest?: number | null;
-      /** Unit */
-      unit: string;
-      /** Alert Level */
-      alert_level?: number | null;
-      /** Residual Z 30D */
-      residual_z_30d?: number | null;
-      /** Residual Sigma */
-      residual_sigma?: number | null;
-    } & {
-      [key: string]: unknown;
-    };
-    /** Hypothesis */
-    Hypothesis: {
-      /** Hypothesis */
-      hypothesis: string;
-      /** Title */
-      title: string;
-      /** Category */
-      category: string;
-      /** Score */
-      score: number;
-      /** Support */
-      support: number;
-      /** Evidence For */
-      evidence_for: string[];
-      /** Evidence Against */
-      evidence_against: string[];
-      /** Recommended Actions */
-      recommended_actions: string[];
-    } & {
-      [key: string]: unknown;
-    };
-    /** HysteresisLoop */
-    HysteresisLoop: {
-      /** Load */
-      load: number[];
-      /** Response */
-      response: number[];
-      /** Timestamps */
-      timestamps: string[];
-    };
-    /** HysteresisResult */
-    HysteresisResult: {
-      /** Code */
-      code: string;
-      /**
-       * Load
-       * @enum {string}
-       */
-      load: 'rainfall' | 'water_level' | 'temperature' | 'excavation' | 'traffic';
-      /** Metrics */
-      metrics: {
-        [key: string]: number | null;
-      };
-      /**
-       * Descriptions
-       * @default {}
-       */
-      descriptions?: {
-        [key: string]: string;
-      };
-      /** N Cycles */
-      n_cycles: number;
-      loop?: components['schemas']['HysteresisLoop'] | null;
-      /** Note */
-      note?: string | null;
-    } & {
-      [key: string]: unknown;
-    };
-    /** IngestResult */
-    IngestResult: {
-      /** Inserted */
-      inserted: number;
-      /** Updated */
-      updated: number;
-    };
-    /** LagMethod */
-    LagMethod: {
-      /** Lag Hours */
-      lag_hours: number;
-    } & {
-      [key: string]: unknown;
-    };
-    /** LagResult */
-    LagResult: {
-      /** Code */
-      code: string;
-      /**
-       * Driver
-       * @enum {string}
-       */
-      driver: 'rainfall' | 'water_level' | 'temperature' | 'excavation' | 'traffic';
-      /** Resolution */
-      resolution: string;
-      /** Lag Hours */
-      lag_hours: number | null;
-      /** Accepted */
-      accepted: boolean;
-      /** Agreement */
-      agreement: string;
-      /** Agreeing Methods */
-      agreeing_methods: string[];
-      /** Methods */
-      methods: {
-        [key: string]: components['schemas']['LagMethod'];
-      };
-    } & {
-      [key: string]: unknown;
-    };
-    /** LocalPosition */
-    LocalPosition: {
-      /** East */
-      east: number;
-      /** North */
-      north: number;
-      /** Up */
-      up: number;
-    };
-    /** Mesh */
-    Mesh: {
-      /** Positions */
-      positions: number[];
-      /** Indices */
-      indices: number[];
-    };
-    /** Problem */
-    Problem: {
-      /**
-       * Type
-       * @default about:blank
-       */
-      type?: string;
-      /** Title */
-      title: string;
-      /** Status */
-      status: number;
-      /** Detail */
-      detail?: string | null;
-      /** Instance */
-      instance?: string | null;
-    };
-    /** QualityReport */
-    QualityReport: {
-      /** Code */
-      code: string;
-      /** Window Days */
-      window_days: number;
-      /** Issues */
-      issues: string[];
-    } & {
-      [key: string]: unknown;
-    };
-    /** Reading */
-    Reading: {
-      /**
-       * Timestamp
-       * Format: date-time
-       */
-      timestamp: string;
-      /** Value */
-      value: number;
-    };
-    /** ReadingBatch */
-    ReadingBatch: {
-      /** Readings */
-      readings: components['schemas']['Reading'][];
-    };
-    /** ResearchResponse */
-    ResearchResponse: {
-      /** Answer */
-      answer: string;
-    } & {
-      [key: string]: unknown;
-    };
-    /** RootCause */
-    RootCause: {
-      /** Code */
-      code: string;
-      /**
-       * Status
-       * @enum {string}
-       */
-      status: 'OK' | 'WATCH' | 'ALERT' | 'UNKNOWN';
-      /** Summary */
-      summary: string;
-      /** Most Likely */
-      most_likely: string;
-      /** Hypotheses */
-      hypotheses: components['schemas']['Hypothesis'][];
-      /** Onset */
-      onset?: string | null;
-      /**
-       * Runbook Citations
-       * @default []
-       */
-      runbook_citations?: components['schemas']['Citation'][];
-    } & {
-      [key: string]: unknown;
-    };
-    /** Sensor */
-    Sensor: {
-      /** Code */
-      code: string;
-      /** Asset Id */
-      asset_id: string;
-      /** Kind */
-      kind: string;
-      /** Unit */
-      unit: string;
-      /**
-       * Role
-       * @enum {string}
-       */
-      role: 'driver' | 'response';
-      /** Description */
-      description: string;
-      position: components['schemas']['LocalPosition'];
-      /** Zone */
-      zone: string;
-      /** Host Element */
-      host_element: string | null;
-      /** Drivers */
-      drivers: ('rainfall' | 'water_level' | 'temperature' | 'excavation' | 'traffic')[];
-      /** Alert Level */
-      alert_level: number | null;
-      /**
-       * Data Source
-       * @enum {string}
-       */
-      data_source: 'simulated' | 'manual';
-      /**
-       * Status
-       * @enum {string}
-       */
-      status: 'OK' | 'WATCH' | 'ALERT' | 'UNKNOWN';
-      /** Latest Value */
-      latest_value: number | null;
-      /** Latest Timestamp */
-      latest_timestamp: string | null;
-      /**
-       * Created At
-       * Format: date-time
-       */
-      created_at: string;
-    };
-    /** SensorCreate */
-    SensorCreate: {
-      /** Code */
-      code?: string | null;
-      /** Kind */
-      kind: string;
-      /**
-       * Description
-       * @default
-       */
-      description?: string;
-      position: components['schemas']['LocalPosition'];
-      /**
-       * Zone
-       * @default
-       */
-      zone?: string;
-      /** Host Element */
-      host_element?: string | null;
-      /** Drivers */
-      drivers?: ('rainfall' | 'water_level' | 'temperature' | 'excavation' | 'traffic')[] | null;
-      /** Alert Level */
-      alert_level?: number | null;
-      /**
-       * Data Source
-       * @default simulated
-       * @enum {string}
-       */
-      data_source?: 'simulated' | 'manual';
-    };
-    /** SensorKindInfo */
-    SensorKindInfo: {
-      /** Kind */
-      kind: string;
-      /** Label */
-      label: string;
-      /** Unit */
-      unit: string;
-      /**
-       * Category
-       * @enum {string}
-       */
-      category: 'hydraulic' | 'deformation' | 'structural' | 'environmental' | 'operational';
-      /** Prefix */
-      prefix: string;
-      /**
-       * Role
-       * @enum {string}
-       */
-      role: 'driver' | 'response';
-      /** Default Drivers */
-      default_drivers: ('rainfall' | 'water_level' | 'temperature' | 'excavation' | 'traffic')[];
-    };
-    /** SensorStatusRow */
-    SensorStatusRow: {
-      /** Code */
-      code: string;
-      /** Kind */
-      kind: string;
-      /**
-       * Status
-       * @enum {string}
-       */
-      status: 'OK' | 'WATCH' | 'ALERT' | 'UNKNOWN';
-      /** Reasons */
-      reasons: string[];
-      /** Residual Z 30D */
-      residual_z_30d: number | null;
-    };
-    /** SensorUpdate */
-    SensorUpdate: {
-      /** Description */
-      description?: string | null;
-      position?: components['schemas']['LocalPosition'] | null;
-      /** Zone */
-      zone?: string | null;
-      /** Host Element */
-      host_element?: string | null;
-      /** Drivers */
-      drivers?: ('rainfall' | 'water_level' | 'temperature' | 'excavation' | 'traffic')[] | null;
-      /** Alert Level */
-      alert_level?: number | null;
-    };
-    /** Series */
-    Series: {
-      /** Sensor Code */
-      sensor_code: string;
-      /** Unit */
-      unit: string;
-      /**
-       * Freq
-       * @enum {string}
-       */
-      freq: 'h' | '6h' | 'D';
-      /** Timestamps */
-      timestamps: string[];
-      /** Values */
-      values: (number | null)[];
-      /** Expected */
-      expected?: (number | null)[] | null;
-    };
-    /** StatusCounts */
-    StatusCounts: {
-      /**
-       * Ok
-       * @default 0
-       */
-      OK?: number;
-      /**
-       * Watch
-       * @default 0
-       */
-      WATCH?: number;
-      /**
-       * Alert
-       * @default 0
-       */
-      ALERT?: number;
-      /**
-       * Unknown
-       * @default 0
-       */
-      UNKNOWN?: number;
-    };
-    /**
-     * Timeline
-     * @description Everything the time slider needs in one request: driver curves and, per response
-     *     sensor, the residual in sigma units on each day (for colouring the 3D view).
-     */
-    Timeline: {
-      /**
-       * Freq
-       * @default D
-       * @constant
-       */
-      freq?: 'D';
-      /** Timestamps */
-      timestamps: string[];
-      /** Drivers */
-      drivers: {
-        [key: string]: (number | null)[];
-      };
-      /** Residual Z */
-      residual_z: {
-        [key: string]: (number | null)[];
-      };
-    };
-    /** ToolCall */
-    ToolCall: {
-      /** Tool */
-      tool: string;
-      /** Args */
-      args: {
-        [key: string]: unknown;
-      };
-    } & {
-      [key: string]: unknown;
-    };
-    /** ValidationError */
-    ValidationError: {
-      /** Location */
-      loc: (string | number)[];
-      /** Message */
-      msg: string;
-      /** Error Type */
-      type: string;
-      /** Input */
-      input?: unknown;
-      /** Context */
-      ctx?: Record<string, never>;
-    };
-    /**
-     * WaterSurface
-     * @description A dynamic flat surface whose height follows a level sensor (reservoir, lake,
-     *     groundwater). Rendered by the client and updated only when the selected date changes.
-     */
-    WaterSurface: {
-      /** Polygon */
-      polygon: [number, number][];
-      /** Level Sensor */
-      level_sensor: string;
-      /** Datum Level */
-      datum_level: number;
-    };
-  };
-  responses: never;
-  parameters: never;
-  requestBodies: never;
-  headers: never;
-  pathItems: never;
+    responses: never;
+    parameters: never;
+    requestBodies: never;
+    headers: never;
+    pathItems: never;
 }
 export type $defs = Record<string, never>;
 export interface operations {
-  list_asset_types: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    list_asset_types: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetTypeInfo"][];
+                };
+            };
+        };
     };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
+    list_sensor_kinds: {
+        parameters: {
+            query?: {
+                asset_type?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
         };
-        content: {
-          'application/json': components['schemas']['AssetTypeInfo'][];
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SensorKindInfo"][];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
         };
-      };
     };
-  };
-  list_sensor_kinds: {
-    parameters: {
-      query?: {
-        asset_type?: string | null;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
+    list_assets: {
+        parameters: {
+            query?: {
+                type?: string | null;
+                q?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetPage"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
     };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
+    create_asset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
         };
-        content: {
-          'application/json': components['schemas']['SensorKindInfo'][];
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssetCreate"];
+            };
         };
-      };
-      /** @description Unprocessable Entity */
-      422: {
-        headers: {
-          [name: string]: unknown;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetDetail"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
         };
-        content: {
-          'application/problem+json': unknown;
-          'application/json': components['schemas']['Problem'];
-        };
-      };
     };
-  };
-  list_assets: {
-    parameters: {
-      query?: {
-        type?: string | null;
-        q?: string | null;
-      };
-      header?: never;
-      path?: never;
-      cookie?: never;
+    get_asset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetDetail"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
     };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
+    delete_asset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
         };
-        content: {
-          'application/json': components['schemas']['AssetPage'];
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
-      };
-      /** @description Unprocessable Entity */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/problem+json': unknown;
-          'application/json': components['schemas']['Problem'];
-        };
-      };
     };
-  };
-  create_asset: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
+    update_asset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssetUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetDetail"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
     };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['AssetCreate'];
-      };
+    get_asset_model: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BimModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
     };
-    responses: {
-      /** @description Successful Response */
-      201: {
-        headers: {
-          [name: string]: unknown;
+    list_sensors: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
         };
-        content: {
-          'application/json': components['schemas']['AssetDetail'];
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Sensor"][];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
-      };
-      /** @description Conflict */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/problem+json': unknown;
-          'application/json': components['schemas']['Problem'];
-        };
-      };
-      /** @description Unprocessable Entity */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/problem+json': unknown;
-          'application/json': components['schemas']['Problem'];
-        };
-      };
     };
-  };
-  get_asset: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        asset_id: string;
-      };
-      cookie?: never;
+    create_sensor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SensorCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Sensor"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
     };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
+    get_sensor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+                code: string;
+            };
+            cookie?: never;
         };
-        content: {
-          'application/json': components['schemas']['AssetDetail'];
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Sensor"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
         };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/problem+json': unknown;
-          'application/json': components['schemas']['Problem'];
-        };
-      };
-      /** @description Unprocessable Entity */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/problem+json': unknown;
-          'application/json': components['schemas']['Problem'];
-        };
-      };
     };
-  };
-  delete_asset: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        asset_id: string;
-      };
-      cookie?: never;
+    delete_sensor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
     };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      204: {
-        headers: {
-          [name: string]: unknown;
+    update_sensor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+                code: string;
+            };
+            cookie?: never;
         };
-        content?: never;
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SensorUpdate"];
+            };
         };
-        content: {
-          'application/problem+json': unknown;
-          'application/json': components['schemas']['Problem'];
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Sensor"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
         };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPValidationError'];
-        };
-      };
     };
-  };
-  update_asset: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        asset_id: string;
-      };
-      cookie?: never;
+    get_readings: {
+        parameters: {
+            query?: {
+                freq?: "h" | "6h" | "D";
+                start?: string | null;
+                end?: string | null;
+                layer?: "raw" | "reduced";
+            };
+            header?: never;
+            path: {
+                asset_id: string;
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Series"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
     };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['AssetUpdate'];
-      };
+    ingest_readings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReadingBatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IngestResult"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
     };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
+    ingest_raw_readings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+                code: string;
+            };
+            cookie?: never;
         };
-        content: {
-          'application/json': components['schemas']['AssetDetail'];
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RawUnitBatch"];
+            };
         };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IngestResult"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
         };
-        content: {
-          'application/problem+json': unknown;
-          'application/json': components['schemas']['Problem'];
-        };
-      };
-      /** @description Unprocessable Entity */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/problem+json': unknown;
-          'application/json': components['schemas']['Problem'];
-        };
-      };
     };
-  };
-  get_asset_model: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        asset_id: string;
-      };
-      cookie?: never;
+    list_manual_readings: {
+        parameters: {
+            query?: {
+                start?: string | null;
+                end?: string | null;
+            };
+            header?: never;
+            path: {
+                asset_id: string;
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManualReading"][];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
     };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
+    ingest_manual_readings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+                code: string;
+            };
+            cookie?: never;
         };
-        content: {
-          'application/json': components['schemas']['BimModel'];
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManualBatch"];
+            };
         };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IngestResult"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
         };
-        content: {
-          'application/problem+json': unknown;
-          'application/json': components['schemas']['Problem'];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPValidationError'];
-        };
-      };
     };
-  };
-  list_sensors: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        asset_id: string;
-      };
-      cookie?: never;
+    ingest_profile_readings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProfileBatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IngestResult"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
     };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
+    get_profile: {
+        parameters: {
+            query?: {
+                start?: string | null;
+                end?: string | null;
+                max_surveys?: number;
+            };
+            header?: never;
+            path: {
+                asset_id: string;
+                code: string;
+            };
+            cookie?: never;
         };
-        content: {
-          'application/json': components['schemas']['Sensor'][];
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InclinometerProfile"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
         };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/problem+json': unknown;
-          'application/json': components['schemas']['Problem'];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPValidationError'];
-        };
-      };
     };
-  };
-  create_sensor: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        asset_id: string;
-      };
-      cookie?: never;
+    list_calibrations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Calibration"][];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
     };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['SensorCreate'];
-      };
+    add_calibration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CalibrationCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Calibration"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
     };
-    responses: {
-      /** @description Successful Response */
-      201: {
-        headers: {
-          [name: string]: unknown;
+    get_asset_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
         };
-        content: {
-          'application/json': components['schemas']['Sensor'];
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetStatus"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/problem+json': unknown;
-          'application/json': components['schemas']['Problem'];
-        };
-      };
-      /** @description Conflict */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/problem+json': unknown;
-          'application/json': components['schemas']['Problem'];
-        };
-      };
-      /** @description Unprocessable Entity */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/problem+json': unknown;
-          'application/json': components['schemas']['Problem'];
-        };
-      };
     };
-  };
-  get_sensor: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        asset_id: string;
-        code: string;
-      };
-      cookie?: never;
+    get_timeline: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Timeline"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
     };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
+    get_health: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+                code: string;
+            };
+            cookie?: never;
         };
-        content: {
-          'application/json': components['schemas']['Sensor'];
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Health"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
         };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/problem+json': unknown;
-          'application/json': components['schemas']['Problem'];
-        };
-      };
-      /** @description Unprocessable Entity */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/problem+json': unknown;
-          'application/json': components['schemas']['Problem'];
-        };
-      };
     };
-  };
-  delete_sensor: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        asset_id: string;
-        code: string;
-      };
-      cookie?: never;
+    get_quality: {
+        parameters: {
+            query?: {
+                days?: number;
+            };
+            header?: never;
+            path: {
+                asset_id: string;
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityReport"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
     };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      204: {
-        headers: {
-          [name: string]: unknown;
+    get_root_cause: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+                code: string;
+            };
+            cookie?: never;
         };
-        content?: never;
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RootCause"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
         };
-        content: {
-          'application/problem+json': unknown;
-          'application/json': components['schemas']['Problem'];
-        };
-      };
-      /** @description Conflict */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/problem+json': unknown;
-          'application/json': components['schemas']['Problem'];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPValidationError'];
-        };
-      };
     };
-  };
-  update_sensor: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        asset_id: string;
-        code: string;
-      };
-      cookie?: never;
+    get_lag: {
+        parameters: {
+            query?: {
+                driver?: string;
+            };
+            header?: never;
+            path: {
+                asset_id: string;
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LagResult"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
     };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['SensorUpdate'];
-      };
+    get_changepoints: {
+        parameters: {
+            query?: {
+                on?: string;
+            };
+            header?: never;
+            path: {
+                asset_id: string;
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Changepoints"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
     };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
+    get_hysteresis: {
+        parameters: {
+            query?: {
+                load?: string;
+                include_loop?: boolean;
+            };
+            header?: never;
+            path: {
+                asset_id: string;
+                code: string;
+            };
+            cookie?: never;
         };
-        content: {
-          'application/json': components['schemas']['Sensor'];
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HysteresisResult"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
         };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/problem+json': unknown;
-          'application/json': components['schemas']['Problem'];
-        };
-      };
-      /** @description Conflict */
-      409: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/problem+json': unknown;
-          'application/json': components['schemas']['Problem'];
-        };
-      };
-      /** @description Unprocessable Entity */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/problem+json': unknown;
-          'application/json': components['schemas']['Problem'];
-        };
-      };
     };
-  };
-  get_readings: {
-    parameters: {
-      query?: {
-        freq?: 'h' | '6h' | 'D';
-        start?: string | null;
-        end?: string | null;
-      };
-      header?: never;
-      path: {
-        asset_id: string;
-        code: string;
-      };
-      cookie?: never;
+    get_forecast: {
+        parameters: {
+            query?: {
+                horizon_hours?: number;
+            };
+            header?: never;
+            path: {
+                asset_id: string;
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Forecast"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
     };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
+    get_synthesis: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+                code: string;
+            };
+            cookie?: never;
         };
-        content: {
-          'application/json': components['schemas']['Series'];
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalysisSynthesis"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
         };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/problem+json': unknown;
-          'application/json': components['schemas']['Problem'];
-        };
-      };
-      /** @description Unprocessable Entity */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/problem+json': unknown;
-          'application/json': components['schemas']['Problem'];
-        };
-      };
     };
-  };
-  ingest_readings: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        asset_id: string;
-        code: string;
-      };
-      cookie?: never;
+    get_alert_timeline: {
+        parameters: {
+            query?: {
+                since?: string | null;
+                until?: string | null;
+            };
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertTimeline"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
     };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['ReadingBatch'];
-      };
+    acknowledge_alert: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+                alert_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlertAck"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertEpisode"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
     };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
+    get_behaviour: {
+        parameters: {
+            query?: {
+                window_days?: number;
+            };
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
         };
-        content: {
-          'application/json': components['schemas']['IngestResult'];
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BehaviourAssessment"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
         };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/problem+json': unknown;
-          'application/json': components['schemas']['Problem'];
-        };
-      };
-      /** @description Unprocessable Entity */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/problem+json': unknown;
-          'application/json': components['schemas']['Problem'];
-        };
-      };
     };
-  };
-  get_asset_status: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        asset_id: string;
-      };
-      cookie?: never;
+    get_envelope: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DesignEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
     };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
+    put_envelope: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+                code: string;
+            };
+            cookie?: never;
         };
-        content: {
-          'application/json': components['schemas']['AssetStatus'];
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DesignEnvelopeCreate"];
+            };
         };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DesignEnvelope"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
         };
-        content: {
-          'application/problem+json': unknown;
-          'application/json': components['schemas']['Problem'];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPValidationError'];
-        };
-      };
     };
-  };
-  get_timeline: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        asset_id: string;
-      };
-      cookie?: never;
+    delete_envelope: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
     };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
+    get_tarp_plan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+                code: string;
+            };
+            cookie?: never;
         };
-        content: {
-          'application/json': components['schemas']['Timeline'];
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TarpPlan"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/problem+json': unknown;
-          'application/json': components['schemas']['Problem'];
-        };
-      };
-      /** @description Validation Error */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['HTTPValidationError'];
-        };
-      };
     };
-  };
-  get_health: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        asset_id: string;
-        code: string;
-      };
-      cookie?: never;
+    put_tarp_plan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+                code: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TarpPlanCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TarpPlan"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
     };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
+    get_tarp_status: {
+        parameters: {
+            query?: {
+                since?: string | null;
+            };
+            header?: never;
+            path: {
+                asset_id: string;
+                code: string;
+            };
+            cookie?: never;
         };
-        content: {
-          'application/json': components['schemas']['Health'];
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TarpStatus"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
         };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/problem+json': unknown;
-          'application/json': components['schemas']['Problem'];
-        };
-      };
-      /** @description Unprocessable Entity */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/problem+json': unknown;
-          'application/json': components['schemas']['Problem'];
-        };
-      };
     };
-  };
-  get_quality: {
-    parameters: {
-      query?: {
-        days?: number;
-      };
-      header?: never;
-      path: {
-        asset_id: string;
-        code: string;
-      };
-      cookie?: never;
+    list_escalations: {
+        parameters: {
+            query?: {
+                status?: string | null;
+                include_historical?: boolean;
+            };
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Escalation"][];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
     };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
+    update_escalation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+                escalation_id: string;
+            };
+            cookie?: never;
         };
-        content: {
-          'application/json': components['schemas']['QualityReport'];
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EscalationUpdate"];
+            };
         };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Escalation"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
         };
-        content: {
-          'application/problem+json': unknown;
-          'application/json': components['schemas']['Problem'];
-        };
-      };
-      /** @description Unprocessable Entity */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/problem+json': unknown;
-          'application/json': components['schemas']['Problem'];
-        };
-      };
     };
-  };
-  get_root_cause: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        asset_id: string;
-        code: string;
-      };
-      cookie?: never;
+    list_audit_events: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+                entity_type?: string | null;
+            };
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditPage"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
     };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
+    get_field_report: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
         };
-        content: {
-          'application/json': components['schemas']['RootCause'];
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FieldReport"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
         };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/problem+json': unknown;
-          'application/json': components['schemas']['Problem'];
-        };
-      };
-      /** @description Unprocessable Entity */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/problem+json': unknown;
-          'application/json': components['schemas']['Problem'];
-        };
-      };
     };
-  };
-  get_lag: {
-    parameters: {
-      query?: {
-        driver?: string;
-      };
-      header?: never;
-      path: {
-        asset_id: string;
-        code: string;
-      };
-      cookie?: never;
+    get_zone_summary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ZoneSummary"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
     };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
+    simulate_what_if: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+                code: string;
+            };
+            cookie?: never;
         };
-        content: {
-          'application/json': components['schemas']['LagResult'];
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WhatIfRequest"];
+            };
         };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WhatIfResult"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
         };
-        content: {
-          'application/problem+json': unknown;
-          'application/json': components['schemas']['Problem'];
-        };
-      };
-      /** @description Unprocessable Entity */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/problem+json': unknown;
-          'application/json': components['schemas']['Problem'];
-        };
-      };
     };
-  };
-  get_changepoints: {
-    parameters: {
-      query?: {
-        on?: string;
-      };
-      header?: never;
-      path: {
-        asset_id: string;
-        code: string;
-      };
-      cookie?: never;
+    list_models: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelStoreSummary"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
     };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
+    retrain_models: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
         };
-        content: {
-          'application/json': components['schemas']['Changepoints'];
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetrainRequest"];
+            };
         };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetrainResult"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
         };
-        content: {
-          'application/problem+json': unknown;
-          'application/json': components['schemas']['Problem'];
-        };
-      };
-      /** @description Unprocessable Entity */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/problem+json': unknown;
-          'application/json': components['schemas']['Problem'];
-        };
-      };
     };
-  };
-  get_hysteresis: {
-    parameters: {
-      query?: {
-        load?: string;
-        include_loop?: boolean;
-      };
-      header?: never;
-      path: {
-        asset_id: string;
-        code: string;
-      };
-      cookie?: never;
+    list_model_library: {
+        parameters: {
+            query?: {
+                asset_type?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryModel"][];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
     };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
+    add_external_model: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
         };
-        content: {
-          'application/json': components['schemas']['HysteresisResult'];
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExternalModelCreate"];
+            };
         };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExternalModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
         };
-        content: {
-          'application/problem+json': unknown;
-          'application/json': components['schemas']['Problem'];
-        };
-      };
-      /** @description Unprocessable Entity */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/problem+json': unknown;
-          'application/json': components['schemas']['Problem'];
-        };
-      };
     };
-  };
-  get_forecast: {
-    parameters: {
-      query?: {
-        horizon_hours?: number;
-      };
-      header?: never;
-      path: {
-        asset_id: string;
-        code: string;
-      };
-      cookie?: never;
+    remove_external_model: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
     };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
+    ask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
         };
-        content: {
-          'application/json': components['schemas']['Forecast'];
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AskRequest"];
+            };
         };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AskResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
         };
-        content: {
-          'application/problem+json': unknown;
-          'application/json': components['schemas']['Problem'];
-        };
-      };
-      /** @description Unprocessable Entity */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/problem+json': unknown;
-          'application/json': components['schemas']['Problem'];
-        };
-      };
     };
-  };
-  ask: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path: {
-        asset_id: string;
-      };
-      cookie?: never;
+    research: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AskRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResearchResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
     };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['AskRequest'];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['AskResponse'];
-        };
-      };
-      /** @description Not Found */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/problem+json': unknown;
-          'application/json': components['schemas']['Problem'];
-        };
-      };
-      /** @description Unprocessable Entity */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/problem+json': unknown;
-          'application/json': components['schemas']['Problem'];
-        };
-      };
-    };
-  };
-  research: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        'application/json': components['schemas']['AskRequest'];
-      };
-    };
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/json': components['schemas']['ResearchResponse'];
-        };
-      };
-      /** @description Unprocessable Entity */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          'application/problem+json': unknown;
-          'application/json': components['schemas']['Problem'];
-        };
-      };
-    };
-  };
 }

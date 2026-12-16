@@ -126,4 +126,21 @@ SENSORS: dict[str, SensorSpec] = {spec.sensor_id: spec for spec in [
                base=3.0, noise=0.02,
                temperature=Response(-0.06, delay_h=12, tau_h=36, play_width=1.5),
                alert_level=6.0),
+
+    # --- right-abutment contact (round 2): the internal-erosion precursor chain. Appended
+    # last so the random draws (and data) of the instruments above stay unchanged.
+    SensorSpec("SM-03", "soil_moisture", "%VWC",
+               "Downstream face near the right-abutment contact, 0.30 m depth",
+               base=20.0, noise=0.25, rainfall=Response(1.3, delay_h=6, tau_h=36),
+               temperature=Response(-0.12, delay_h=24, tau_h=48), limits=(5.0, 46.0)),
+    SensorSpec("SW-02", "seepage_weir", "L/s",
+               "V-notch weir on the right-abutment contact drain (turbidity checked weekly)",
+               base=3.0, noise=0.08,
+               reservoir=Response(0.2, delay_h=96, tau_h=96),
+               rainfall=Response(0.05, delay_h=6, tau_h=12), alert_level=8.0),
+    SensorSpec("PZ-06", "piezometer", "kPa",
+               "Downstream shell at the right-abutment contact",
+               base=45.0, noise=0.4,
+               reservoir=Response(0.2 * W, delay_h=168, tau_h=120),
+               rainfall=Response(0.30, delay_h=18, tau_h=24), alert_level=80.0),
 ]}

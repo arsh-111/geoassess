@@ -1,10 +1,7 @@
 import { useEffect, useRef } from 'react';
 import {
-  BoundingSphere,
   Cartesian2,
   Cartesian3,
-  EasingFunction,
-  HeadingPitchRange,
   Matrix4,
   SceneTransforms,
   ScreenSpaceEventHandler,
@@ -16,13 +13,7 @@ import type { Sensor } from '../../api/types';
 import { toast } from '../../components/toastStore';
 import { useWorkspace } from '../workspace/workspaceStore';
 import { worldToLocal } from './geometry';
-import type { SensorPickId } from './SensorLayer';
-
-function sensorCodeOf(picked: unknown): string | null {
-  if (!picked || typeof picked !== 'object') return null;
-  const id = (picked as { id?: unknown }).id as SensorPickId | undefined;
-  return id && typeof id === 'object' && id.kind === 'sensor' ? id.code : null;
-}
+import { bindFrame } from './inspection';
 
 const HIT_RADIUS_PX = 9;
 
@@ -33,8 +24,10 @@ interface Props {
 }
 
 /**
- * Mouse interaction: hover (scene.pick, at most once per animation frame), click select,
- * double-click fly-to, and placement mode (pickPosition -> local ENU).
+ * Mouse interaction: hover (screen-space hit test, at most once per animation frame), click select,
+ * double-click fly-to (handled by CameraRig via the store), and placement mode
+ * (pickPosition -> local ENU through the inverse display frame, so vertical exaggeration
+ * does not distort picked positions).
  */
 export function Interaction({ enu, sensors, onSelect }: Props) {
   const { viewer } = useCesium();
@@ -50,12 +43,14 @@ export function Interaction({ enu, sensors, onSelect }: Props) {
     const camera = viewer.camera;
     const handler = new ScreenSpaceEventHandler(canvas);
     const store = useWorkspace;
+    const frame = new Matrix4();
+    const offFrame = bindFrame(enu, (f) => Matrix4.clone(f, frame));
 
     const worldOf = (code: string) => {
       const s = sensorsRef.current.find((x) => x.code === code);
       if (!s) return null;
       return Matrix4.multiplyByPoint(
-        enu,
+        frame,
         new Cartesian3(s.position.east, s.position.north, s.position.up),
         new Cartesian3(),
       );
@@ -68,24 +63,22 @@ export function Interaction({ enu, sensors, onSelect }: Props) {
     };
 
     /**
-     * Sensor under the cursor. scene.pick first; if it hits something else (points are drawn
-     * on top via disableDepthTestDistance but translucent water / meshes can win the pick
-     * buffer), fall back to a screen-space test against the projected sensor positions -
-     * which matches what the user sees. O(sensors) projections, at most once per frame.
+     * Sensor under the cursor: screen-space test against the projected sensor positions.
+     * Points are always drawn on top (disableDepthTestDistance), so this matches what the
+     * user sees. O(sensors) projections, at most once per frame, and NO scene.pick: with the
+     * glTF Models a pick pass measured 54-88 ms (GPU read-back) and made orbiting stutter.
      */
     const scratch = new Cartesian2();
     const local = new Cartesian3();
     const world = new Cartesian3();
     const sensorAt = (pos: Cartesian2): string | null => {
-      const picked = sensorCodeOf(scene.pick(pos, 6, 6));
-      if (picked) return picked;
       let best: string | null = null;
       let bestD = HIT_RADIUS_PX * HIT_RADIUS_PX;
       for (const s of sensorsRef.current) {
         local.x = s.position.east;
         local.y = s.position.north;
         local.z = s.position.up;
-        Matrix4.multiplyByPoint(enu, local, world);
+        Matrix4.multiplyByPoint(frame, local, world);
         const win = SceneTransforms.worldToWindowCoordinates(scene, world, scratch);
         if (!win) continue;
         const d = (win.x - pos.x) ** 2 + (win.y - pos.y) ** 2;
@@ -96,6 +89,23 @@ export function Interaction({ enu, sensors, onSelect }: Props) {
       }
       return best;
     };
+
+    // Diagnostics for automated checks (only with ?perf=1).
+    if (new URLSearchParams(window.location.search).has('perf'))
+      Object.assign(window, {
+        __ssSensorAt: (x: number, y: number) => sensorAt(new Cartesian2(x, y)),
+        __ssProject: (code: string) => {
+          const s = sensorsRef.current.find((x) => x.code === code);
+          const w = worldOf(code);
+          const win = w ? SceneTransforms.worldToWindowCoordinates(scene, w) : undefined;
+          return {
+            pos: s?.position,
+            n: sensorsRef.current.length,
+            win: win ? [win.x, win.y] : null,
+            frame: Array.from(frame).slice(12, 15),
+          };
+        },
+      });
 
     // ---------------------------------------------------------------- hover (throttled)
     const lastMouse = new Cartesian2();
@@ -114,9 +124,17 @@ export function Interaction({ enu, sensors, onSelect }: Props) {
       const pos = screenOf(code);
       if (pos) store.getState().setHover({ code, ...pos });
     };
+    // No hover work while a button is held (orbit / tilt / pan drags).
+    let buttons = 0;
+    const onButtons = (e: PointerEvent) => {
+      buttons = e.buttons;
+    };
+    canvas.addEventListener('pointerdown', onButtons);
+    window.addEventListener('pointerup', onButtons);
     handler.setInputAction((m: ScreenSpaceEventHandler.MotionEvent) => {
       Cartesian2.clone(m.endPosition, lastMouse);
       hasMouse = true;
+      if (buttons) return;
       if (!raf) raf = requestAnimationFrame(doPick);
     }, ScreenSpaceEventType.MOUSE_MOVE);
 
@@ -142,32 +160,21 @@ export function Interaction({ enu, sensors, onSelect }: Props) {
           toast.info('Click on the model surface to place the instrument.');
           return;
         }
-        st.placeAt(worldToLocal(enu, world));
+        st.placeAt(worldToLocal(frame, world));
         return;
       }
       const code = sensorAt(c.position);
       if (code) onSelectRef.current(code);
     }, ScreenSpaceEventType.LEFT_CLICK);
 
-    // ---------------------------------------------------------------- fly-to
-    const flyTo = (code: string) => {
-      const world = worldOf(code);
-      if (!world) return;
-      camera.cancelFlight();
-      camera.flyToBoundingSphere(new BoundingSphere(world, 10), {
-        duration: 1.0,
-        offset: new HeadingPitchRange(camera.heading, -0.45, 80),
-        easingFunction: EasingFunction.CUBIC_IN_OUT,
-      });
-    };
+    // ---------------------------------------------------------------- fly-to (CameraRig)
     handler.setInputAction((c: ScreenSpaceEventHandler.PositionedEvent) => {
       if (store.getState().placing) return;
       const code = sensorAt(c.position);
-      if (code) flyTo(code);
+      if (code) store.getState().flyTo(code);
     }, ScreenSpaceEventType.LEFT_DOUBLE_CLICK);
 
     const unsub = store.subscribe((s, prev) => {
-      if (s.flyRequest && s.flyRequest !== prev.flyRequest) flyTo(s.flyRequest.code);
       if (s.placing !== prev.placing) {
         canvas.style.cursor = s.placing ? 'crosshair' : '';
         scene.requestRender();
@@ -176,9 +183,12 @@ export function Interaction({ enu, sensors, onSelect }: Props) {
 
     return () => {
       unsub();
+      offFrame();
       offMove();
       if (raf) cancelAnimationFrame(raf);
       canvas.removeEventListener('mouseleave', onLeave);
+      canvas.removeEventListener('pointerdown', onButtons);
+      window.removeEventListener('pointerup', onButtons);
       if (!handler.isDestroyed()) handler.destroy();
     };
   }, [viewer, enu]);

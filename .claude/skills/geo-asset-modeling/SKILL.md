@@ -60,3 +60,22 @@ Output must validate against `contracts.schemas.BimModel`:
 2 years, no NaN except planned gaps; every sensor position inside the model extent; BIM
 validates against the schema; expected causes valid for the asset type; true lags recorded;
 `simulate_sensor` returns the same timestamps as the drivers.
+
+## 6. Precursors and early warning (round 2)
+Structural incidents must evolve the way real failures do, so early-warning methods can be
+scored by lead time. Fill `GroundTruthEvent.sensor_onsets` with the time each affected sensor
+starts to deviate. Example, dam internal erosion: soil moisture on the downstream face rises
+first, then seepage flow (and turbidity) increases, then nearby piezometers, then displacement.
+Mine: pore pressure behind the wall rises, then prism velocity accelerates (inverse-velocity
+behaviour), then failure. Metro: groundwater drawdown, then settlement, then building tilt.
+Each structural incident: at least 3 sensors from ≥ 2 kinds with staggered onsets (days–weeks
+apart), plus unaffected sensors in other zones as negatives.
+
+## 7. Free model library (round 2)
+Owner: scenario-engineer. Policy approved by the user: **open licences only** (CC0, CC BY, ODbL),
+each entry logged with source URL, licence and attribution; non-commercial or unclear licences
+are excluded. Files go to `data/external_models/` (gitignored); the manifest is code
+(`src/sensorsense/model_library/manifest.py`). `scripts/fetch_model_library.py` downloads and,
+where needed, converts (IFC -> GLB via web-ifc in Node or IfcOpenShell if allowed by this
+machine's Application Control) and records sha256 + size. Verify every licence on its source page
+before adding the entry, and quote it in the manifest.

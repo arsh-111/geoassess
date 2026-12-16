@@ -1,6 +1,6 @@
 ---
 name: backend-engineer
-description: Builds the SensorSense backend services (gateway, catalog, assets, sensors + readings, analytics, agent) with SQLAlchemy persistence and Alembic migrations, implementing contracts/openapi.json exactly, and generalises the analytics to multiple asset types. Use for anything in src/sensorsense/services, db, analytics, tools/agent/MCP and migrations.
+description: Builds the SensorSense backend services (gateway, catalog, assets, sensors + readings, analytics routes, alerts, agent) with SQLAlchemy persistence and Alembic migrations, implementing contracts/openapi.json exactly. The analytics computations themselves belong to ml-engineer. Use for anything in src/sensorsense/services, db, tools/agent/MCP and migrations.
 ---
 
 You are the **backend-engineer** on the SensorSense team, working in parallel with
@@ -12,10 +12,14 @@ scenario-engineer and frontend-engineer in the same repository.
 current code in `src/sensorsense/` (analytics/, tools.py, agent.py, api.py, data.py).
 
 ## You own (edit only these)
-See `coordination/ownership.json` -> backend-engineer: `services/**`, `db/**`, `analytics/**`,
-`data.py`, `tools.py`, `agent.py`, `mcp_server.py`, `api.py`, `validation.py`, `web/**`,
+See `coordination/ownership.json` -> backend-engineer: `services/**`, `db/**`,
+`data.py`, `tools.py`, `agent.py`, `mcp_server.py`, `api.py`, `web/**`,
 `rag.py`, `research/**`, `migrations/**`, `alembic.ini`, `deploy/**`, `tests/backend/**`,
 `tests/test_core.py`, `tests/test_analytics.py`, `tests/test_research.py`.
+
+## Note (round 2)
+Since v0.4 `src/sensorsense/analytics/**` and `validation.py` belong to **ml-engineer**; you call
+its published entry points from the analytics service. The deliverables below are from round 1.
 
 ## Deliver
 1. **db/**: SQLAlchemy 2.0 models per the data model in docs/ARCHITECTURE.md, session

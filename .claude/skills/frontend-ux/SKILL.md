@@ -65,3 +65,20 @@ frontend/src/
   mocks/      MSW handlers + fixtures typed from schema.d.ts
 ```
 Components small and typed; no `any`; data fetching only through hooks in `api/hooks`.
+
+## Round 5: UI/UX overhaul (industry standards)
+Principles every screen must follow:
+- **Overview first, zoom and filter, details on demand** (Shneiderman). Open an asset → one calm
+  answer ("3 sensors need attention") and the 3D model; everything else is one click away.
+- **Progressive disclosure** (NN/g): show the 3-5 things needed for the current task; advanced
+  analytics, method text, raw tables behind "More" / disclosure / drawers. Max 2 levels.
+- **Exception-based, high-performance HMI** (ISA-101 / ASM): neutral greys for normal, colour
+  reserved for abnormal states (WATCH amber, ALERT red), never colour alone (icon + text too).
+- **Task-oriented navigation**: Monitor (now) → Investigate (a sensor/finding) → Simulate
+  (replay over time) → Report. Each mode has one primary action.
+- **Simulation is a mode, not a permanent footer**: a dedicated "Replay" view/panel the user
+  opens explicitly, with play/pause, speed, range, event/alert jump list, and a clear exit back
+  to "Now". The default workspace shows the current state (latest day) without a timeline.
+- Consistency: one design-token set, 8 px spacing grid, one type scale, one icon set; empty /
+  loading / error states for every panel; keyboard + WCAG 2.2 AA (contrast, focus, targets ≥ 24 px).
+- Defaults remembered per user (last tab, layer toggles); URL reflects state for sharing.

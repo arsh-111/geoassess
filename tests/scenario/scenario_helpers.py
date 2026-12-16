@@ -15,8 +15,9 @@ _CACHE: dict[str, tuple[object, float]] = {}
 def generated(asset_type: str):
     """(GeneratedAsset, generation seconds), built once per test session."""
     if asset_type not in _CACHE:
+        template = get_template(asset_type)   # module imports are not generation time
         start = time.perf_counter()
-        asset = get_template(asset_type).generate(name="", origin=None, seed=SEED)
+        asset = template.generate(name="", origin=None, seed=SEED)
         _CACHE[asset_type] = (asset, time.perf_counter() - start)
     return _CACHE[asset_type]
 

@@ -12,6 +12,23 @@ Pipeline
                        load moves ``min_amplitude`` away from the last extreme
     2. cycles          minimum -> maximum (loading branch) -> next minimum (unloading branch)
     3. metrics         per cycle, then summarised over the record (see METRIC_DESCRIPTIONS)
+    4. indices         per cycle on load and response normalised to [0, 1] within the cycle,
+                       aggregated as the median over cycles:
+                         lloyd_hi         Lloyd et al. (2016): mean difference rising - falling
+                                          branch response at load 5 %, 10 %, ..., 95 %; in
+                                          [-1, 1], > 0 clockwise
+                         zuecco_ratio     area-ratio form of Zuecco et al. (2016): area under the
+                                          rising branch / area under the falling branch on the
+                                          normalised axes; ~1 weak, > 1 clockwise, < 1
+                                          anticlockwise (published variants differ; this is the
+                                          area-difference definition expressed as a ratio)
+                         normalized_area  loop area / (load range x response range) with sign,
+                                          > 0 clockwise
+    5. consensus       hysteretic when |HI| >= 0.05 AND |area| >= 0.02 AND |ratio - 1| >= 0.05;
+                       not hysteretic when none passes, undecided (None) otherwise; direction from
+                       the signs of the indices that pass (``mixed`` if they disagree); phase lag =
+                       median load-peak -> response-peak delay in hours. Different loop shapes can
+                       share an index value, so the loop itself is always returned as well.
 """
 
 from __future__ import annotations
@@ -22,6 +39,10 @@ import pandas as pd
 from .accessor import AssetData
 
 LOAD_DRIVERS = ("water_level", "temperature", "rainfall", "excavation", "traffic")
+HI_THRESHOLD = 0.05
+AREA_THRESHOLD = 0.02
+RATIO_THRESHOLD = 0.05
+HI_GRID = np.linspace(0.05, 0.95, 19)
 
 METRIC_DESCRIPTIONS: dict[str, str] = {
     # cycles and reversals
@@ -139,6 +160,7 @@ def cycle_metrics(x: np.ndarray, y: np.ndarray, t: pd.DatetimeIndex,
         max_w, mid_w = float(widths.max()), float(widths[len(widths) // 2])
         max_pos = float((grid[np.argmax(widths)] - xc.min()) / (load_range or 1.0))
 
+    lloyd, zuecco = _indices(xl, yl, xu, yu, xc, yc)
     elastic = 0.5 * (load_range / 2) * (resp_range / 2)
     peak_resp = s + int(np.argmax(np.abs(yc - yc[0])))
     return {
@@ -154,7 +176,57 @@ def cycle_metrics(x: np.ndarray, y: np.ndarray, t: pd.DatetimeIndex,
         "residual": float(y[e] - y[s]),
         "peak_load": float(x[p]), "peak_response": float(y[p]),
         "phase_lag_days": float((t[peak_resp] - t[p]) / pd.Timedelta(days=1)),
+        "lloyd_hi": lloyd, "zuecco_ratio": zuecco,
+        "signed_normalized_area": -float(np.sign(signed_area)) * (
+            area / (load_range * resp_range) if load_range * resp_range else 0.0),
     }
+
+
+def _indices(xl, yl, xu, yu, xc, yc) -> tuple[float, float]:
+    """Lloyd HI and Zuecco area ratio of one cycle on [0, 1]-normalised axes."""
+    if np.ptp(xc) == 0 or np.ptp(yc) == 0 or len(xl) < 2 or len(xu) < 2:
+        return np.nan, np.nan
+    x0, xr, y0, yr = xc.min(), np.ptp(xc), yc.min(), np.ptp(yc)
+    nxl, nyl = (xl - x0) / xr, (yl - y0) / yr
+    nxu, nyu = (xu - x0) / xr, (yu - y0) / yr
+    rise = _branch_on_grid(nxl, nyl, HI_GRID)
+    fall = _branch_on_grid(nxu, nyu, HI_GRID)
+    hi = float(np.mean(rise - fall))
+    grid = np.linspace(0, 1, 21)
+    a_rise = float(np.trapezoid(_branch_on_grid(nxl, nyl, grid), grid))
+    a_fall = float(np.trapezoid(_branch_on_grid(nxu, nyu, grid), grid))
+    ratio = a_rise / a_fall if a_fall > 1e-9 else np.nan
+    return hi, ratio
+
+
+def consensus(indices: dict[str, float | None], phase_lag_hours: float | None) -> dict:
+    hi, ratio, area = (indices.get(k) for k in ("lloyd_hi", "zuecco_ratio", "normalized_area"))
+    votes = []          # (present, sign) per available index; sign +1 = clockwise
+    if hi is not None:
+        votes.append((abs(hi) >= HI_THRESHOLD, np.sign(hi)))
+    if area is not None:
+        votes.append((abs(area) >= AREA_THRESHOLD, np.sign(area)))
+    if ratio is not None:
+        votes.append((abs(ratio - 1) >= RATIO_THRESHOLD, np.sign(ratio - 1)))
+    present = [v for v in votes if v[0]]
+    if not votes:
+        hysteretic = None
+    elif len(present) == len(votes):
+        hysteretic = True
+    elif not present:
+        hysteretic = False
+    else:
+        hysteretic = None
+    signs = {sg for _, sg in present if sg != 0}
+    if not present:
+        direction = "none"
+    elif len(signs) == 1:
+        direction = "clockwise" if signs.pop() > 0 else "anticlockwise"
+    else:
+        direction = "mixed"
+    return {"hysteretic": hysteretic, "direction": direction,
+            "agreement": f"{len(present)}/{len(votes)} indices",
+            "phase_lag_hours": phase_lag_hours}
 
 
 # --------------------------------------------------------------------------- summary
@@ -260,7 +332,20 @@ def _analyze(ad: AssetData, code: str, load: str, min_amplitude: float | None,
                         "more data"}
     table = pd.DataFrame(cycles)
     metrics = summarize(table, x, y, days, len(points))
+    indices = {"lloyd_hi": _clean(table["lloyd_hi"].median()),
+               "zuecco_ratio": _clean(table["zuecco_ratio"].median()),
+               "normalized_area": _clean(table["signed_normalized_area"].median())}
+    lag_days = table["phase_lag_days"].median()
+    phase_h = None if not np.isfinite(lag_days) else round(float(lag_days) * 24, 1)
     return {**result,
+            "indices": indices,
+            "consensus": consensus(indices, phase_h),
+            "index_descriptions": {
+                "lloyd_hi": "Lloyd et al. (2016) hysteresis index, [-1, 1], > 0 clockwise",
+                "zuecco_ratio": "rising / falling branch area on normalised axes (Zuecco "
+                                "et al. 2016, ratio form), ~1 weak, > 1 clockwise",
+                "normalized_area": "signed loop area / (load range x response range), > 0 "
+                                   "clockwise"},
             "metrics": {k: _clean(v) for k, v in metrics.items()},
             "n_cycles": len(cycles),
             "n_metrics": len(metrics),

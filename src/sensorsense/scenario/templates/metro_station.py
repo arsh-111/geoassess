@@ -27,6 +27,7 @@ from ..engine import (
     add_spikes,
     make_gap,
     make_stuck,
+    staggered,
 )
 from ..physics import Response as R
 from ..physics import s_ramp
@@ -34,6 +35,9 @@ from ..physics import s_ramp
 GW_REFERENCE = 22.0           # m elevation (3 m below street level)
 W = 9.81
 D = pd.Timedelta(days=1)
+# Precursor onsets, days after the event start (round 2).
+OVERDIG_ONSETS = {"IN-01": 0, "SG-01": 3, "ST-01": 8}
+LEAK_ONSETS = {"SP-01": 0, "ST-01": 5, "ST-02": 12, "TM-01": 20}
 
 
 def _event_times(end: pd.Timestamp) -> dict[str, pd.Timestamp]:
@@ -150,7 +154,8 @@ class MetroStationTemplate(BaseTemplate):
         ]
 
     def build_drivers(self, index: pd.DatetimeIndex, rng: np.random.Generator,
-                      end: pd.Timestamp) -> tuple[pd.DataFrame, dict[str, np.ndarray]]:
+                      end: pd.Timestamp, incidents: bool = True
+                      ) -> tuple[pd.DataFrame, dict[str, np.ndarray]]:
         t = _event_times(end)
         recharge_rain = loads.storm_rainfall(index, rng, None, base_rate=0.006,
                                              wet_rate=0.015, wet_peak_doy=310,
@@ -170,19 +175,21 @@ class MetroStationTemplate(BaseTemplate):
     def build_events(self, end: pd.Timestamp) -> list[Incident]:
         t = _event_times(end)
 
+        over_on = staggered(t["overdig"], OVERDIG_ONSETS)
+        leak_on = staggered(t["leak"], LEAK_ONSETS)
+
         def overdig(ctx: EventContext) -> None:
-            grow = s_ramp(ctx.index, t["overdig"], days=20)
-            ctx.series["IN-01"] += 12.0 * grow
-            ctx.series["SG-01"] += 150.0 * grow
-            ctx.series["ST-01"] -= 6.0 * grow
+            # the wall deflects first, the strut picks up load, then the ground behind settles
+            ctx.series["IN-01"] += 12.0 * s_ramp(ctx.index, over_on["IN-01"], days=20)
+            ctx.series["SG-01"] += 150.0 * s_ramp(ctx.index, over_on["SG-01"], days=18)
+            ctx.series["ST-01"] -= 6.0 * s_ramp(ctx.index, over_on["ST-01"], days=20)
 
         def leak(ctx: EventContext) -> None:
-            draw = s_ramp(ctx.index, t["leak"], days=30)
-            consolidate = s_ramp(ctx.index, t["leak"] + 5 * D, days=90)
-            ctx.series["SP-01"] -= 3.0 * draw
-            ctx.series["ST-01"] -= 9.0 * consolidate
-            ctx.series["ST-02"] -= 6.0 * consolidate
-            ctx.series["TM-01"] += 0.25 * consolidate
+            # drawdown outside the wall, then consolidation spreading away from the leak
+            ctx.series["SP-01"] -= 3.0 * s_ramp(ctx.index, leak_on["SP-01"], days=30)
+            ctx.series["ST-01"] -= 9.0 * s_ramp(ctx.index, leak_on["ST-01"], days=90)
+            ctx.series["ST-02"] -= 6.0 * s_ramp(ctx.index, leak_on["ST-02"], days=85)
+            ctx.series["TM-01"] += 0.25 * s_ramp(ctx.index, leak_on["TM-01"], days=80)
 
         return [
             Incident(E("EV-HEAT", "environmental", t["heat"],
@@ -190,19 +197,22 @@ class MetroStationTemplate(BaseTemplate):
                        "fall back. An expected thermal response, not a defect.", {})),
             Incident(E("EV-OVERDIG", "structural", t["overdig"],
                        "Excavation taken 2.5 m below the level-2 struts before they were "
-                       "installed: extra north wall deflection, level-1 strut load and "
-                       "settlement behind the wall.",
+                       "installed: extra north wall deflection first (IN-01, day 0), then "
+                       "level-1 strut load (SG-01, day 3) and settlement behind the wall "
+                       "(ST-01, day 8).",
                        {"IN-01": "excavation_induced_movement",
                         "SG-01": "excavation_induced_movement",
-                        "ST-01": "excavation_induced_movement"}), overdig),
+                        "ST-01": "excavation_induced_movement"}, over_on), overdig),
             Incident(E("EV-LEAK", "structural", t["leak"],
                        "Leaking diaphragm wall joint on the north side: the standpipe outside "
-                       "the wall drops 3 m while regional groundwater (WL-01) does not, and the "
-                       "clay consolidates under the building (settlement and tilt).",
+                       "the wall drops 3 m (SP-01, day 0) while regional groundwater (WL-01) "
+                       "does not, and the clay consolidates: settlement next to the building "
+                       "(ST-01, day 5), north of the box (ST-02, day 12), then the building "
+                       "tilts (TM-01, day 20).",
                        {"SP-01": "groundwater_drawdown_settlement",
                         "ST-01": "groundwater_drawdown_settlement",
                         "ST-02": "groundwater_drawdown_settlement",
-                        "TM-01": "groundwater_drawdown_settlement"}), leak),
+                        "TM-01": "groundwater_drawdown_settlement"}, leak_on), leak),
             Incident(E("EV-OFFSET", "instrument", t["offset"],
                        "SG-02 logger replaced with a wrong zero: +40 microstrain step.",
                        {"SG-02": "calibration_offset"}),

@@ -86,6 +86,54 @@ def check_data_quality(asset_id: str, sensor_id: str) -> dict:
 
 
 @mcp.tool()
+def analysis_synthesis(asset_id: str, sensor_id: str) -> dict:
+    """Consistency of lag, hysteresis and forecast for an instrument, with confidence."""
+    return tools.run_tool("analysis_synthesis", {"asset_id": asset_id, "sensor_id": sensor_id})
+
+
+@mcp.tool()
+def alert_history(asset_id: str, since: str | None = None, until: str | None = None) -> dict:
+    """Alert episodes of an asset over time, with acknowledgements and incident markers."""
+    return tools.run_tool("alert_history", {"asset_id": asset_id, "since": since,
+                                             "until": until})
+
+
+@mcp.tool()
+def behaviour_assessment(asset_id: str, window_days: int = 14) -> dict:
+    """Asset-wide behavioural early warnings, transitions, corrections and model health."""
+    return tools.run_tool("behaviour_assessment", {"asset_id": asset_id,
+                                                    "window_days": window_days})
+
+
+@mcp.tool()
+def tarp_status(asset_id: str, sensor_id: str) -> dict:
+    """Design signal: TARP level, envelope position and recent crossings of an instrument."""
+    return tools.run_tool("tarp_status", {"asset_id": asset_id, "sensor_id": sensor_id})
+
+
+@mcp.tool()
+def zone_states(asset_id: str) -> dict:
+    """Per zone: worst status, highest TARP level, largest departure, early-warning alarms."""
+    return tools.run_tool("zone_states", {"asset_id": asset_id})
+
+
+@mcp.tool()
+def what_if(asset_id: str, sensor_id: str, driver: str, change: float, mode: str = "offset",
+            days: int = 30, ramp: bool = True) -> dict:
+    """Predicted response if a driver changes (offset / scale / set), with a 90 % conformal
+    interval, TARP level and caveats."""
+    return tools.run_tool("what_if", {"asset_id": asset_id, "sensor_id": sensor_id,
+                                      "driver": driver, "change": change, "mode": mode,
+                                      "days": days, "ramp": ramp})
+
+
+@mcp.tool()
+def field_report(asset_id: str) -> dict:
+    """Status and audit summary: both signals, open escalations, field-verified alerts."""
+    return tools.run_tool("field_report", {"asset_id": asset_id})
+
+
+@mcp.tool()
 def research(question: str) -> dict:
     """Grounded, cited answer from the runbooks (agentic RAG); abstains without evidence."""
     return tools.run_tool("research", {"question": question})

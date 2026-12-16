@@ -73,6 +73,10 @@ SENSOR_LOCATIONS: dict[str, Location] = {
     "IN-02": Location(205.0, 70.0, 519.0, "downstream_shell", "embankment"),
     "GN-01": Location(250.0, 0.0, 545.2, "crest", "embankment"),
     "CM-01": Location(395.0, 6.0, 541.0, "spillway", "spillway"),
+    # right-abutment contact (internal-erosion precursor chain, round 2)
+    "SM-03": Location(262.0, 95.0, 508.7, "right_contact", "embankment"),
+    "SW-02": Location(262.0, 120.0, 502.0, "right_contact", "seepage_weir"),
+    "PZ-06": Location(262.0, 70.0, 506.0, "right_contact", "embankment"),
 }
 
 assert FULL_SUPPLY_LEVEL < CREST_LEVEL  # freeboard sanity check

@@ -13,10 +13,11 @@
 .pill svg {
   flex: none;
 }
+/* Normal is quiet (ISA-101): neutral grey with a check icon, never green. */
 .pill-OK {
-  background: var(--status-good-soft);
-  color: var(--status-good);
-  border-color: color-mix(in srgb, var(--status-good) 35%, transparent);
+  background: var(--status-normal-soft);
+  color: var(--text-secondary);
+  border-color: var(--border);
 }
 .pill-WATCH {
   background: var(--status-warning-soft);
@@ -184,4 +185,50 @@
 .spinner-text {
   color: var(--text-muted);
   padding: 12px 0;
+}
+
+/* ------------------------------------------------------------------ segmented control / chips */
+.seg {
+  display: inline-flex;
+  gap: 0;
+}
+.seg .btn {
+  border-radius: 0;
+  min-height: 28px;
+}
+.seg .btn:first-child {
+  border-radius: var(--radius-sm) 0 0 var(--radius-sm);
+}
+.seg .btn:last-child {
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+}
+.seg .btn + .btn {
+  margin-left: -1px;
+}
+.seg .btn[aria-pressed='true'] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+  position: relative;
+}
+.chip-btn {
+  min-height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-1);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.chip-btn:hover,
+.chip-btn[aria-current='true'],
+.chip-btn[aria-pressed='true'] {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.small {
+  font-size: 12.5px;
 }

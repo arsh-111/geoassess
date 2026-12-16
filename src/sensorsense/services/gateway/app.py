@@ -2,8 +2,9 @@
 
     uvicorn sensorsense.services.gateway.app:app --port 8000
 
-Mounts all routers under /api/v1, installs problem+json handlers and CORS for the Vite dev
-server, keeps /docs, and serves frontend/dist at / with SPA fallback when it has been built.
+Mounts all routers under /api/v1, serves library models at /static/models/, installs
+problem+json handlers and CORS for the Vite dev server, keeps /docs, and serves frontend/dist
+at / with SPA fallback when it has been built.
 """
 
 from __future__ import annotations
@@ -20,8 +21,10 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from ..agent.router import router as agent_router
 from ..analytics.router import router as analytics_router
 from ..assets.router import router as assets_router
+from ..assets.static import router as static_models_router
 from ..catalog.router import router as catalog_router
 from ..common.app_factory import build_service_app
+from ..escalation.router import router as escalation_router
 from ..sensors.router import router as sensors_router
 from .lifespan import lifespan
 
@@ -41,7 +44,7 @@ def _mount_frontend(app: FastAPI, dist: Path) -> None:
 
     @app.get("/{path:path}", include_in_schema=False)
     def spa(path: str):
-        if path.startswith(("api/", "docs", "openapi.json", "redoc")):
+        if path.startswith(("api/", "docs", "openapi.json", "redoc", "static/models")):
             raise StarletteHTTPException(status_code=404, detail=f"/{path} not found")
         target = (root / path).resolve()
         if path and target.is_file() and root in target.parents:
@@ -52,9 +55,10 @@ def _mount_frontend(app: FastAPI, dist: Path) -> None:
 def create_app() -> FastAPI:
     app = build_service_app("SensorSense API",
                             [catalog_router, assets_router, sensors_router, analytics_router,
-                             agent_router], lifespan=lifespan)
+                             escalation_router, agent_router], lifespan=lifespan)
     app.add_middleware(CORSMiddleware, allow_origins=CORS_ORIGINS, allow_credentials=True,
                        allow_methods=["*"], allow_headers=["*"])
+    app.include_router(static_models_router)          # /static/models/* (before the SPA)
     if (FRONTEND_DIST / "index.html").exists():
         _mount_frontend(app, FRONTEND_DIST)
     else:

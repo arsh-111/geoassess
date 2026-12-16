@@ -14,3 +14,5 @@ frontend/dist/
 .claude/settings.local.json
 *.db-wal
 *.db-shm
+data/external_models/
+data/models/

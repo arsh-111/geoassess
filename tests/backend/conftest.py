@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:          # makes ``tests.backend.fakes`` importable
     sys.path.insert(0, str(ROOT))
 os.environ.setdefault("SENSORSENSE_SEED_DEMO", "0")
+os.environ.setdefault("SENSORSENSE_SCHEDULER", "0")
 
 from tests.backend import fakes  # noqa: E402
 
@@ -25,6 +26,7 @@ DAYS = 420          # long enough for the 365-day reference year, short enough t
 @pytest.fixture(scope="module")
 def database(tmp_path_factory):
     path = tmp_path_factory.mktemp("db") / "test.db"
+    os.environ["SENSORSENSE_MODEL_DIR"] = str(path.parent / "models")
     db.configure("sqlite:///" + str(path).replace("\\", "/"))
     db.init_db()
     sensors.clear_cache()

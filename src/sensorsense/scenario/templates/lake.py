@@ -24,6 +24,7 @@ from ..engine import (
     add_spikes,
     make_gap,
     make_stuck,
+    staggered,
 )
 from ..physics import Response as R
 from ..physics import s_ramp
@@ -31,6 +32,9 @@ from ..physics import s_ramp
 LAKE_REFERENCE = 203.5
 W = 9.81
 D = pd.Timedelta(days=1)
+# Precursor onsets, days after the event start (round 2).
+SLOPE_ONSETS = {"PZ-05": 0, "IN-02": 10, "IN-01": 16, "GN-01": 24}
+EROSION_ONSETS = {"SW-01": 0, "PZ-03": 10, "SP-01": 20}
 
 
 def _event_times(end: pd.Timestamp) -> dict[str, pd.Timestamp]:
@@ -132,7 +136,8 @@ class LakeTemplate(BaseTemplate):
         ]
 
     def build_drivers(self, index: pd.DatetimeIndex, rng: np.random.Generator,
-                      end: pd.Timestamp) -> tuple[pd.DataFrame, dict[str, np.ndarray]]:
+                      end: pd.Timestamp, incidents: bool = True
+                      ) -> tuple[pd.DataFrame, dict[str, np.ndarray]]:
         t = _event_times(end)
         rain = loads.storm_rainfall(index, rng, t["flood"], base_rate=0.004, wet_rate=0.02,
                                     wet_peak_doy=320, wet_width_days=70, mean_peak_mm_h=3.5,
@@ -150,18 +155,23 @@ class LakeTemplate(BaseTemplate):
     def build_events(self, end: pd.Timestamp) -> list[Incident]:
         t = _event_times(end)
 
+        slope_on = staggered(t["slope"], SLOPE_ONSETS)
+        erosion_on = staggered(t["erosion"], EROSION_ONSETS)
+
         def slope(ctx: EventContext) -> None:
-            excess = 35.0 * s_ramp(ctx.index, t["slope"], days=60)           # kPa
+            excess = 35.0 * s_ramp(ctx.index, slope_on["PZ-05"], days=60)     # kPa
             ctx.series["PZ-05"] += excess
-            creep = np.cumsum(0.0025 * excess / 24)                           # mm
-            ctx.series["IN-01"] += 0.7 * creep
-            ctx.series["IN-02"] += creep
-            ctx.series["GN-01"] += 0.8 * creep
+            rate = 0.0025 * excess / 24                                        # mm/h
+            # movement starts once the slip surface has softened enough (later downslope)
+            for code, share in (("IN-02", 1.0), ("IN-01", 0.7), ("GN-01", 0.8)):
+                ctx.series[code] += share * np.cumsum(np.where(ctx.after(slope_on[code]),
+                                                               rate, 0.0))
 
         def erosion(ctx: EventContext) -> None:
-            grow = s_ramp(ctx.index, t["erosion"], days=50)
+            grow = s_ramp(ctx.index, erosion_on["SW-01"], days=50)
             ctx.series["SW-01"] += grow * (0.8 * np.clip(ctx.series["SW-01"], 0, None) + 3.0)
-            ctx.series["PZ-03"] += 8.0 * grow
+            ctx.series["PZ-03"] += 8.0 * s_ramp(ctx.index, erosion_on["PZ-03"], days=45)
+            ctx.series["SP-01"] += 0.9 * s_ramp(ctx.index, erosion_on["SP-01"], days=40)
 
         return [
             Incident(E("EV-FLOOD", "environmental", t["flood"],
@@ -170,15 +180,20 @@ class LakeTemplate(BaseTemplate):
                        {})),
             Incident(E("EV-SLOPE", "structural", t["slope"],
                        "A leaking water main upslope recharges the west slope: pore pressure at "
-                       "the slip surface rises ~35 kPa and the slope creeps faster.",
+                       "the slip surface rises ~35 kPa first (PZ-05, day 0), then the slope "
+                       "creeps faster - mid slope (IN-02, day 10), upper slope (IN-01, day 16), "
+                       "crest GNSS (GN-01, day 24).",
                        {"PZ-05": "pore_pressure_driven_movement",
                         "IN-01": "pore_pressure_driven_movement",
                         "IN-02": "pore_pressure_driven_movement",
-                        "GN-01": "pore_pressure_driven_movement"}), slope),
+                        "GN-01": "pore_pressure_driven_movement"}, slope_on), slope),
             Incident(E("EV-EROSION", "structural", t["erosion"],
                        "Internal erosion along a root hole: seepage at the landside toe grows "
-                       "and turns turbid, the toe piezometer rises, the lake level does not.",
-                       {"SW-01": "internal_erosion", "PZ-03": "internal_erosion"}), erosion),
+                       "and turns turbid first (SW-01, day 0), the toe piezometer rises (PZ-03, "
+                       "day 10), then the landside groundwater (SP-01, day 20); the lake level "
+                       "does not.",
+                       {"SW-01": "internal_erosion", "PZ-03": "internal_erosion",
+                        "SP-01": "internal_erosion"}, erosion_on), erosion),
             Incident(E("EV-OFFSET", "instrument", t["offset"],
                        "ST-02 re-surveyed from a new benchmark: -6 mm step on one point only.",
                        {"ST-02": "calibration_offset"}),

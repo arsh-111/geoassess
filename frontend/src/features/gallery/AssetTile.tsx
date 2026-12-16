@@ -1,12 +1,12 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { prefetchAsset } from '../../api/hooks/assets';
-import type { AssetSummary, Status } from '../../api/types';
+import type { AssetSummary } from '../../api/types';
 import { StatusPill } from '../../components/StatusPill';
 import { TypeIcon } from '../../components/TypeIcon';
+import { OriginBadge } from '../twin/OriginBadge';
 import { loadWorkspace } from '../../app/lazyRoutes';
-
-const PILL_ORDER: Status[] = ['ALERT', 'WATCH', 'OK', 'UNKNOWN'];
+import { tileReason } from '../workspace/attention';
 
 function relative(iso: string) {
   const diff = Date.now() - Date.parse(iso);
@@ -43,19 +43,20 @@ export function AssetTile({
           </span>
           <div className="tile-title">
             <h2>{asset.name}</h2>
-            <span className="muted">{typeLabel}</span>
+            <span className="muted">
+              {typeLabel} <OriginBadge asset={asset} />
+            </span>
           </div>
         </div>
-        <p className="tile-meta muted">
-          {loc.latitude.toFixed(3)}°, {loc.longitude.toFixed(3)}° · {asset.sensor_count} instruments
+        <p className={`tile-reason is-${asset.overall_status}`}>
+          <StatusPill status={asset.overall_status} />
+          <span>{tileReason(asset.status_counts, asset.sensor_count)}</span>
         </p>
-        <div className="tile-pills" aria-label="Instrument status">
-          {PILL_ORDER.filter((s) => (asset.status_counts[s] ?? 0) > 0).map((s) => (
-            <StatusPill key={s} status={s} count={asset.status_counts[s]} />
-          ))}
-          {asset.sensor_count === 0 && <span className="muted">No instruments</span>}
-        </div>
-        <p className="tile-updated muted">Updated {relative(asset.updated_at)}</p>
+        {/* Details on hover / focus (progressive disclosure). */}
+        <p className="tile-more muted small">
+          {loc.latitude.toFixed(3)}°, {loc.longitude.toFixed(3)}° · updated{' '}
+          {relative(asset.updated_at)}
+        </p>
       </Link>
       <button
         type="button"

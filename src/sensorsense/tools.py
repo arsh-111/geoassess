@@ -129,6 +129,77 @@ def root_cause_analysis(asset_id: str, sensor_id: str) -> dict:
     return _dump(analytics.root_cause(asset_id, code))
 
 
+def analysis_synthesis(asset_id: str, sensor_id: str) -> dict:
+    """Do lag, hysteresis and forecast tell a consistent story? Checks + overall confidence."""
+    code = _code(asset_id, sensor_id, response_only=True)
+    r = _dump(analytics.synthesis_of(asset_id, code))
+    return {k: r.get(k) for k in ("code", "confidence", "summary", "checks")} | {
+        "lags": {d: {"lag_hours": x.get("lag_hours"), "accepted": x.get("accepted"),
+                      "confidence": x.get("confidence")} for d, x in r["lag"].items()}}
+
+
+def alert_history(asset_id: str, since: str | None = None, until: str | None = None) -> dict:
+    """Alert episodes over time (health, quality, behaviour, MSPC, self-check)."""
+    r = _dump(analytics.alert_timeline(str(asset_id).strip().lower(), since, until))
+    r["episodes"] = r["episodes"][-30:]           # keep the 30 most recent episodes
+    return r
+
+
+def behaviour_assessment(asset_id: str, window_days: int = 14) -> dict:
+    """Asset-wide behaviour: early warnings, cluster transitions, data-level corrections,
+    and the health of the behaviour model itself (compact summary)."""
+    r = _dump(analytics.behaviour_of(str(asset_id).strip().lower(), int(window_days)))
+    return {"asset_id": r["asset_id"], "method": r["method"],
+            "window_days": r["window_days"], "warnings": r["warnings"],
+            "transitions": r["transitions"], "corrections": r["corrections"],
+            "clusters": r["clusters"], "model_health": r["model_health"],
+            "mspc_variables": r["mspc"]["variables"]}
+
+
+# --------------------------------------------------------------------------- digital twin (v0.7)
+def tarp_status(asset_id: str, sensor_id: str) -> dict:
+    """Design signal: TARP level, envelope position and recent crossings (independent of the
+    statistical health status)."""
+    from .services.escalation import service as escalation
+
+    r = _dump(escalation.tarp_status(str(asset_id).strip().lower(), _code(asset_id, sensor_id)))
+    r["crossings"] = r["crossings"][-10:]
+    return r
+
+
+def zone_states(asset_id: str) -> dict:
+    """Per zone: worst status, highest TARP level, largest residual departure, early warnings."""
+    return _dump(analytics.zone_summary(str(asset_id).strip().lower()))
+
+
+def what_if(asset_id: str, sensor_id: str, driver: str, change: float, mode: str = "offset",
+            days: int = 30, ramp: bool = True) -> dict:
+    """Predicted response of an instrument if a driver changes (from the day after the last
+    reading), with a 90 % conformal interval and the TARP level per day."""
+    from .contracts import schemas as s
+
+    body = s.WhatIfRequest(adjustments=[s.DriverAdjustment(
+        driver=_choice(driver, DRIVERS, "driver"), mode=_choice(mode, ("offset", "scale", "set"),
+                                                               "mode"),
+        value=float(change), ramp=bool(ramp))], days=max(1, min(int(days), 365)))
+    r = _dump(analytics.what_if(str(asset_id).strip().lower(),
+                                _code(asset_id, sensor_id, response_only=True), body))
+    pts = r.pop("points")
+    step = max(1, len(pts) // 10)                  # a compact trajectory for the model
+    r["trajectory"] = pts[::step] + ([pts[-1]] if (len(pts) - 1) % step else [])
+    r["final"] = pts[-1]
+    r.pop("drivers", None)
+    return r
+
+
+def field_report(asset_id: str) -> dict:
+    """Status and audit summary: both signals per instrument, open escalations, field-verified
+    alerts and their confirmed causes."""
+    r = _dump(analytics.field_report(str(asset_id).strip().lower()))
+    r["verifications"] = r["verifications"][-30:]
+    return r
+
+
 # --------------------------------------------------------------------------- knowledge
 def search_knowledge(query: str, k: int = 3) -> dict:
     from .rag import get_kb
@@ -155,6 +226,10 @@ TOOLS: dict[str, Callable[..., dict]] = {
     "check_data_quality": check_data_quality, "analyze_lag": analyze_lag,
     "detect_changepoints": detect_changepoints, "analyze_hysteresis": analyze_hysteresis,
     "forecast": forecast, "root_cause_analysis": root_cause_analysis,
+    "analysis_synthesis": analysis_synthesis, "alert_history": alert_history,
+    "behaviour_assessment": behaviour_assessment,
+    "tarp_status": tarp_status, "zone_states": zone_states, "what_if": what_if,
+    "field_report": field_report,
     "search_knowledge": search_knowledge, "research": research,
 }
 
@@ -202,6 +277,39 @@ TOOL_SPECS: dict[str, dict[str, Any]] = {
                                  "instrument, telemetry, environmental) for the asset type, "
                                  "with evidence for and against, recommended actions and "
                                  "runbook citations.", _SID, _AS),
+    "analysis_synthesis": _spec("Cross-check lag, hysteresis and forecast of an instrument: "
+                                "consistency checks and an overall confidence.", _SID, _AS),
+    "alert_history": _spec("Alert episodes of an asset over time (start/end, level, "
+                           "reasons, acknowledgements) plus known incident markers.",
+                           {**_AID, "since": {"type": "string",
+                                              "description": "ISO-8601 start (optional)"},
+                            "until": {"type": "string",
+                                      "description": "ISO-8601 end (optional)"}},
+                           ["asset_id"]),
+    "behaviour_assessment": _spec("Asset-wide behavioural early warning: MSPC, sensor "
+                                  "cluster transitions, zone-correlated warnings, data-level "
+                                  "self-corrections and model health.",
+                                  {**_AID, "window_days": {"type": "integer"}},
+                                  ["asset_id"]),
+    "tarp_status": _spec("Design signal of an instrument: TARP level (Green/Amber/Red...), "
+                         "position in its design envelope and recent level crossings.",
+                         _SID, _AS),
+    "zone_states": _spec("Zone-level state of an asset: worst status, highest TARP level, "
+                         "largest residual departure and adaptive early-warning alarms.",
+                         _AID, ["asset_id"]),
+    "what_if": _spec("What-if scenario: predicted response of an instrument if a driver "
+                     "changes (e.g. water_level +3 m over 30 days), with a 90 % conformal "
+                     "interval, TARP level and caveats.",
+                     {**_SID, "driver": {"type": "string", "enum": list(DRIVERS)},
+                      "change": {"type": "number",
+                                 "description": "offset in driver units, scale factor, or "
+                                                "the value to set"},
+                      "mode": {"type": "string", "enum": ["offset", "scale", "set"]},
+                      "days": {"type": "integer"}, "ramp": {"type": "boolean"}},
+                     [*_AS, "driver", "change"]),
+    "field_report": _spec("Exportable status and audit summary of an asset: both signals per "
+                          "instrument, open escalations and field-verified alerts.",
+                          _AID, ["asset_id"]),
     "research": _spec("Answer an engineering question from the runbooks with citations "
                       "(agentic RAG; abstains when evidence is missing).",
                       {"question": {"type": "string"}}, ["question"]),

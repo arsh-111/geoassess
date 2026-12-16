@@ -19,6 +19,13 @@ Generated from `src/sensorsense/contracts/` by `scripts/export_contract.py`. Err
 | sensors | DELETE | `/api/v1/assets/{asset_id}/sensors/{code}` | - | 204 | 404, 409 |
 | sensors | GET | `/api/v1/assets/{asset_id}/sensors/{code}/readings` | Series | 200 | 404, 422 |
 | sensors | POST | `/api/v1/assets/{asset_id}/sensors/{code}/readings` | IngestResult | 200 | 404, 422 |
+| sensors | POST | `/api/v1/assets/{asset_id}/sensors/{code}/readings/raw` | IngestResult | 200 | 404, 422 |
+| sensors | GET | `/api/v1/assets/{asset_id}/sensors/{code}/readings/manual` | list[ManualReading] | 200 | 404, 422 |
+| sensors | POST | `/api/v1/assets/{asset_id}/sensors/{code}/readings/manual` | IngestResult | 200 | 404, 422 |
+| sensors | POST | `/api/v1/assets/{asset_id}/sensors/{code}/readings/profile` | IngestResult | 200 | 404, 422 |
+| sensors | GET | `/api/v1/assets/{asset_id}/sensors/{code}/profile` | InclinometerProfile | 200 | 404, 422 |
+| sensors | GET | `/api/v1/assets/{asset_id}/sensors/{code}/calibrations` | list[Calibration] | 200 | 404 |
+| sensors | POST | `/api/v1/assets/{asset_id}/sensors/{code}/calibrations` | Calibration | 201 | 404, 409, 422 |
 | analytics | GET | `/api/v1/assets/{asset_id}/status` | AssetStatus | 200 | 404 |
 | analytics | GET | `/api/v1/assets/{asset_id}/timeline` | Timeline | 200 | 404 |
 | analytics | GET | `/api/v1/assets/{asset_id}/sensors/{code}/health` | Health | 200 | 404, 422 |
@@ -28,5 +35,26 @@ Generated from `src/sensorsense/contracts/` by `scripts/export_contract.py`. Err
 | analytics | GET | `/api/v1/assets/{asset_id}/sensors/{code}/changepoints` | Changepoints | 200 | 404, 422 |
 | analytics | GET | `/api/v1/assets/{asset_id}/sensors/{code}/hysteresis` | HysteresisResult | 200 | 404, 422 |
 | analytics | GET | `/api/v1/assets/{asset_id}/sensors/{code}/forecast` | Forecast | 200 | 404, 422 |
+| analytics | GET | `/api/v1/assets/{asset_id}/sensors/{code}/synthesis` | AnalysisSynthesis | 200 | 404, 422 |
+| analytics | GET | `/api/v1/assets/{asset_id}/alerts` | AlertTimeline | 200 | 404, 422 |
+| analytics | POST | `/api/v1/assets/{asset_id}/alerts/{alert_id}/ack` | AlertEpisode | 200 | 404, 422 |
+| analytics | GET | `/api/v1/assets/{asset_id}/behaviour` | BehaviourAssessment | 200 | 404, 422 |
+| analytics | GET | `/api/v1/assets/{asset_id}/sensors/{code}/envelope` | DesignEnvelope | 200 | 404 |
+| analytics | PUT | `/api/v1/assets/{asset_id}/sensors/{code}/envelope` | DesignEnvelope | 200 | 404, 422 |
+| analytics | DELETE | `/api/v1/assets/{asset_id}/sensors/{code}/envelope` | - | 204 | 404 |
+| analytics | GET | `/api/v1/assets/{asset_id}/sensors/{code}/tarp` | TarpPlan | 200 | 404 |
+| analytics | PUT | `/api/v1/assets/{asset_id}/sensors/{code}/tarp` | TarpPlan | 200 | 404, 422 |
+| analytics | GET | `/api/v1/assets/{asset_id}/sensors/{code}/tarp/status` | TarpStatus | 200 | 404, 422 |
+| analytics | GET | `/api/v1/assets/{asset_id}/escalations` | list[Escalation] | 200 | 404, 422 |
+| analytics | POST | `/api/v1/assets/{asset_id}/escalations/{escalation_id}` | Escalation | 200 | 404, 409, 422 |
+| analytics | GET | `/api/v1/assets/{asset_id}/audit` | AuditPage | 200 | 404, 422 |
+| analytics | GET | `/api/v1/assets/{asset_id}/field-report` | FieldReport | 200 | 404 |
+| analytics | GET | `/api/v1/assets/{asset_id}/zones` | ZoneSummary | 200 | 404 |
+| analytics | POST | `/api/v1/assets/{asset_id}/sensors/{code}/what-if` | WhatIfResult | 200 | 404, 422 |
+| analytics | GET | `/api/v1/assets/{asset_id}/models` | ModelStoreSummary | 200 | 404 |
+| analytics | POST | `/api/v1/assets/{asset_id}/models/retrain` | RetrainResult | 202 | 404, 422 |
+| assets | GET | `/api/v1/model-library` | list[LibraryModel] | 200 | 422 |
+| assets | POST | `/api/v1/assets/{asset_id}/external-models` | ExternalModel | 201 | 404, 409, 422 |
+| assets | DELETE | `/api/v1/assets/{asset_id}/external-models/{model_id}` | - | 204 | 404 |
 | agent | POST | `/api/v1/assets/{asset_id}/ask` | AskResponse | 200 | 404, 422 |
 | agent | POST | `/api/v1/research` | ResearchResponse | 200 | 422 |

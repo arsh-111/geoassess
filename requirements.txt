@@ -8,3 +8,5 @@ lightgbm>=4.0
 pydantic>=2.6
 qdrant-client>=1.9
 langgraph>=0.2
+sqlalchemy>=2.0.30,<2.1  # 2.1 always loads compiled modules, which Windows Application Control can block; 2.0 honours DISABLE_SQLALCHEMY_CEXT_RUNTIME
+alembic>=1.13

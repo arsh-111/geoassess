@@ -43,7 +43,11 @@ def expected(ad):
 def test_dam_asset_shape(ad):
     assert ad.driver_sensors == {"rainfall": "RG-01", "water_level": "RL-01",
                                  "temperature": "AT-01"}
-    assert len(ad.list_codes(include_drivers=False)) == 12
+    # 15 since v0.4 (erosion precursor chain SM-03, SW-02, PZ-06; scenario-engineer R8)
+    # 17 since v0.6 (reduction layer: VW-01 vibrating-wire gauge, IP-01 traversing
+    # inclinometer); BP-01 is a driver instrument but not a load driver (compensation input)
+    assert len(ad.list_codes(include_drivers=False)) == 17
+    assert {"SM-03", "SW-02", "PZ-06", "VW-01", "IP-01", "BP-01"} <= set(ad.sensors)
     gap = ad.get_series("GN-01")
     assert len(gap) < len(ad.get_series("PZ-01"))            # EV-GAP: missing rows
 
@@ -211,11 +215,11 @@ def test_run_tool_rejects_unknown_tool_sensor_and_asset(dam_id):
                                                      "driver": "wind"})
 
 
-def test_asset_status_tool_counts(dam_id):
+def test_asset_status_tool_counts(dam_id, gen):
     from sensorsense import tools
 
     st = tools.run_tool("asset_status", {"asset_id": dam_id})
-    assert sum(st["counts"].values()) == 15 and st["counts"]["ALERT"] >= 1
+    assert sum(st["counts"].values()) == len(gen.sensors) and st["counts"]["ALERT"] >= 1
 
 
 def test_agent_offline_routes_rca(dam_id, monkeypatch):

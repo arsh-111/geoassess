@@ -18,3 +18,116 @@
   font: 12px var(--mono);
   pointer-events: none;
 }
+
+/* ------------------------------------------------------------------ inspection overlays */
+.inspect-panel {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  z-index: 5;
+  max-width: min(360px, calc(100% - 140px));
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow);
+  font-size: 13px;
+}
+.inspect-panel summary {
+  cursor: pointer;
+  padding: 6px 10px;
+  font-weight: 600;
+}
+.inspect-active {
+  color: var(--accent);
+  margin-left: 6px;
+  font-size: 10px;
+}
+.inspect-body {
+  padding: 0 10px 10px;
+  max-height: 60vh;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.inspect-body fieldset {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin: 0;
+  padding: 6px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.inspect-body legend {
+  font-weight: 600;
+  font-size: 12px;
+  color: var(--text-secondary);
+  padding: 0;
+}
+.inspect-help {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.section-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 8px;
+}
+.section-row > .inline-field {
+  grid-column: 1 / -1;
+}
+.section-row input[type='range'] {
+  width: 100%;
+}
+.section-value {
+  font-size: 12px;
+  min-width: 56px;
+  text-align: right;
+}
+.section-flip {
+  grid-column: 1 / -1;
+  justify-self: start;
+  min-height: 24px;
+  font-size: 12px;
+  padding: 0 6px;
+}
+.viewcube {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.viewcube-bg {
+  fill: var(--surface-1);
+  stroke: var(--border);
+  opacity: 0.9;
+}
+.viewcube-tip {
+  cursor: pointer;
+}
+.viewcube-tip text {
+  fill: #fff;
+  font: 700 10px var(--font);
+  pointer-events: none;
+}
+.viewcube-tip:focus-visible circle {
+  stroke: var(--text-primary);
+  stroke-width: 2;
+}
+.viewcube-presets {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 3px;
+}
+.viewcube-btn {
+  min-height: 24px;
+  padding: 0 6px;
+  font-size: 11.5px;
+}

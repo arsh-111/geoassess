@@ -16,6 +16,7 @@ import numpy as np
 import pandas as pd
 from scipy.stats import kendalltau
 
+from . import adaptive
 from .accessor import AssetData
 from .baseline import BaselineFit, fit_baseline
 from .quality import check_quality
@@ -49,14 +50,16 @@ def normal_level(ad: AssetData, code: str) -> float | None:
     return ad.memo(("normal_level", code), build)
 
 
-def get_baseline(ad: AssetData, code: str) -> BaselineFit:
-    """Baseline fit memoised on the accessor (treat the returned frame as read-only)."""
-    return ad.memo(("baseline", code), lambda: fit_baseline(ad, code))
+def get_baseline(ad: AssetData, code: str, store=None) -> BaselineFit:
+    """Baseline fit memoised on the accessor (treat the returned frame as read-only).
+    ``store`` (default ``ad.model_store``): load / put the fitted state (``baseline``); the
+    result is the same with or without it."""
+    return ad.memo(("baseline", code), lambda: fit_baseline(ad, code, store=store))
 
 
-def try_baseline(ad: AssetData, code: str) -> BaselineFit | None:
+def try_baseline(ad: AssetData, code: str, store=None) -> BaselineFit | None:
     try:
-        return get_baseline(ad, code)
+        return get_baseline(ad, code, store)
     except ValueError:
         return None
 
@@ -76,6 +79,40 @@ def residual_trend(fit: BaselineFit, days: int = TREND_DAYS) -> dict:
             "change_sigmas": round(change / fit.residual_sigma, 1),
             "kendall_tau": round(float(np.nan_to_num(tau)), 3), "p_value": p,
             "significant": bool(p < 0.01 and abs(change) > 2 * long_run_sigma)}
+
+
+def adaptive_frame(ad: AssetData, code: str) -> pd.DataFrame | None:
+    """Daily adaptive scale + CUSUM of a response instrument's residual (``analytics.adaptive``),
+    or None without a baseline."""
+    def build():
+        fit = try_baseline(ad, code)
+        if fit is None:
+            return None
+        resets = ad.memo(("regime_resets",),
+                         lambda: adaptive.regime_resets(ad.driver_frame("D")))
+        return adaptive.detect(fit.frame["residual"], fit.residual_sigma, fit.residual_rho,
+                               start=fit.reference_end, resets=resets)
+    return ad.memo(("adaptive", code), build)
+
+
+def early_warning(ad: AssetData, code: str) -> dict | None:
+    """Adaptive early-detection signal of one instrument: CUSUM state, regime-aware scale and
+    the same-zone instruments also in alarm. Separate from (and never changes) ``status``."""
+    frame = adaptive_frame(ad, code)
+    fit = try_baseline(ad, code)
+    if frame is None or fit is None:
+        return None
+    out = adaptive.summary(frame, fit.residual_sigma)
+    zone = ad.spec(code).zone
+    peers = {c: zone for c in ad.list_codes(include_drivers=False)
+             if c != code and zone and ad.spec(c).zone == zone}
+    alarms = {code: out["alarm"]}
+    for c in peers:
+        f = adaptive_frame(ad, c)
+        alarms[c] = bool(f is not None and not f.empty and f["alarm"].iloc[-1])
+    out["zone"] = zone or None
+    out["zone_support"] = adaptive.zone_support(alarms, {**peers, code: zone})[code]
+    return out
 
 
 def assess(ad: AssetData, code: str) -> dict:
@@ -134,4 +171,5 @@ def _assess(ad: AssetData, code: str) -> dict:
             "residual_z_30d": round(z_recent, 2), "residual_sigma": round(fit.residual_sigma, 4),
             "baseline_r2": fit.r2_reference, "baseline_terms": list(fit.groups),
             "alert_exceeded": exceeds(latest, sp.alert_level, normal_level(ad, code)),
-            "residual_trend": trend, "quality": quality}
+            "residual_trend": trend, "quality": quality,
+            "early_warning": early_warning(ad, code)}

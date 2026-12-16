@@ -1,0 +1,147 @@
+.models-view {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.ms-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.ms-head h3 {
+  margin: 0;
+}
+.ms-head p {
+  margin: 2px 0 0;
+}
+.ms-summary {
+  margin: 0;
+  color: var(--text-secondary);
+}
+.ms-table-wrap {
+  overflow-x: auto;
+  max-width: 100%;
+}
+.ms-table {
+  font-size: 13px;
+}
+.ms-table td {
+  vertical-align: top;
+}
+.ms-num {
+  text-align: right !important;
+  font-variant-numeric: tabular-nums;
+}
+.ms-sub,
+.ms-reason {
+  display: block;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.ms-reason {
+  color: var(--text-secondary);
+  margin-top: 2px;
+  max-width: 28ch;
+}
+.ms-status {
+  color: var(--text-secondary);
+}
+.ms-status-superseded,
+.ms-row-old td {
+  color: var(--text-muted);
+}
+.ms-metrics {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  white-space: nowrap;
+}
+.ms-retrain-status:empty {
+  display: none;
+}
+.ms-phase {
+  margin: 0;
+  padding: var(--space-0) var(--space-1);
+  border-left: 3px solid var(--border);
+  background: var(--surface-2);
+}
+.ms-empty {
+  color: var(--text-secondary);
+  padding: var(--space-2) 0;
+}
+.inv-models-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  flex-wrap: wrap;
+  margin: 0;
+}
+.ms-counters {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+/* Header chip of an app-level retrain job (unobtrusive: neutral unless it needs attention). */
+.retrain-chip {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text-secondary);
+  font-size: var(--text-xs);
+  min-height: var(--target-min);
+}
+.retrain-chip.is-timeout,
+.retrain-chip.is-error {
+  border-color: var(--status-warning);
+  background: var(--status-warning-soft);
+  color: var(--text-primary);
+}
+.retrain-chip button {
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  min-height: var(--target-min);
+  border-radius: 999px;
+}
+.retrain-chip button:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
+.retrain-chip-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 var(--space-1);
+}
+.retrain-chip-main:hover {
+  color: var(--text-primary);
+}
+.retrain-chip-x {
+  padding: 0 var(--space-1) 0 2px;
+  font-size: 14px !important;
+  line-height: 1;
+}
+.retrain-spin {
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: retrain-spin 0.9s linear infinite;
+}
+@keyframes retrain-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .retrain-spin {
+    animation: none;
+  }
+}

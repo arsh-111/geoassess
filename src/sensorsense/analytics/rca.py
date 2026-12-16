@@ -28,9 +28,11 @@ import numpy as np
 import pandas as pd
 
 from ..contracts.catalog import RCA_HYPOTHESES
+from . import tarp
 from .accessor import AssetData
 from .changepoint import detect_changepoints
 from .health import RECENT_DAYS, WATCH_SIGMAS, assess, get_baseline
+from .quality import step_at
 
 PIEZOMETRIC_KINDS = {"piezometer", "standpipe"}
 SEEPAGE_KINDS = {"seepage_weir"}
@@ -40,10 +42,24 @@ DEFORMATION_KINDS = {"inclinometer", "gnss", "prism", "extensometer", "settlemen
 SETTLEMENT_KINDS = {"settlement_point", "gnss", "extensometer", "tiltmeter"}
 SLOPE_KINDS = {"prism", "inclinometer", "gnss", "extensometer"}
 
+# v0.6 reduced instruments are judged like the instrument type their reduced series is (a
+# profile inclinometer's shear-zone displacement, a VW piezometer's pore pressure). Only the
+# analysed instrument's own kind is aliased: as a neighbour or partner they keep their kind, so
+# the RCA of every pre-v0.6 instrument is unchanged by their presence.
+KIND_ALIAS = {"inclinometer_profile": "inclinometer", "vw_piezometer": "piezometer"}
+
+
+def own_kind(ad: AssetData, code: str) -> str:
+    kind = ad.spec(code).kind
+    return KIND_ALIAS.get(kind, kind)
+
+
 # Structural hypotheses that a given instrument type can actually indicate.
 STRUCTURAL_BY_KIND: dict[str, tuple[str, ...]] = {
     **{k: ("drain_blockage", "internal_erosion", "dewatering_failure") for k in PIEZOMETRIC_KINDS},
     **{k: ("drain_blockage", "internal_erosion") for k in SEEPAGE_KINDS},
+    # wetting of the downstream face / contact where a seepage path develops (R7)
+    "soil_moisture": ("internal_erosion",),
     **{k: ("pore_pressure_driven_movement", "progressive_slope_failure",
            "excavation_induced_movement", "groundwater_drawdown_settlement",
            "subgrade_settlement") for k in DEFORMATION_KINDS},
@@ -64,6 +80,10 @@ ACTIONS: dict[str, tuple[str, ...]] = {
     "calibration_offset": ("Check the maintenance log for work on this instrument at the step "
                            "date.", "Take a manual reading and correct the offset; do not use "
                            "data across the step uncorrected."),
+    "known_instrument_change": ("Check that the reduction uses the certificate and probe "
+                                "valid after the recorded change.",
+                                "Take a check reading with the new probe; correct the "
+                                "offset at the change if the certificates disagree."),
     "stuck_sensor": ("Check power and logger status; take a manual reading.",
                      "Replace the sensor if the manual reading differs."),
     "telemetry_spikes": ("Check radio / communication logs; filter the spikes.",),
@@ -93,6 +113,7 @@ RUNBOOK_QUERY: dict[str, str] = {
     "internal_erosion": "internal erosion seepage increasing turbid",
     "pore_pressure_driven_movement": "slope movement inclinometer pore pressure acceleration",
     "calibration_offset": "calibration offset step change after maintenance",
+    "known_instrument_change": "probe swap new calibration certificate step change",
     "stuck_sensor": "stuck sensor flatline constant value",
     "telemetry_spikes": "telemetry spikes interference corrupt readings",
     "instrument_drift": "sensor drift electronic verification manual reading",
@@ -161,7 +182,7 @@ def _onset(ad: AssetData, code: str) -> str | None:
 def _related_instruments(ad: AssetData, code: str) -> list[str]:
     """Spatial neighbours, plus instruments related regardless of distance: a seepage weir
     collects drain flow from a whole section, so it is related to every piezometer."""
-    kind = ad.spec(code).kind
+    kind = own_kind(ad, code)
     related = list(ad.neighbours(code))
     if kind in HYDRAULIC_KINDS:
         partner = SEEPAGE_KINDS if kind in PIEZOMETRIC_KINDS else PIEZOMETRIC_KINDS
@@ -219,6 +240,31 @@ def _acceleration(ad: AssetData, code: str) -> dict | None:
 
 
 # --------------------------------------------------------------------------- evidence
+def _inverse_velocity(ad: AssetData, code: str, days: int = 30) -> dict | None:
+    """Linear fit of 1 / velocity over the last ``days`` (Fukuzono 1985). Velocity is the
+    7-day change of the 7-day mean, taken in the direction of the recent movement."""
+    s = ad.as_series(code, "D").dropna()
+    if len(s) < days + 20:
+        return None
+    v = (s.rolling(7, min_periods=4).mean().diff(7) / 7).tail(days).dropna()
+    if len(v) < days // 2:
+        return None
+    v = v * np.sign(v.mean())
+    if (v > 0).mean() < 0.8:
+        return None
+    v = v.clip(lower=float(v[v > 0].min()))
+    inv = 1.0 / v.to_numpy()
+    t = np.arange(len(inv), dtype=float)
+    slope, icpt = np.polyfit(t, inv, 1)
+    pred = slope * t + icpt
+    ss = float(((inv - inv.mean()) ** 2).sum())
+    r2 = 1 - float(((inv - pred) ** 2).sum()) / ss if ss else 0.0
+    if slope >= 0 or r2 < 0.5:
+        return None
+    return {"slope": round(float(slope), 4), "r2": round(r2, 3),
+            "days_to_zero": round(float(max(pred[-1], 0.0) / -slope), 1)}
+
+
 def gather_evidence(ad: AssetData, code: str) -> tuple[list[Evidence], dict]:
     sp = ad.spec(code)
     health = assess(ad, code)
@@ -232,7 +278,7 @@ def gather_evidence(ad: AssetData, code: str) -> tuple[list[Evidence], dict]:
 
     # 1. Is the behaviour explained by the loads?
     attribution = _attribution(ad, code)
-    structural = [h for h in STRUCTURAL_BY_KIND.get(sp.kind, ())]
+    structural = [h for h in STRUCTURAL_BY_KIND.get(own_kind(ad, code), ())]
     if not anomalous:
         ev.append(Evidence("load_explained",
                            f"Readings match the load-based expectation (residual {z:+.1f} sigma); "
@@ -270,11 +316,12 @@ def gather_evidence(ad: AssetData, code: str) -> tuple[list[Evidence], dict]:
                            f"(changepoint in the residual), no abrupt step.",
                            {"calibration_offset": -2.0, "stuck_sensor": -1.0},
                            {"onset": onset}))
+    ev += _known_change_evidence(ad, code, structural)
 
     # 3. Spatial corroboration by neighbouring instruments.
     neighbours = _neighbour_states(ad, code)
     same_sign = [n for n in neighbours if n["residual_z_30d"] is not None
-                 and n["kind"] == sp.kind and abs(n["residual_z_30d"]) >= WATCH_SIGMAS
+                 and n["kind"] == own_kind(ad, code) and abs(n["residual_z_30d"]) >= WATCH_SIGMAS
                  and np.sign(n["residual_z_30d"]) == np.sign(z) and not n["step"]]
     if anomalous or q.get("step"):  # a step is judged by its neighbours even when small
         if q.get("step"):
@@ -292,8 +339,8 @@ def gather_evidence(ad: AssetData, code: str) -> tuple[list[Evidence], dict]:
                                    {"calibration_offset": 2.0}, {}))
         elif same_sign:
             ev.append(Evidence("neighbour_corroboration",
-                               f"{len(same_sign)} neighbouring {sp.kind}(s) show the same "
-                               f"unexplained change: "
+                               f"{len(same_sign)} neighbouring {own_kind(ad, code)}(s) show "
+                               f"the same unexplained change: "
                                + ", ".join(f"{n['code']} ({n['residual_z_30d']:+.1f} sigma)"
                                            for n in same_sign) + ".",
                                {"instrument_drift": -2.0, **{h: 1.0 for h in structural}},
@@ -321,9 +368,73 @@ def gather_evidence(ad: AssetData, code: str) -> tuple[list[Evidence], dict]:
     # 4. Physical signatures between related instrument types and drivers.
     if anomalous and not q.get("flatline"):
         ev += _physical_signatures(ad, code, z, neighbours, stepped=bool(q.get("step")))
+    # 5. Design signal (v0.6 Phase 2): the TARP level is reported as context only. Its weights
+    # are empty, so it changes no hypothesis score in this phase.
+    ev += _design_tarp_evidence(ad, code, sp.unit)
     context = {"health": health, "attribution": attribution, "onset": onset,
                "neighbours": neighbours}
     return ev, context
+
+
+def _design_tarp_evidence(ad: AssetData, code: str, unit: str) -> list[Evidence]:
+    """"Design TARP Amber since ..." when the instrument has a TARP plan (no score weights)."""
+    if not tarp.plan_of(ad, code):
+        return []
+    status = tarp.tarp_status(ad, code)
+    line = tarp.evidence_line(status, unit)
+    if not line:
+        return []
+    return [Evidence("design_tarp", line, {},
+                     {"level": status["level"], "since": status["since"],
+                      "crossings": len(status["crossings"])})]
+
+
+EVIDENCE_ONLY = {"known_instrument_change"}
+KNOWN_CHANGE_DAYS = 180     # recorded instrument changes this recent are examined
+
+
+def _known_change_evidence(ad: AssetData, code: str, structural: list[str]) -> list[Evidence]:
+    """v0.6 reduction layer: a recorded probe swap or new calibration certificate in the recent
+    record. A step at that instant is the instrument change, not the structure (the evidence
+    names the certificate or probe). If only the stored (raw) readings step there and the
+    reduced series does not, the reduction absorbed the change, which is said as well."""
+    changes = getattr(ad, "known_changes", None)
+    marks = changes(code) if changes else []
+    if not marks:
+        return []
+    df = ad.get_series(code)
+    if df.empty:
+        return []
+    end = df["timestamp"].iloc[-1]
+    raw = ad.raw_frame(code) if hasattr(ad, "raw_frame") else df
+    out = []
+    for m in marks:
+        t = pd.Timestamp(m["timestamp"])
+        if t < end - pd.Timedelta(days=KNOWN_CHANGE_DAYS) or t > end:
+            continue
+        label = str(m.get("label") or m.get("description") or m.get("kind"))
+        data = {"timestamp": t.isoformat(), "kind": str(m.get("kind", "change")), "label": label}
+        step = step_at(df, t)
+        if step:
+            out.append(Evidence("known_instrument_change",
+                                f"The readings step by {step['size']:+} {ad.spec(code).unit} at "
+                                f"the recorded instrument change on {t.date()} ({label}): the "
+                                f"instrument change, not a structural signal.",
+                                {"known_instrument_change": 8.0, "calibration_offset": -3.0,
+                                 "instrument_drift": -1.0, **{h: -2.0 for h in structural}},
+                                {**data, "step": step}))
+            continue
+        raw_step = step_at(raw, t) if raw is not df else None
+        if raw_step:
+            out.append(Evidence("known_instrument_change",
+                                f"The stored readings step by {raw_step['size']:+} "
+                                f"{ad.spec(code).unit} at the recorded instrument change on "
+                                f"{t.date()} ({label}); the reduction with the calibration "
+                                f"valid after it removes the step.",
+                                {"known_instrument_change": 6.0, "normal_load_response": -2.0,
+                                 "calibration_offset": -2.0},
+                                {**data, "raw_step": raw_step}))
+    return out
 
 
 LOAD_GROUP_CAUSE = {"excavation": "excavation_induced_movement",
@@ -340,7 +451,7 @@ def _alert_attribution(ad: AssetData, code: str, sp, health: dict) -> Evidence:
     total = sum(abs(v) for v in parts.values()) or 1.0
     group, change = max(parts.items(), key=lambda kv: abs(kv[1])) if parts else ("", 0.0)
     cause = LOAD_GROUP_CAUSE.get(group)
-    applicable = cause in hypotheses_for(ad.asset_type) and sp.kind in DEFORMATION_KINDS
+    applicable = cause in hypotheses_for(ad.asset_type) and own_kind(ad, code) in DEFORMATION_KINDS
     weights = {"normal_load_response": -3.0, "instrument_drift": -1.0}
     if applicable and abs(change) / total >= 0.5:
         weights[cause] = 5.0
@@ -378,7 +489,7 @@ def _recent_episode(ad: AssetData, code: str) -> dict | None:
 
 
 def _episode_signatures(ad: AssetData, code: str, episode: dict) -> list[Evidence]:
-    kind = ad.spec(code).kind
+    kind = own_kind(ad, code)
     out: list[Evidence] = []
     if kind in PIEZOMETRIC_KINDS and episode["peak_z"] > 0 and "excavation" in ad.driver_sensors:
         ex = ad.driver_series("excavation", "D").dropna()
@@ -402,7 +513,7 @@ def _load_names(ad: AssetData, code: str) -> list[str]:
 
 def _physical_signatures(ad: AssetData, code: str, z: float, neighbours: list[dict],
                          stepped: bool = False) -> list[Evidence]:
-    kind = ad.spec(code).kind
+    kind = own_kind(ad, code)
     by_kind: dict[str, list[dict]] = {}
     for n in neighbours:
         if n["residual_z_30d"] is not None and not n["step"] and "flatline" not in \
@@ -414,9 +525,23 @@ def _physical_signatures(ad: AssetData, code: str, z: float, neighbours: list[di
         cands = [n for k in kinds for n in by_kind.get(k, [])]
         return max(cands, key=lambda n: abs(n["residual_z_30d"])) if cands else None
 
+    me = ad.spec(code)
+
+    def nearest(kinds: set[str], same_zone_only: bool = False) -> dict | None:
+        """Same-zone instrument first, then the closest one (a weir collects the seepage of
+        its own section, not of the whole asset)."""
+        cands = [n for k in kinds for n in by_kind.get(k, [])]
+        if same_zone_only:
+            cands = [n for n in cands if me.zone and ad.spec(n["code"]).zone == me.zone]
+        if not cands:
+            return None
+        return min(cands, key=lambda n: (ad.spec(n["code"]).zone != me.zone or not me.zone,
+                                          float(np.linalg.norm(np.subtract(
+                                              me.position, ad.spec(n["code"]).position)))))
+
     # ---- seepage vs pore pressure (dams, lake embankments)
     if kind in PIEZOMETRIC_KINDS and z > 0:
-        weir = strongest(SEEPAGE_KINDS)
+        weir = nearest(SEEPAGE_KINDS)
         if weir and weir["residual_z_30d"] <= -WATCH_SIGMAS:
             out.append(Evidence("pressure_up_seepage_down",
                                 f"Pore pressure rising while seepage at {weir['code']} is "
@@ -440,6 +565,17 @@ def _physical_signatures(ad: AssetData, code: str, z: float, neighbours: list[di
             out.append(Evidence("seepage_up_pressure_up",
                                 f"Seepage and pore pressure at {pz['code']} both rising.",
                                 {"internal_erosion": 4.0}, pz))
+
+    # ---- wetting with rising seepage in the same zone (internal erosion precursor, R7)
+    if kind == "soil_moisture" and z >= WATCH_SIGMAS:
+        weir = nearest(SEEPAGE_KINDS, same_zone_only=True)
+        if weir and weir["residual_z_30d"] >= WATCH_SIGMAS:
+            out.append(Evidence("wetting_with_seepage_up",
+                                f"Soil moisture {z:+.1f} sigma above expectation while seepage at "
+                                f"{weir['code']} in the same zone rises "
+                                f"({weir['residual_z_30d']:+.1f} sigma): water is finding a new "
+                                f"path through the fill.",
+                                {"internal_erosion": 4.0, "instrument_drift": -2.0}, weir))
 
     # ---- groundwater falling locally while the ground settles (metro, airport)
     if kind in PIEZOMETRIC_KINDS and z <= -WATCH_SIGMAS:
@@ -532,6 +668,17 @@ def _physical_signatures(ad: AssetData, code: str, z: float, neighbours: list[di
                                 f"Movement rate {acc['rate_recent_per_day']:+.3f}/day over the "
                                 f"last 30 days, {acc['ratio']:.1f}x the rate before, and still "
                                 f"increasing.", weights, acc))
+        # ---- inverse velocity (excavated slopes; R10)
+        # Fukuzono / Voight: 1/velocity falling linearly towards zero is the signature of
+        # tertiary creep before a slope failure, not of a pore-pressure response.
+        inv = None if stepped else _inverse_velocity(ad, code)
+        if inv and abs(z) >= WATCH_SIGMAS and kind in SLOPE_KINDS \
+                and "excavation" in ad.driver_sensors:
+            out.append(Evidence("inverse_velocity_trend",
+                                f"Inverse velocity falls linearly (R2 {inv['r2']:.2f}); "
+                                f"extrapolated to zero in about {inv['days_to_zero']:.0f} days.",
+                                {"progressive_slope_failure": 2.0,
+                                 "pore_pressure_driven_movement": -1.0}, inv))
         # ---- settlement with traffic and wet periods (pavements)
         if kind in SETTLEMENT_KINDS and "traffic" in ad.driver_sensors:
             res = _recent_residual(ad, code, 180)
@@ -560,6 +707,10 @@ def _physical_signatures(ad: AssetData, code: str, z: float, neighbours: list[di
 # --------------------------------------------------------------------------- scoring
 def score(evidence: list[Evidence], asset_type: str = "dam") -> list[dict]:
     allowed = hypotheses_for(asset_type)
+    # a hypothesis only some evidence can raise (v0.6 known_instrument_change) is ranked only
+    # when evidence names it, so it never wins a tie at zero and pre-v0.6 rankings are unchanged
+    named = {h for e in evidence for h in e.weights}
+    allowed = [h for h in allowed if h not in EVIDENCE_ONLY or h in named]
     totals = {h: 0.0 for h in allowed}
     support: dict[str, list[str]] = {h: [] for h in allowed}
     against: dict[str, list[str]] = {h: [] for h in allowed}

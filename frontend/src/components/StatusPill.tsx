@@ -8,7 +8,7 @@ const LABEL: Record<Status, string> = {
 };
 
 /** Status is always conveyed by icon + text, never colour alone. */
-function StatusIcon({ status }: { status: Status }) {
+export function StatusIcon({ status }: { status: Status }) {
   const common = { width: 12, height: 12, viewBox: '0 0 12 12', 'aria-hidden': true } as const;
   switch (status) {
     case 'OK':

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router';
 import { useAsset, useAssetModel, useAssetStatus } from '../../api/hooks/assets';
 import { useTimeline } from '../../api/hooks/analytics';
 import { isOpenEscalation, useEscalations, useTarpStatuses } from '../../api/hooks/tarp';

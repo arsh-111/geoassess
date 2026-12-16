@@ -24,7 +24,7 @@ version (`GET /health`), the steps to reproduce it, and the impact.
 | Secrets | Secrets come only from the environment (SMTP password, webhook URL, `ANTHROPIC_API_KEY`). The REST connector resolves `env:NAME` references. No secret is in the repository or in config files. | `notify/`, `ingest/` |
 | Serialisation | No pickle. Fitted models are stored as JSON and NumPy arrays. | `modelstore/` |
 | Assistant | Report text written by the assistant passes a numbers guard: if it adds or changes figures, the template text is kept. Assistant output is labelled for review. | `reports/llm.py` |
-| Supply chain | CI runs `pip-audit` and `npm audit --omit=dev --audit-level=critical` (shipped packages) on every push. | `.github/workflows/ci.yml` |
+| Supply chain | CI runs `pip-audit` and `npm audit --omit=dev --audit-level=high` (shipped packages) on every push. | `.github/workflows/ci.yml` |
 
 ## What the operator must provide
 
@@ -59,8 +59,6 @@ version (`GET /health`), the steps to reproduce it, and the impact.
   and do not check tokens. Do not expose them on a network.
 - **Stored files:** generated reports and inspection photos are not deleted automatically.
   Set a retention policy on those folders.
-- **Dependency advisories:** react-router 6 has open advisories rated up to high (a ReDoS in
-  route matching, and open redirects through user-controlled `<Link>` targets). The fix
-  needs the v7 upgrade. SensorSense builds no navigation target from user input. Dev-only
-  tooling (vite, esbuild, vitest) also has advisories; it does not ship in the build.
+- **Dependency advisories:** dev-only tooling (vite, esbuild, vitest) has open advisories
+  whose fixes need major upgrades. It does not ship in the build; CI gates shipped packages.
 - **Encryption at rest:** encrypting stored data is left to the database and the disk.

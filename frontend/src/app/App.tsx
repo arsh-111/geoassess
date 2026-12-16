@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { BrowserRouter, Link, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Link, Route, Routes } from 'react-router';
 import { ToastViewport } from '../components/Toast';
 import { GalleryPage } from '../features/gallery/GalleryPage';
 import { Providers } from './providers';

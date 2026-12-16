@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { prefetchAsset } from '../../api/hooks/assets';
 import type { AssetSummary } from '../../api/types';
 import { StatusPill } from '../../components/StatusPill';

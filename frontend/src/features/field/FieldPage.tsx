@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams } from 'react-router';
 import { errorMessage } from '../../api/client';
 import { useAsset } from '../../api/hooks/assets';
 import { qk } from '../../api/keys';

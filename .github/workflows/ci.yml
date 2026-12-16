@@ -57,8 +57,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      # shipped packages; high: react-router 6 advisories need the v7 upgrade (SECURITY.md)
-      - run: npm audit --omit=dev --audit-level=critical
+      - run: npm audit --omit=dev --audit-level=high  # shipped packages
         working-directory: frontend
 
   rag-eval:

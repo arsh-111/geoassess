@@ -22,7 +22,8 @@
     "tests/__init__.py",
     "tests/unit/__init__.py",
     "tests/integration/__init__.py",
-    "tests/support/__init__.py"
+    "tests/support/__init__.py",
+    "SECURITY.md"
   ],
   "scenario-engineer": [
     "src/sensorsense/scenario/**",
@@ -57,7 +58,9 @@
     "tests/integration/research/**",
     "tests/unit/research/**",
     "tests/unit/ingest/**",
-    "tests/support/fixtures/**"
+    "tests/support/fixtures/**",
+    "src/sensorsense/reports/**",
+    "tests/unit/reports/**"
   ],
   "ml-engineer": [
     "src/sensorsense/analytics/**",

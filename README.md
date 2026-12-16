@@ -3,7 +3,7 @@
 <!-- TODO(ci-badge): add a CI status badge once the repository has a public home, e.g.
      [![CI](https://github.com/OWNER/sensorsense/actions/workflows/ci.yml/badge.svg)](…) -->
 
-**Version 0.5.0 + v0.6/v0.7 features (branch `feat/v0.7-digital-twin`, unreleased)** · Geotechnical and structural monitoring for dams, open-pit mines, lake
+**Version 0.5.0 + v0.6–v0.8 features (branch `feat/v0.8-competitive`, unreleased)** · Geotechnical and structural monitoring for dams, tailings facilities, open-pit mines, lake
 embankments, metro stations and airports.
 
 SensorSense answers the questions a monitoring engineer asks every day: *is this asset behaving as
@@ -60,7 +60,7 @@ py -3.12 -m venv .venv; .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 cd frontend; npm install; cd ..
 
-# backend on :8000: creates data\sensorsense.db, migrates, seeds the 5 demo assets
+# backend on :8000: creates data\sensorsense.db, migrates, seeds the 6 demo assets
 $env:PYTHONPATH = "src"; $env:PYTHONUTF8 = "1"
 uvicorn sensorsense.api:app --port 8000
 
@@ -79,6 +79,9 @@ at http://localhost:8000/docs. Docker: `docker compose up` (includes a Qdrant se
 | `SENSORSENSE_MODEL_DIR` | Where fitted models are stored (default `data/models`) |
 | `SENSORSENSE_SCHEDULER=0` | Turn off the background evaluator |
 | `SENSORSENSE_EVAL_INTERVAL_MIN` | How often the background evaluator runs |
+| `SENSORSENSE_REPORTS_DIR`, `SENSORSENSE_PHOTOS_DIR` | Generated PDF reports and inspection photos (default under `data/`) |
+| `SENSORSENSE_REPORT_MODEL` | Model for assistant-written report text (default `claude-opus-5-5`; needs `anthropic` and credentials) |
+| `SENSORSENSE_AUTH=oidc` + `SENSORSENSE_OIDC_*` | Company sign-on, roles and tenancy; see [SECURITY.md](SECURITY.md) |
 
 On Windows, SQLAlchemy is pinned to 2.0.x: 2.1 always loads compiled modules, which Application
 Control policies can block. If any import fails with "An Application Control policy has blocked
@@ -115,7 +118,7 @@ water level in m, precipitation (00045) to a rain gauge in mm, air temperature (
 and groundwater (72019, 62610, 62611) to a standpipe. Readings are resampled to hourly, time zones
 converted to UTC, provisional values counted in the instrument notes. The import is all-or-nothing.
 Imported assets are marked `data_origin: "external"` with a `source_ref`. The API and the UI show an
-**External data** or **Synthetic** badge, and the 5 demo assets are unchanged.
+**External data** or **Synthetic** badge, and the demo assets are unchanged.
 
 **TARP and field verification.** Each instrument has design-level triggers (Green / Amber / Red /
 Black, with rate-of-change and persistence rules and a per-instrument calibration). They are shown
@@ -148,6 +151,27 @@ level and caveats, for example when a driver goes outside its recorded range. No
 `GET /assets/{id}/zones` summarises each zone: both signals, the worst |z| and the shifting
 sensors. In the UI this is the **What-if** tab on a response sensor, plus a **Zones** toggle and
 fly-to list in the 3D view tools.
+
+## v0.8: data sources, failure prediction, reports, field work, sign-on
+
+- **More file formats and logger APIs.** Campbell Scientific TOA5 files, total-station prism
+  exports and generic REST JSON (`python -m sensorsense.ingest <format> … --into <asset>`).
+  Secrets are given as `env:NAME`. The readers are built from public format descriptions; no
+  vendor preset was tested against a live vendor account.
+- **InSAR.** Import a European Ground Motion Service CSV that you downloaded yourself. The
+  points appear as a separate layer next to the instruments in 3D, with their own inspect panel.
+- **Time of failure.** Inverse-velocity (Fukuzono) fits over 7, 14 and 30 days, and a `tof`
+  TARP trigger. Results depend on the window and are often late; the panel lists these caveats.
+- **Reports.** Status and GISTM monitoring-evidence PDFs, on demand or on a daily, weekly or
+  monthly schedule. The assistant may rephrase the text, but a numbers guard keeps the template
+  text when figures change. The GISTM pack is not a conformance assessment.
+- **Zone criticality.** A 0–100 score per zone combines the design, statistical, departure and
+  shift states. The parts are shown.
+- **Field mode** (`/field/<asset>`, works on phones). Manual readings and inspections with photos
+  are queued offline and sent when online. Single readings can be marked invalid; the raw value
+  is kept and analyses leave it out.
+- **Sign-on, roles, tenancy.** OIDC with PKCE; viewer, engineer and admin roles; assets scoped
+  per organisation. See [SECURITY.md](SECURITY.md). SensorSense is not certified.
 
 ## MCP server
 
@@ -202,6 +226,12 @@ requests) and `.claude/skills/`.
 - **What-if is the health baseline extrapolated.** Temperature enters only through seasonal terms,
   so changing it has no effect (a caveat says so). Drivers outside their recorded range are
   extrapolation.
+- **v0.8 limits:**
+  - The GISTM requirement texts are paraphrased and not verified against the standard.
+  - The EGMS column layout follows the public product description, not a downloaded file.
+  - The tailings template reuses the dam physics.
+  - Existing databases do not get the new tailings demo asset.
+  - Reports and photos are never deleted automatically.
 - **Real-site use needs per-instrument calibration** against the site's design criteria. Statistical
   checks assist engineers and do not replace them.
 

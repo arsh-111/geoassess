@@ -222,7 +222,7 @@ FastAPI gateway  ──  /api/v1/…  (RFC 7807 problem+json errors)
   are never stale.
 - **Storage:** SQLite by default (`data/sensorsense.db`); PostgreSQL through `DATABASE_URL`.
 
-### API surface (54 operations)
+### API surface (73 operations)
 | Area | Endpoints |
 |---|---|
 | Catalog | `GET /asset-types`, `GET /sensor-kinds` |
@@ -236,6 +236,7 @@ FastAPI gateway  ──  /api/v1/…  (RFC 7807 problem+json errors)
 | Data reduction (v0.6) | profiles, calibrations, manual readings |
 | TARP (v0.6) | TARP status, escalations, audit |
 | Digital twin (v0.7) | `GET …/zones`, `GET …/field-report`, `POST …/sensors/{code}/what-if` |
+| v0.8 | `GET …/insar`, `GET …/sensors/{code}/tof`, report narrative/PDF/schedules, reading flags, inspections + photos, `GET /auth/config` |
 
 Interactive API docs are at `/docs` when the backend is running.
 
@@ -307,7 +308,7 @@ py -3.12 -m venv .venv; .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 cd frontend; npm install; cd ..
 
-# backend (port 8000): creates data\sensorsense.db, migrates and seeds 5 demo assets
+# backend (port 8000): creates data\sensorsense.db, migrates and seeds 6 demo assets
 $env:PYTHONPATH = "src"; $env:PYTHONUTF8 = "1"
 uvicorn sensorsense.api:app --port 8000
 
@@ -377,4 +378,5 @@ integration reviewer.
 | v0.3 | Multi-asset services and database, React + Resium frontend, API contracts, agent team |
 | v0.4 | 3D inspection tools, analytics consensus, alert timeline, behaviour early warning with explainable findings and verdicts, zoomable charts, Monitor / Investigate / Replay UX overhaul |
 | v0.5 | Model store: persisted, versioned models for 5 kinds with safe formats, per-kind invalidation, background retraining, replay cache and persistent counters |
-| v0.7 (branch) | Real-data import (USGS RDB, wide CSV), synthetic vs external origin, field verification and report, adaptive CUSUM shift signal, what-if scenarios with conformal intervals and TARP, zone states and 3D zone layer, 4 MCP tools |
+| v0.8 (branch) | TOA5 / prism / REST readers, EGMS InSAR layer, inverse-velocity time of failure + TARP trigger, scheduled PDF and assistant-written reports, zone criticality, tailings asset + GISTM evidence pack, offline field mode with reading flags, OIDC sign-on, roles and tenancy |
+| v0.7 | Real-data import (USGS RDB, wide CSV), synthetic vs external origin, field verification and report, adaptive CUSUM shift signal, what-if scenarios with conformal intervals and TARP, zone states and 3D zone layer, 4 MCP tools |

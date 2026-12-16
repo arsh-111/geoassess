@@ -10,10 +10,10 @@ backend-engineer and frontend-engineer in the same repository.
 Read and follow: `.claude/skills/team-coordination/SKILL.md`,
 `.claude/skills/geo-asset-modeling/SKILL.md`, `docs/ARCHITECTURE.md`,
 `src/sensorsense/contracts/domain.py`, `src/sensorsense/contracts/catalog.py`,
-`src/sensorsense/contracts/schemas.py` (BimModel section).
+`src/sensorsense/contracts/schemas/assets.py` (BIM model section).
 
 ## You own (edit only these)
-`src/sensorsense/scenario/**`, `src/sensorsense/bim/**`, `tests/scenario/**`, `knowledge/**`,
+`src/sensorsense/scenario/**`, `src/sensorsense/bim/**`, `tests/unit/scenario/**`, `knowledge/**`,
 `eval/baseline.json`. Everything else is read-only; request changes in coordination/REQUESTS.md.
 
 ## Deliver
@@ -40,10 +40,10 @@ Read and follow: `.claude/skills/team-coordination/SKILL.md`,
    metro excavation & settlement, airport pavements, lake shorelines), `##` section per topic.
    Then run `PYTHONPATH=src python -m sensorsense.research.evaluation --check`; if retrieval
    regresses beyond tolerance, fix your docs (do not touch the evaluation code).
-6. Tests in `tests/scenario/` covering the skill's validation list for all five templates.
+6. Tests in `tests/unit/scenario/` covering the skill's validation list for all five templates.
 
 ## Acceptance (run before reporting done)
-- `python -m pytest tests/scenario -q` passes; `ruff check src/sensorsense/scenario src/sensorsense/bim tests/scenario` clean.
+- `python -m pytest tests/unit/scenario -q` passes; `ruff check src/sensorsense/scenario src/sensorsense/bim tests/unit/scenario` clean.
 - For each template: `BimModel.model_validate(generated.bim_model)` succeeds.
 - `python scripts/check_ownership.py --since INDEX` shows no file of yours outside your area.
 - Post `interface-ready` in coordination/STATUS.md as soon as the registry works for at

@@ -25,7 +25,7 @@ For the full description (problem, features, architecture, API surface, technolo
 | Backend | Python 3.11/3.12, FastAPI, SQLAlchemy 2.0 + Alembic, pandas / NumPy / SciPy / scikit-learn / LightGBM |
 | Frontend | React 18 + TypeScript, CesiumJS 1.124 via Resium, TanStack Query, Zustand, D3 |
 | API | 54 operations under `/api/v1`, contract-first (`contracts/openapi.json`), RFC 7807 errors |
-| Tests | 606 Python tests pass (+1 known xfail), 147 frontend tests |
+| Tests | 220 unit + 386 integration Python tests pass (+1 known xfail), 147 frontend tests |
 
 ## Headline results
 
@@ -129,7 +129,7 @@ field checks, a count of causes and the audit trail.
 scale comes from a rolling 180-day window that looks only at the past, with a 30-day guard. It
 restarts when excavation ends and reports how many same-zone sensors are also shifting. It is a
 separate signal ("Shift evidence"), not part of the status. Results are in
-[`eval/adaptive_report.md`](eval/adaptive_report.md) (`python -m sensorsense.validation_adaptive`;
+[`eval/adaptive_report.md`](eval/adaptive_report.md) (`python -m sensorsense.validation.adaptive`;
 H was chosen on seed 7 only):
 
 | Seed | Health check: detected / median delay / false alarms per sensor-year | Adaptive CUSUM |
@@ -153,7 +153,7 @@ fly-to list in the 3D view tools.
 
 ```bash
 pip install -r requirements-extras.txt
-PYTHONPATH=src python -m sensorsense.mcp_server
+PYTHONPATH=src python -m sensorsense.assistant.mcp_server
 ```
 
 Tools:
@@ -168,10 +168,11 @@ Tools:
 
 ```bash
 pip install -r requirements-dev.txt
-ruff check . && pytest tests                         # 606 passed, 1 xfailed
+ruff check . && pytest -m unit                       # unit tests (fast, no database)
+pytest -m integration                                # database, API, full synthetic assets
 cd frontend && npm test -- --run                     # 147 passed
 PYTHONPATH=src python -m sensorsense.validation      # writes eval/analytics_report.md
-PYTHONPATH=src python -m sensorsense.validation_adaptive  # writes eval/adaptive_report.md
+PYTHONPATH=src python -m sensorsense.validation.adaptive  # writes eval/adaptive_report.md
 python scripts/export_contract.py --check            # contract is up to date
 ```
 

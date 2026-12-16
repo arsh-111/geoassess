@@ -1861,3 +1861,15 @@ Format and semantics as in my interface-ready entry above (unchanged since).
   origin badge, 3D zone layer.
 - eval/adaptive_report.md: H=24 chosen on seed 7; adaptive is ~5-7 d later than the health check with ~1/3 of the FA.
 - Not done: Phases 3-10; prettier on 52 pre-existing files.
+
+## 2026-12-16 · integrator · refactor (branch refactor/codebase)
+- One TARP evaluator: services/escalation/evaluate.py (backend fallback) removed; design.py calls
+  analytics.tarp.evaluate_sensor; a failed evaluation logs and reports the design signal unavailable.
+- Packages: assistant/ (tools, agent, mcp_server), research/rag.py, validation/ (analytics, adaptive;
+  `python -m sensorsense.validation` unchanged, `.adaptive` replaces validation_adaptive), ingest/writer.py
+  (replaces data.py), ingest/formats.py (format registry).
+- contracts/schemas.py -> contracts/schemas/ package by domain (re-exported; openapi.json byte-identical).
+- services/analytics/service.py -> runtime, service, alerts, model_admin, twin.
+- tests/ -> tests/unit (220) and tests/integration (387), auto-marked `unit` / `integration`; shared data in
+  tests/support. ownership.json, agent definitions and skills updated to the new paths.
+- CI: contract check, unit and integration steps, frontend job (typecheck, lint, vitest).

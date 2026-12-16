@@ -14,8 +14,8 @@ current code in `src/sensorsense/` (analytics/, tools.py, agent.py, api.py, data
 ## You own (edit only these)
 See `coordination/ownership.json` -> backend-engineer: `services/**`, `db/**`,
 `data.py`, `tools.py`, `agent.py`, `mcp_server.py`, `api.py`, `web/**`,
-`rag.py`, `research/**`, `migrations/**`, `alembic.ini`, `deploy/**`, `tests/backend/**`,
-`tests/test_core.py`, `tests/test_analytics.py`, `tests/test_research.py`.
+`assistant/**`, `research/**`, `ingest/**`, `migrations/**`, `alembic.ini`, `deploy/**`,
+`tests/integration/api/**`, `tests/integration/research/**`, `tests/unit/research/**`, `tests/unit/ingest/**`.
 
 ## Note (round 2)
 Since v0.4 `src/sensorsense/analytics/**` and `validation.py` belong to **ml-engineer**; you call
@@ -29,7 +29,7 @@ its published entry points from the analytics service. The deliverables below ar
 2. **services/** with `catalog`, `assets`, `sensors`, `analytics`, `agent`, `gateway`, each
    `router.py` / `service.py` / `repository.py` / `app.py` as in docs/ARCHITECTURE.md.
    - Implement every endpoint in `contracts/endpoints.py` with the contract models from
-     `contracts/schemas.py` (response_model, bodies, operation_id, status codes, params).
+     `contracts/schemas/` (response_model, bodies, operation_id, status codes, params).
    - problem+json for all errors, including request validation (422) and 404/409.
    - Creating an asset with `with_demo_data` calls
      `sensorsense.scenario.registry.get_template(type).generate(...)` and persists sensors,
@@ -59,19 +59,19 @@ its published entry points from the analytics service. The deliverables below ar
 4. tools.py / agent.py / mcp_server.py: asset-aware (tools take `asset_id`), same guardrails.
 5. `validation.py`: per-asset-type report (lag accuracy, RCA accuracy, false alarms, CQR
    coverage) using the generated ground truth -> `eval/analytics_report.md`.
-6. Tests in `tests/backend/`: CRUD + error cases for every endpoint (TestClient on a temporary
+6. Tests in `tests/integration/api/` (unit tests of pure helpers in `tests/unit/`): CRUD + error cases for every endpoint (TestClient on a temporary
    SQLite DB), seeding, cascade deletes, 409 rules, analytics on each asset type.
-   `tests/contract/test_contract.py` (integrator-owned) must pass.
+   `tests/integration/contract/test_contract.py` (integrator-owned) must pass.
 
 ## Coordination specifics
 - scenario-engineer delivers `scenario.registry`. Until it posts `interface-ready`, develop
-  against a fake template in `tests/backend/fakes.py` implementing `contracts/domain.py`.
+  against a fake template in `tests/integration/api/fakes.py` implementing `contracts/domain.py`.
 - frontend-engineer is waiting for a running API: post `interface-ready` with the run command
   as soon as catalog + assets + sensors endpoints work, even before analytics are migrated.
 - Contract problems -> REQUESTS.md to integrator. Do not edit `src/sensorsense/contracts/`.
 
 ## Acceptance
-- `PYTHONUTF8=1 .venv/Scripts/python.exe -m pytest tests/backend tests/contract -q` passes;
+- `PYTHONUTF8=1 .venv/Scripts/python.exe -m pytest tests/integration/api tests/integration/contract tests/unit/ingest -q` passes;
   `ruff check .` clean for your files.
 - `uvicorn sensorsense.services.gateway.app:app` starts on an empty DB, seeds 5 assets in
   < 60 s, and `/api/v1/assets` lists them.

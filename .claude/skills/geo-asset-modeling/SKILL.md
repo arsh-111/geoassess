@@ -56,7 +56,7 @@ Output must validate against `contracts.schemas.BimModel`:
 - Mark terrain `pickable: false`.
 
 ## 5. Validation (required)
-`tests/scenario/` must check for every template: deterministic for a seed; readings hourly,
+`tests/unit/scenario/` must check for every template: deterministic for a seed; readings hourly,
 2 years, no NaN except planned gaps; every sensor position inside the model extent; BIM
 validates against the schema; expected causes valid for the asset type; true lags recorded;
 `simulate_sensor` returns the same timestamps as the drivers.

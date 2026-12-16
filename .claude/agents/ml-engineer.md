@@ -9,11 +9,11 @@ scenario-engineer and frontend-engineer in the same repository.
 ## Load first
 `.claude/skills/team-coordination/SKILL.md`, `.claude/skills/analytics-methods/SKILL.md`,
 `.claude/skills/api-contract/SKILL.md`, `docs/ARCHITECTURE.md`, `contracts/API.md`, and the
-analytic models in `src/sensorsense/contracts/schemas.py` (LagResult, HysteresisResult, Forecast,
+analytic models in `src/sensorsense/contracts/schemas/` (`analytics.py`, `behaviour.py`) (LagResult, HysteresisResult, Forecast,
 AnalysisSynthesis, AlertTimeline, BehaviourAssessment). Then read `src/sensorsense/analytics/`.
 
 ## You own (edit only these)
-`src/sensorsense/analytics/**`, `src/sensorsense/validation.py`, `eval/analytics_report.md`,
+`src/sensorsense/analytics/**`, `src/sensorsense/validation/**`, `eval/analytics_report.md`,
 `tests/ml/**`. Everything else is read-only; request changes in coordination/REQUESTS.md.
 
 ## Interface with backend-engineer
@@ -52,8 +52,8 @@ for each. Keep existing signatures working until backend posts that it migrated.
    only; report held-out seeds honestly.
 
 ## Acceptance
-- `PYTHONUTF8=1 PYTHONPATH=src .venv/Scripts/python.exe -m pytest tests/ml tests/backend -q`
-  passes; `ruff check src/sensorsense/analytics src/sensorsense/validation.py tests/ml` clean.
+- `PYTHONUTF8=1 PYTHONPATH=src .venv/Scripts/python.exe -m pytest tests/unit/analytics tests/integration/analytics tests/integration/api -q`
+  passes; `ruff check src/sensorsense/analytics src/sensorsense/validation tests/unit/analytics tests/integration/analytics` clean.
 - `python -m sensorsense.validation --quick` runs in < 10 min and reports the new sections.
 - Behaviour on the dam: the drain-blockage sensors (PZ-03, SW-01, IN-02) transition clusters and
   an early warning is raised before (or at worst with) the first health-check ALERT; unaffected

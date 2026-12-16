@@ -17,10 +17,10 @@ import json
 import sys
 from pathlib import Path
 
-from ..rag import KnowledgeBase
 from . import metrics as m
 from .graph import build_graph
 from .graph import run as run_graph
+from .rag import KnowledgeBase
 from .store import VectorStore, build_store
 
 ROOT = Path(__file__).resolve().parents[3]

@@ -63,11 +63,11 @@ or sensors of an asset bumps its data version.
 ## Contracts
 
 * `src/sensorsense/contracts/` is the single source of truth (integrator-owned):
-  `catalog.py` (identifiers), `schemas.py` (request/response models), `endpoints.py`
+  `catalog.py` (identifiers), `schemas/` (request/response models, one module per domain), `endpoints.py`
   (endpoint table), `domain.py` (scenario <-> backend interface).
 * `scripts/export_contract.py` publishes `contracts/openapi.json` and `contracts/API.md`.
 * The frontend generates TypeScript types from `contracts/openapi.json` (openapi-typescript).
-* `tests/contract/test_contract.py` fails if the gateway drifts from the contract.
+* `tests/integration/contract/test_contract.py` fails if the gateway drifts from the contract.
 
 ## Team and ownership
 

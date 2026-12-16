@@ -1,7 +1,7 @@
 """Self-alerting: a lightweight background evaluator started by the gateway lifespan.
 
 Every ``SENSORSENSE_EVAL_INTERVAL_MIN`` minutes (default 15) it re-evaluates every asset
-(status, behaviour, alert history) through ``analytics.service.evaluate_asset``. That keeps the
+(status, behaviour, alert history) through ``analytics.alerts.evaluate_asset``. That keeps the
 analytics caches warm (first page loads are fast) and logs newly raised ALERT episodes and
 early warnings. ``SENSORSENSE_SCHEDULER=0`` disables it (the backend tests do).
 
@@ -53,7 +53,7 @@ class Evaluator:
     # ------------------------------------------------------------------ one cycle
     def run_once(self) -> dict:
         from ...db import session_scope
-        from ..analytics import service as analytics
+        from ..analytics import alerts, model_admin
         from ..assets import repository as assets_repo
 
         t0 = time.perf_counter()
@@ -76,13 +76,13 @@ class Evaluator:
             if self._stop.is_set():
                 break
             try:
-                refitted = analytics.refit_due(aid)   # models past their refit date
+                refitted = model_admin.refit_due(aid)   # models past their refit date
                 if refitted:
                     summary.setdefault("refitted", {})[aid] = refitted
             except Exception:
                 log.exception("scheduled refit of %s failed", aid)
             try:
-                r = analytics.evaluate_asset(aid)
+                r = alerts.evaluate_asset(aid)
             except Exception:  # one asset must not stop the cycle
                 log.exception("evaluation of %s failed", aid)
                 continue

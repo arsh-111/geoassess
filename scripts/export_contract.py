@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 from pathlib import Path
 
@@ -31,7 +32,7 @@ def render_markdown() -> str:
         elif isinstance(e.response, type):
             resp = e.response.__name__
         else:  # generic alias such as list[Sensor]
-            resp = str(e.response).replace("sensorsense.contracts.schemas.", "")
+            resp = re.sub(r"sensorsense\.contracts\.schemas\.(\w+\.)?", "", str(e.response))
         lines.append(f"| {e.service} | {e.method} | `{API_PREFIX}{e.path}` | {resp} | "
                      f"{e.status_code} | {', '.join(map(str, e.errors)) or '-'} |")
     return "\n".join(lines) + "\n"

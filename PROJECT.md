@@ -177,7 +177,7 @@ A D3/SVG component library is used across the app and catalogued at `/dev/compon
   offline mode by default and can use an LLM when configured.
 - **RAG knowledge base** (`knowledge/`): runbooks and guides for dams, mines, lakes, metro
   excavations, airports, instruments and calibration.
-- **MCP server** (`sensorsense.mcp_server`): exposes the analytics as tools to MCP clients.
+- **MCP server** (`sensorsense.assistant.mcp_server`): exposes the analytics as tools to MCP clients.
 
 ### 4.9 Synthetic data that mimics real sites
 - **Process-based drivers:**
@@ -338,13 +338,19 @@ For a single server, run `npm run build` in `frontend/` and open http://localhos
 
 | Path | Contents |
 |---|---|
-| `src/sensorsense/contracts/` | API schemas, endpoint table, domain types (source of truth) |
-| `src/sensorsense/services/` | gateway + catalog, assets, sensors, analytics, agent services |
-| `src/sensorsense/analytics/` | baseline, lag, hysteresis, changepoint, conformal/QRA, quality, health, RCA, synthesis, alerts, behaviour, explain, umap_lite, store |
+| `src/sensorsense/contracts/` | domain types, catalog, endpoint table and `schemas/` (one module per domain: assets, sensors, analytics, alerts, behaviour, design, twin, models, agent); the source of truth |
+| `src/sensorsense/services/` | gateway + catalog, assets, sensors, analytics (`runtime`, `service`, `alerts`, `model_admin`, `twin`), escalation, audit, agent services |
+| `src/sensorsense/analytics/` | pure methods (no I/O): baseline, lag, hysteresis, changepoint, conformal/QRA, quality, health, adaptive, RCA, synthesis, alerts, behaviour, explain, TARP, what-if, umap_lite, store |
+| `src/sensorsense/reduction/` | instrument data reduction (inclinometer, vibrating wire, calibrations, manual readings) |
+| `src/sensorsense/ingest/` | real-data import: format registry (`formats.py`), parsers (USGS RDB, wide CSV), all-or-nothing importer, CLI |
+| `src/sensorsense/assistant/` | tool registry (`tools.py`), Claude agent loop, MCP server |
+| `src/sensorsense/research/` | knowledge base search (`rag.py`) and the agentic research graph |
+| `src/sensorsense/validation/` | reproducible validation against synthetic ground truth (`python -m sensorsense.validation`, `.adaptive`) |
 | `src/sensorsense/modelstore/` | model files, registry, fingerprints, hit counters, retrain jobs |
 | `src/sensorsense/scenario/`, `bim/` | synthetic asset simulators and BIM generators |
 | `src/sensorsense/model_library/` | open-licence 3D model manifest and loader |
-| `src/sensorsense/db/`, `migrations/` | database models and Alembic migrations 0001–0006 |
+| `src/sensorsense/db/`, `migrations/` | database models and Alembic migrations 0001–0009 |
+| `tests/unit/`, `tests/integration/` | unit tests (one module, no database or HTTP; `pytest -m unit`) and integration tests (database, API, full synthetic assets; `pytest -m integration`); shared test data in `tests/support/` |
 | `knowledge/` | runbooks and guides for RAG |
 | `frontend/src/` | `features/` (gallery, workspace, viewer3d, investigate, replay, asset, sensors, analytics, modelstore), `components/viz/`, `api/`, `mocks/` |
 | `contracts/` | exported `openapi.json` and `API.md` |

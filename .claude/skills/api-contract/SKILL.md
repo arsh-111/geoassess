@@ -6,7 +6,7 @@ description: How SensorSense APIs are designed, implemented and consumed against
 # API contract rules
 
 ## Source of truth
-- `src/sensorsense/contracts/schemas.py` (models), `endpoints.py` (method, path, status,
+- `src/sensorsense/contracts/schemas/` (models, one module per domain, re-exported by the package), `endpoints.py` (method, path, status,
   query params, errors), `catalog.py` (identifiers), `domain.py` (scenario <-> backend).
 - Published as `contracts/openapi.json` + `contracts/API.md` by
   `python scripts/export_contract.py`. CI runs `--check`.
@@ -33,7 +33,7 @@ description: How SensorSense APIs are designed, implemented and consumed against
   `from sensorsense.contracts import schemas as s`. Do not redefine them.
 - Register routes with the same `operation_id`, `status_code` and query parameter names as
   `ENDPOINTS` in `endpoints.py`. The simplest way: iterate `ENDPOINTS` for metadata.
-- `tests/contract/test_contract.py` must pass: it compares the gateway's OpenAPI with the
+- `tests/integration/contract/test_contract.py` must pass: it compares the gateway's OpenAPI with the
   contract (paths, methods, status codes, response schemas, parameters, component schemas).
 
 ## Frontend consumption

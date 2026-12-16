@@ -3311,6 +3311,17 @@ export interface components {
              * @default []
              */
             early_warning?: string[];
+            /** Criticality */
+            criticality?: number | null;
+            /** Criticality Band */
+            criticality_band?: ("low" | "moderate" | "high" | "critical") | null;
+            /**
+             * Criticality Parts
+             * @default {}
+             */
+            criticality_parts?: {
+                [key: string]: number;
+            };
         };
         /** ZoneSummary */
         ZoneSummary: {

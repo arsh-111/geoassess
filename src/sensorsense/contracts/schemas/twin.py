@@ -63,6 +63,10 @@ class ZoneState(Model):
     design_rank: int | None = None
     max_abs_z: float | None = None       # largest |30-day residual| in sigma
     early_warning: list[str] = []        # instruments with an adaptive alarm
+    # v0.8 criticality index (analytics/criticality.py): ranks zones, never replaces a signal
+    criticality: float | None = None     # 0..100
+    criticality_band: Literal["low", "moderate", "high", "critical"] | None = None
+    criticality_parts: dict[str, float] = {}   # design / statistical / departure / shift, 0..1
 
 
 class ZoneSummary(Model):

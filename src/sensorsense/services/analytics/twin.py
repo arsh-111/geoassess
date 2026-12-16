@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 import numpy as np
 import pandas as pd
 
+from ...analytics.criticality import zone_criticality
 from ...contracts import schemas as s
 from ...db import session_scope
 from ..assets import service as assets
@@ -52,15 +53,23 @@ def zone_summary(asset_id: str) -> s.ZoneSummary:
         design = [d for c in codes if (d := _design_signal(ad, c)) is not None
                   and d.rank is not None]
         top = max(design, key=lambda d: d.rank, default=None)
+        worst = max(statuses, key=_STATUS_RANK.__getitem__)
+        ew = [c for c in codes if rows.get(c, {}).get("early_warning")]
+        # shortcut: top rank = number of levels - 1 (true for the default Green..Black ranks);
+        # read the plan's ranks if custom rank gaps appear.
+        crit = zone_criticality(worst, None if top is None else top.rank,
+                                None if top is None else max(len(top.levels or []) - 1, 1),
+                                max(zs) if zs else None, len(ew), len(codes))
         zones.append(s.ZoneState(
             zone=zone, sensor_codes=codes,
             centroid=s.LocalPosition(east=float(pos[:, 0].mean()),
                                      north=float(pos[:, 1].mean()), up=float(pos[:, 2].mean())),
-            statistical_signal=max(statuses, key=_STATUS_RANK.__getitem__),
+            statistical_signal=worst,
             design_level=None if top is None else top.level,
             design_rank=None if top is None else top.rank,
             max_abs_z=round(max(zs), 2) if zs else None,
-            early_warning=[c for c in codes if rows.get(c, {}).get("early_warning")]))
+            early_warning=ew, criticality=crit["score"], criticality_band=crit["band"],
+            criticality_parts=crit["parts"]))
     return s.ZoneSummary(asset_id=asset_id, zones=zones)
 
 

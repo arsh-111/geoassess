@@ -84,6 +84,8 @@ def test_zone_summary(client, dam):
     assert by["core"].statistical_signal == worst
     for z in zs.zones:
         assert set(z.early_warning) <= set(z.sensor_codes)
+        assert 0 <= z.criticality <= 100 and z.criticality_band
+        assert set(z.criticality_parts) == {"design", "statistical", "departure", "shift"}
 
 
 # --------------------------------------------------------------------------- what-if

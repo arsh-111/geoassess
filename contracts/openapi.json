@@ -10954,6 +10954,42 @@
             "type": "array",
             "title": "Early Warning",
             "default": []
+          },
+          "criticality": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Criticality"
+          },
+          "criticality_band": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "low",
+                  "moderate",
+                  "high",
+                  "critical"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Criticality Band"
+          },
+          "criticality_parts": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object",
+            "title": "Criticality Parts",
+            "default": {}
           }
         },
         "additionalProperties": false,

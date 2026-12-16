@@ -889,6 +889,31 @@ ${line}`
           max_abs_z: Math.max(...list.map((s) => (s.status === 'ALERT' ? 3.6 : 0.4))),
           early_warning: list.filter((s) => s.status === 'ALERT').map((s) => s.code),
         };
+      })
+      .map((z) => {
+        // same weights as analytics/criticality.py
+        const parts = {
+          design: z.design_rank ? Math.min(1, z.design_rank / 3) : 0,
+          statistical: { OK: 0, UNKNOWN: 0.25, WATCH: 0.5, ALERT: 1 }[z.statistical_signal],
+          departure: Math.min(1, (z.max_abs_z ?? 0) / 6),
+          shift: (z.early_warning ?? []).length / z.sensor_codes.length,
+        };
+        const score =
+          Math.round(
+            1000 *
+              (0.4 * parts.design +
+                0.25 * parts.statistical +
+                0.2 * parts.departure +
+                0.15 * parts.shift),
+          ) / 10;
+        const band =
+          score < 25 ? 'low' : score < 50 ? 'moderate' : score < 75 ? 'high' : 'critical';
+        return {
+          ...z,
+          criticality: score,
+          criticality_band: band as ZoneState['criticality_band'],
+          criticality_parts: parts,
+        };
       });
     return HttpResponse.json({ asset_id: a.detail.id, zones } satisfies ZoneSummary);
   }),

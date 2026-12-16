@@ -1,6 +1,6 @@
 import type { InsarLayer, ZoneState } from '../../api/types';
 import { InsarSection } from '../insar/InsarSection';
-import { zoneText, zoneTone } from '../twin/zones';
+import { criticalityText, zoneText, zoneTone } from '../twin/zones';
 import { useWorkspace, type SectionAxis } from '../workspace/workspaceStore';
 
 const AXIS_LABEL: Record<SectionAxis, { name: string; keep: [string, string] }> = {
@@ -153,6 +153,11 @@ export function InspectPanel({
                     <span>{zoneText(z)}</span>
                     {z.max_abs_z !== null && z.max_abs_z !== undefined && (
                       <span className="mono muted">{z.max_abs_z.toFixed(1)} σ</span>
+                    )}
+                    {z.criticality != null && (
+                      <span className="mono" title={criticalityText(z) ?? undefined}>
+                        {Math.round(z.criticality)} {z.criticality_band}
+                      </span>
                     )}
                   </button>
                 </li>

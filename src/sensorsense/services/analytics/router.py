@@ -86,3 +86,18 @@ def list_models(asset_id: str):
 @contract_route(router, "retrain_models")
 def retrain_models(asset_id: str, body: s.RetrainRequest):
     return service.retrain_models(asset_id, body)
+
+
+@contract_route(router, "get_field_report")
+def get_field_report(asset_id: str):
+    return service.field_report(asset_id)
+
+
+@contract_route(router, "get_zone_summary")
+def get_zone_summary(asset_id: str):
+    return service.zone_summary(asset_id)
+
+
+@contract_route(router, "simulate_what_if")
+def simulate_what_if(asset_id: str, code: str, body: s.WhatIfRequest):
+    return service.what_if(asset_id, code, body)

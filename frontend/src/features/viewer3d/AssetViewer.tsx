@@ -3,7 +3,7 @@ import 'cesium/Build/Cesium/Widgets/widgets.css';
 import { memo, useMemo, useState } from 'react';
 import { GridImageryProvider, ImageryLayer } from 'cesium';
 import { Viewer } from 'resium';
-import type { BimModel, ExternalModel, Sensor, Timeline } from '../../api/types';
+import type { BimModel, ExternalModel, Sensor, Timeline, ZoneState } from '../../api/types';
 import { BimLayer } from './BimLayer';
 import { CameraRig } from './CameraRig';
 import { ExternalModelsLayer } from './ExternalModelsLayer';
@@ -12,10 +12,12 @@ import { Interaction } from './Interaction';
 import { SceneSetup } from './SceneSetup';
 import { SensorLayer } from './SensorLayer';
 import { WaterLayer, type LevelSeries } from './WaterLayer';
+import { ZoneLayer } from './ZoneLayer';
 import { enuFrame } from './geometry';
 import './viewer.css';
 
 const NO_MODELS: ExternalModel[] = [];
+const NO_ZONES: ZoneState[] = [];
 
 // Resium maps baseLayer={false} to Cesium's default (ion world imagery) and removes it only
 // after construction, which still calls api.cesium.com. A procedural local layer avoids any
@@ -29,6 +31,8 @@ export interface AssetViewerProps {
   levels: LevelSeries;
   selectedCode: string | null;
   onSelect: (code: string) => void;
+  /** v0.7 zone states (shown when the View tools "Zones" toggle is on). */
+  zones?: ZoneState[];
 }
 
 /**
@@ -42,6 +46,7 @@ function AssetViewerImpl({
   levels,
   selectedCode,
   onSelect,
+  zones = NO_ZONES,
 }: AssetViewerProps) {
   // Keyed on the origin values: a refetched model (e.g. after placing a library model)
   // keeps the same frame and the BIM geometry is not rebuilt.
@@ -80,6 +85,7 @@ function AssetViewerImpl({
       <WaterLayer elements={model.elements} enu={enu} levels={levels} />
       <ExternalModelsLayer models={externals} enu={enu} />
       <SensorLayer sensors={sensors} timeline={timeline} selectedCode={selectedCode} enu={enu} />
+      <ZoneLayer zones={zones} enu={enu} />
       <Interaction enu={enu} sensors={sensors} onSelect={onSelect} />
       <CameraRig model={model} sensors={sensors} enu={enu} />
     </Viewer>

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useAsset, useAssetModel, useAssetStatus } from '../../api/hooks/assets';
 import { useTimeline } from '../../api/hooks/analytics';
+import { isOpenEscalation, useEscalations, useTarpStatuses } from '../../api/hooks/tarp';
 import { useReadingsMany, useSensors } from '../../api/hooks/sensors';
 import { EmptyState, ErrorBox, Skeleton } from '../../components/Feedback';
 import { AssistantBox } from '../assistant/AssistantBox';
@@ -24,6 +25,8 @@ import { ReplayPanel } from '../replay/ReplayPanel';
 import { AssetViewer } from '../viewer3d/AssetViewer';
 import { localExtent } from '../viewer3d/geometry';
 import { InspectPanel } from '../viewer3d/InspectPanel';
+import { useZones } from '../../api/hooks/twin';
+import { OriginBadge } from '../twin/OriginBadge';
 import { ViewCube } from '../viewer3d/ViewCube';
 import type { LevelSeries } from '../viewer3d/WaterLayer';
 import { attentionOf } from './attention';
@@ -78,6 +81,7 @@ export function WorkspacePage() {
   const [modelsOpen, setModelsOpen] = useState(false);
 
   const asset = useAsset(assetId);
+  const zones = useZones(assetId);
   const model = useAssetModel(assetId);
   const sensors = useSensors(assetId);
   const status = useAssetStatus(assetId);
@@ -256,7 +260,17 @@ export function WorkspacePage() {
 
   const sensorList = useMemo(() => sensors.data ?? [], [sensors.data]);
   const selected = sensorList.find((s) => s.code === selectedCode) ?? null;
-  const attention = useMemo(() => attentionOf(status.data, sensorList), [status.data, sensorList]);
+  const responseCodes = useMemo(
+    () => sensorList.filter((s) => s.role === 'response').map((s) => s.code),
+    [sensorList],
+  );
+  const design = useTarpStatuses(assetId, responseCodes);
+  const escalations = useEscalations(assetId);
+  const openEscalations = escalations.data?.filter(isOpenEscalation).length;
+  const attention = useMemo(
+    () => attentionOf(status.data, sensorList, design),
+    [status.data, sensorList, design],
+  );
 
   if (asset.isError) {
     return (
@@ -300,7 +314,12 @@ export function WorkspacePage() {
       Add an instrument by clicking its position on the model.
     </EmptyState>
   ) : (
-    <SensorList sensors={sensorList} selectedCode={selectedCode} onSelect={(c) => select(c)} />
+    <SensorList
+      sensors={sensorList}
+      design={design}
+      selectedCode={selectedCode}
+      onSelect={(c) => select(c)}
+    />
   );
 
   let panel: ReactNode = null;
@@ -390,6 +409,7 @@ export function WorkspacePage() {
             <Link to="/">Assets</Link>
             <span aria-hidden="true">/</span>
             <span aria-current="page">{asset.data?.name ?? assetId}</span>
+            {asset.data && <OriginBadge asset={asset.data} />}
           </nav>
           <ModeSwitch mode={mode} onMode={setMode} />
           <RetrainChip assetId={assetId} onOpen={() => setView('models')} />
@@ -454,6 +474,7 @@ export function WorkspacePage() {
                   levels={levels}
                   selectedCode={selectedCode}
                   onSelect={onSelect3d}
+                  zones={zones.data?.zones}
                 />
               ) : (
                 <div className="scene-msg" role="status">
@@ -466,11 +487,13 @@ export function WorkspacePage() {
                   loading={status.isPending && sensors.isPending}
                   onOpen={openFirst}
                   onShowAll={() => setMode('investigate')}
+                  openEscalations={openEscalations}
+                  onEscalations={() => setMode('investigate')}
                 />
               )}
               {model.data && (
                 <>
-                  <InspectPanel extent={extent} />
+                  <InspectPanel extent={extent} zones={zones.data?.zones} />
                   <ViewCube />
                   <CreditsOverlay models={externals} />
                 </>

@@ -8,15 +8,17 @@ random stream, so the reference instruments are unchanged."""
 
 from __future__ import annotations
 
+import numpy as np
 import pandas as pd
 
 from ...bim import dam as dam_bim
 from ...contracts.catalog import ASSET_TYPE_INFO
 from ...contracts.domain import GeneratedAsset, GroundTruthEvent, SensorDefinition
-from .. import dam_reduction, layout
+from .. import dam_reduction, layout, tarp
 from ..drivers import FOUNDATION_LEVEL
-from ..engine import DEFAULT_DAYS, BaseTemplate, normalise_end
-from ..sensors import RESERVOIR_REFERENCE, SENSORS, TEMPERATURE_REFERENCE
+from ..engine import DEFAULT_DAYS, BaseTemplate, finish_bundle, normalise_end
+from ..events import apply_events
+from ..sensors import RESERVOIR_REFERENCE, SENSORS, TEMPERATURE_REFERENCE, respond
 from ..simulate import build_scenario
 
 # legacy SensorSpec attribute -> shared driver name
@@ -101,6 +103,7 @@ class DamTemplate(BaseTemplate):
                 for a in ("rainfall", "reservoir", "temperature")
                 if getattr(spec, a, None) is not None}
         lags.update(dam_reduction.true_lags())
+        bundle = self.tarp_bundle_dam(sc, readings, events)
         return GeneratedAsset(asset_type="dam", name=name, description=self.description,
                               origin=origin, datum_level=self.datum_level,
                               driver_sensors=dict(DRIVER_SENSORS),
@@ -110,4 +113,66 @@ class DamTemplate(BaseTemplate):
                               profile_surveys=extra.profile_surveys,
                               raw_units=extra.raw_units, calibrations=extra.calibrations,
                               manual_readings=extra.manual_readings,
-                              reduction_truth=extra.reduction_truth)
+                              reduction_truth=extra.reduction_truth,
+                              design_envelopes=bundle.design_envelopes,
+                              tarp_plans=bundle.tarp_plans, tarp_truth=bundle.tarp_truth)
+
+    # ---- v0.6 Phase 2: design envelopes and TARP
+    def tarp_signals(self, sc, readings: dict[str, pd.DataFrame]):
+        """(true, design, reading times, driver frame) for the TARP instruments.
+
+        True = noise-free response + the structural incidents (EV-DRAIN, EV-EROSION) only;
+        design = the same loads (the 180 mm storm included) without any incident. Both are
+        computed on new arrays from the deterministic response model, so no random draw and
+        no reading changes. IP-01 is evaluated at its survey times."""
+        drv = sc.drivers
+        clean = {sid: respond(spec, drv) for sid, spec in SENSORS.items()
+                 if spec.role != "driver"}
+        hit = apply_events(clean, drv, sc.events)
+        structural = {c for e in sc.events if e.category == "structural"
+                      for c in e.expected_cause}
+        true, design = {}, {}
+        for code, value in clean.items():
+            delta = np.zeros(len(value))
+            if code in structural:   # a telemetry gap hides the process, it does not stop it
+                delta = pd.Series(hit[code] - value).interpolate(
+                    limit_direction="both").to_numpy()
+            lim = SENSORS[code].limits
+            true[code] = np.clip(value + delta, *lim) if lim else value + delta
+            design[code] = np.clip(value, *lim) if lim else value.copy()
+        times = {}
+        ip_times = pd.DatetimeIndex(readings[dam_reduction.IP]["timestamp"])
+        if len(ip_times):
+            pos = sc.index.get_indexer(ip_times)
+            events = {e.event_id: e for e in sc.events}
+            for flag, out in ((True, true), (False, design)):
+                shear, elastic, _ = dam_reduction.ip_motion(sc.index, drv, events, flag)
+                out[dam_reduction.IP] = dam_reduction.ip_top_resultant(shear, elastic,
+                                                                       int(pos[0]))[pos]
+            times[dam_reduction.IP] = ip_times
+        frame = pd.DataFrame({"rainfall": drv.rainfall, "water_level": drv.reservoir,
+                              "temperature": drv.air_temp}, index=sc.index)
+        return true, design, times, frame
+
+    def tarp_inputs(self, seed: int, days: int = DEFAULT_DAYS,
+                    end: pd.Timestamp | None = None) -> dict:
+        """Same shape as ``BaseTemplate.tarp_inputs`` (IP-01 at its survey times)."""
+        sc = build_scenario(end=normalise_end(end), days=int(days), seed=seed)
+        readings = {code: sc.frame(code) for code in sc.series}
+        readings.update(dam_reduction.build(sc, seed).readings)
+        true, design, times, frame = self.tarp_signals(sc, readings)
+        codes = [s.code for s in self.tarp_specs()]
+        loads = {c: frame[c].to_numpy(dtype=float) for c in frame.columns}
+        return {"index": sc.index, "times": {c: times.get(c, sc.index) for c in codes},
+                "true": {c: true[c] for c in codes}, "design": {c: design[c] for c in codes},
+                "loads": loads, "design_loads": loads}
+
+    def tarp_bundle_dam(self, sc, readings: dict[str, pd.DataFrame],
+                        events: list[GroundTruthEvent]):
+        specs = self.tarp_specs()
+        if not specs:
+            return tarp.TarpBundle()
+        true, design, times, frame = self.tarp_signals(sc, readings)
+        units = {d.code: d.unit for d in self.sensor_definitions()}
+        return finish_bundle(self.label, specs, sc.index, true, design, frame, frame, units,
+                             events, times=times)

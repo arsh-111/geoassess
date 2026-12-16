@@ -316,7 +316,7 @@ describe('WorkspacePage (Round 5 modes)', () => {
     renderWorkspace();
     const head = await screen.findByRole('region', { name: 'Asset status' });
     const card = await within(head).findByRole('button', {
-      name: new RegExp(`^Alert: ${alertSensor.code}`),
+      name: new RegExp(`^${alertSensor.code}: statistical alert`),
     });
     await user.click(card);
     expect(url().get('mode')).toBe('investigate');

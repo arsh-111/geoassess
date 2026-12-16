@@ -1,9 +1,14 @@
 import { useHealth, useRootCause } from '../../api/hooks/analytics';
 import type { AssetType, Sensor, Status } from '../../api/types';
 import { ErrorBox, Pending } from '../../components/Feedback';
-import { StatusPill } from '../../components/StatusPill';
+import { SignalBadges } from '../../components/SignalBadges';
+import { useTarpStatus } from '../../api/hooks/tarp';
+import { DesignTab } from '../tarp/DesignTab';
+import { EscalationPanel } from '../tarp/EscalationPanel';
 import { Tabs } from '../../components/Tabs';
-import { MORE_TABS, type AnalysisSection, type DetailTab } from './detailTabs';
+import { moreTabsFor, type AnalysisSection, type DetailTab } from './detailTabs';
+import { WhatIfTab } from '../twin/WhatIfTab';
+import { AdaptiveLine } from '../twin/AdaptiveLine';
 import { QualityTab, ReadingChart, RootCauseTab } from '../analytics/AnalyticsTabs';
 import { AnalysisTab } from '../analytics/AnalysisTab';
 import { useWorkspace } from '../workspace/workspaceStore';
@@ -51,6 +56,10 @@ function WhatToCheck({ assetId, code }: { assetId: string; code: string }) {
 /** Summary first: status in words, why (reasons), what to check, key numbers. */
 function SensorSummary({ assetId, sensor }: { assetId: string; sensor: Sensor }) {
   const health = useHealth(assetId, sensor.code);
+  // The health response may carry the design signal; otherwise ask the TARP status.
+  const embedded = health.data?.design_signal;
+  const tarp = useTarpStatus(assetId, sensor.code, health.isSuccess && !embedded);
+  const design = embedded ?? tarp.data ?? null;
   if (health.isPending) return <Pending>Computing health…</Pending>;
   if (health.isError)
     return <ErrorBox error={health.error} onRetry={() => void health.refetch()} />;
@@ -59,8 +68,25 @@ function SensorSummary({ assetId, sensor }: { assetId: string; sensor: Sensor })
   return (
     <div className="focus-summary">
       <p className={`focus-status is-${h.status}`}>
-        <StatusPill status={h.status} /> <span>{STATUS_SENTENCE[h.status]}</span>
+        <SignalBadges
+          status={h.statistical_signal ?? h.status}
+          design={design}
+          designLoading={!embedded && tarp.isPending}
+        />{' '}
+        <span>{STATUS_SENTENCE[h.status]}</span>
       </p>
+      {design?.level && (
+        <p className="small muted">
+          Design / TARP: {design.level}
+          {design.since ? ` since ${design.since.slice(0, 10)}` : ''}
+          {design.envelope === 'above' || design.envelope === 'below'
+            ? ` · reading ${design.envelope} the design envelope`
+            : ''}
+          . Independent of the statistical signal.
+        </p>
+      )}
+      <AdaptiveLine signal={h.early_warning} />
+      <EscalationPanel assetId={assetId} sensorCode={sensor.code} hideWhenEmpty />
       {sensor.data_type === 'profile' && <ShearZoneLine assetId={assetId} code={sensor.code} />}
       <dl className="focus-kv">
         <div>
@@ -73,6 +99,14 @@ function SensorSummary({ assetId, sensor }: { assetId: string; sensor: Sensor })
           <dt>Residual (30 d)</dt>
           <dd className="mono">{num(h.residual_z_30d, 1)} σ</dd>
         </div>
+        {h.early_warning && (
+          <div title="Adaptive CUSUM on the residual (separate from the status)">
+            <dt>Shift evidence</dt>
+            <dd className="mono">
+              {num(h.early_warning.cusum, 1)} / {num(h.early_warning.threshold, 0)}
+            </dd>
+          </div>
+        )}
         {h.alert_level !== null && h.alert_level !== undefined && (
           <div title="An ALERT is raised when the reading crosses this value">
             <dt>Alert threshold</dt>
@@ -143,6 +177,17 @@ export function SensorDetail({
             {sensor.zone ? ` · ${sensor.zone}` : ''} · {sensor.role}
           </span>
         </div>
+        {sensor.role !== 'driver' && (
+          <button
+            type="button"
+            className="btn btn-sm"
+            aria-pressed={tab === 'whatif'}
+            onClick={() => onTab('whatif')}
+            title="Predict the response if a driver (water level, rain …) changes"
+          >
+            What-if
+          </button>
+        )}
         <button type="button" className="btn btn-sm" onClick={() => flyTo(sensor.code)}>
           Fly to
         </button>
@@ -179,13 +224,13 @@ export function SensorDetail({
         >
           <span aria-hidden="true">{more ? '▾' : '▸'}</span> More analysis
           <span className="muted small">
-            root cause, lag, forecast, data quality, calibrations, settings
+            root cause, lag, forecast, design / TARP, what-if, data quality, calibrations, settings
           </span>
         </button>
         {more && (
           <div id="detail-more" className="more-body">
             <Tabs
-              tabs={MORE_TABS}
+              tabs={moreTabsFor(sensor.role)}
               value={tab}
               onChange={onTab}
               label="More analysis"
@@ -200,6 +245,8 @@ export function SensorDetail({
             >
               {tab === 'rca' && <RootCauseTab {...props} />}
               {tab === 'analysis' && <AnalysisTab {...props} section={section} />}
+              {tab === 'design' && <DesignTab {...props} />}
+              {tab === 'whatif' && <WhatIfTab {...props} />}
               {tab === 'quality' && <QualityTab {...props} />}
               {tab === 'calibrations' && <CalibrationsTab {...props} />}
               {tab === 'settings' && (

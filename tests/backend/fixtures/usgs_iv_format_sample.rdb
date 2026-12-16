@@ -1,0 +1,17 @@
+# FORMAT SAMPLE for tests: USGS Water Services RDB layout with ILLUSTRATIVE values.
+# It is NOT real data from any site. Real files: https://waterservices.usgs.gov (format=rdb).
+#
+# Data provided for site 00000000
+#    TS   parameter     Description
+#    101   62614     Lake or reservoir water surface elevation above NGVD 1929, feet
+#    102   00045     Precipitation, total, inches
+#    103   00010     Temperature, water, degrees Celsius
+#
+agency_cd	site_no	datetime	tz_cd	101_62614	101_62614_cd	102_00045	102_00045_cd	103_00010	103_00010_cd
+5s	15s	20d	6s	14n	10s	14n	10s	14n	10s
+USGS	00000000	2024-03-09 23:00	EST	1000.00	P	0.00	P	5.1	P
+USGS	00000000	2024-03-09 23:15	EST	1000.10	P	0.10	P	5.1	P
+USGS	00000000	2024-03-09 23:30	EST	1000.20	P	0.10	P	5.2	P
+USGS	00000000	2024-03-09 23:45	EST	Eqp	P	0.00	P	5.2	P
+USGS	00000000	2024-03-10 00:00	EST	1000.40	A	0.00	A	5.2	A
+USGS	00000000	2024-03-10 03:00	EDT	1000.80	A	0.20	A	5.3	A

@@ -25,11 +25,14 @@ import pandas as pd
 
 from ..contracts.catalog import DRIVERS, RCA_HYPOTHESES, SENSOR_KINDS
 from ..contracts.domain import GeneratedAsset, GroundTruthEvent, SensorDefinition
-from . import loads
+from . import loads, tarp, tarp_plans
 from .physics import Response, driven, measurement_noise
+from .tarp import TarpSpec
 
 DEFAULT_END = pd.Timestamp("2026-10-01 00:00")   # fixed so a seed always gives the same data
 DEFAULT_DAYS = 730
+TARP_SALT = 2606     # random stream of the TARP truth (kept apart from the readings' stream)
+REFERENCE_DAYS = 365  # design envelopes: load transfer fitted on the first year
 
 KIND_TO_DRIVER = {"rain_gauge": "rainfall", "water_level": "water_level",
                   "air_temperature": "temperature", "excavation_progress": "excavation",
@@ -238,7 +241,8 @@ class BaseTemplate:
                  days: int = DEFAULT_DAYS, end: pd.Timestamp | None = None) -> GeneratedAsset:
         name = name or self.default_name
         origin = tuple(origin) if origin is not None else self.default_origin
-        index, drivers, instruments, series, incidents = self._simulate(seed, days, end, True)
+        index, drivers, instruments, series, incidents, aux = self._simulate(seed, days, end,
+                                                                             True)
         readings = {}
         for code, values in series.items():
             frame = pd.DataFrame({"timestamp": index, "value": np.round(values, 3)})
@@ -250,19 +254,85 @@ class BaseTemplate:
                      for d, r in i.responses.items()}
         events = [inc.event for inc in incidents]
         self._check_events(events)
+        bundle = self.tarp_bundle(seed, index, drivers, aux, instruments, incidents, events,
+                                  normalise_end(end))
         return GeneratedAsset(asset_type=self.asset_type, name=name,
                               description=self.description, origin=origin,
                               datum_level=self.datum_level, driver_sensors=driver_sensors,
                               sensors=[i.definition() for i in instruments],
                               readings=readings, bim_model=self.build_bim(name, origin),
-                              events=events, true_lag_hours=true_lags)
+                              events=events, true_lag_hours=true_lags,
+                              design_envelopes=bundle.design_envelopes,
+                              tarp_plans=bundle.tarp_plans, tarp_truth=bundle.tarp_truth)
+
+    # ---- v0.6 Phase 2: design envelopes and TARP
+    def tarp_specs(self) -> list[TarpSpec]:
+        """TARP / envelope design per instrument (``scenario.tarp_plans``)."""
+        return list(tarp_plans.BY_ASSET.get(self.asset_type, []))
+
+    def true_signals(self, seed: int, index: pd.DatetimeIndex, drivers: pd.DataFrame,
+                     aux: dict[str, np.ndarray], instruments: list[Instrument],
+                     incidents: list[Incident], with_incidents: bool
+                     ) -> dict[str, np.ndarray]:
+        """Noise-free physical signal of every response instrument: the response to the
+        drivers plus the STRUCTURAL incidents only (instrument and telemetry faults are not
+        physics). Uses its own arrays and random stream, so the readings are untouched."""
+        true = {i.code: self.respond(i, drivers, aux) for i in instruments
+                if i.role != "driver"}
+        if with_incidents:
+            ctx = EventContext(index=index, series=true, drivers=drivers, aux=aux,
+                               rng=np.random.default_rng([abs(int(seed)), TARP_SALT]))
+            for inc in incidents:
+                if inc.apply is not None and inc.event.category == "structural":
+                    inc.apply(ctx)
+        for ins in instruments:
+            if ins.limits and ins.code in true:
+                true[ins.code] = np.clip(true[ins.code], *ins.limits)
+        return true
+
+    def design_case(self, seed: int, index: pd.DatetimeIndex, end: pd.Timestamp,
+                    instruments: list[Instrument]
+                    ) -> tuple[pd.DataFrame, dict[str, np.ndarray]]:
+        """The designer's load case: the same loads (extreme storm included) without any
+        incident; drivers rebuilt from the seed (identical draws), responses noise-free."""
+        drivers, aux = self.build_drivers(index, np.random.default_rng(seed), end,
+                                          incidents=False)
+        return drivers, self.true_signals(seed, index, drivers, aux, instruments, [], False)
+
+    def tarp_inputs(self, seed: int, days: int = DEFAULT_DAYS,
+                    end: pd.Timestamp | None = None) -> dict:
+        """What the TARP truth is computed from (tests, validation): per TARP instrument the
+        reading ``times``, the ``true`` and ``design`` values at those times, and the
+        noise-free driver ``loads`` / ``design_loads`` on the hourly index."""
+        index, drivers, instruments, _, incidents, aux = self._simulate(seed, days, end, True)
+        true = self.true_signals(seed, index, drivers, aux, instruments, incidents, True)
+        design_drivers, design = self.design_case(seed, index, normalise_end(end), instruments)
+        codes = [s.code for s in self.tarp_specs()]
+        return {"index": index, "times": {c: index for c in codes},
+                "true": {c: true[c] for c in codes}, "design": {c: design[c] for c in codes},
+                "loads": {c: drivers[c].to_numpy(dtype=float) for c in drivers.columns},
+                "design_loads": {c: design_drivers[c].to_numpy(dtype=float)
+                                 for c in design_drivers.columns}}
+
+    def tarp_bundle(self, seed: int, index: pd.DatetimeIndex, drivers: pd.DataFrame,
+                    aux: dict[str, np.ndarray], instruments: list[Instrument],
+                    incidents: list[Incident], events: list[GroundTruthEvent],
+                    end: pd.Timestamp) -> tarp.TarpBundle:
+        specs = self.tarp_specs()
+        if not specs:
+            return tarp.TarpBundle()
+        true = self.true_signals(seed, index, drivers, aux, instruments, incidents, True)
+        design_drivers, design = self.design_case(seed, index, end, instruments)
+        units = {i.code: SENSOR_KINDS[i.kind]["unit"] for i in instruments}
+        return finish_bundle(self.label, specs, index, true, design, drivers, design_drivers,
+                             units, events)
 
     def simulate_series(self, seed: int, days: int = DEFAULT_DAYS,
                         end: pd.Timestamp | None = None, with_incidents: bool = True
                         ) -> tuple[pd.DatetimeIndex, dict[str, np.ndarray]]:
         """Hourly values per instrument (NaN = missing) with or without the incidents; the
         clean run uses the same random draws, so the difference is the incidents alone."""
-        index, _, _, series, _ = self._simulate(seed, days, end, with_incidents)
+        index, _, _, series, _, _ = self._simulate(seed, days, end, with_incidents)
         return index, series
 
     def _simulate(self, seed: int, days: int, end: pd.Timestamp | None,
@@ -293,7 +363,7 @@ class BaseTemplate:
         for ins in instruments:
             if ins.limits:
                 series[ins.code] = np.clip(series[ins.code], *ins.limits)
-        return index, drivers, instruments, series, incidents
+        return index, drivers, instruments, series, incidents, aux
 
     def simulate_sensor(self, drivers: pd.DataFrame, sensor: SensorDefinition,
                         seed: int) -> pd.DataFrame:
@@ -406,6 +476,25 @@ class BaseTemplate:
 
     def _check_events(self, events: list[GroundTruthEvent]) -> None:
         check_events(self.asset_type, events)
+
+
+def finish_bundle(label: str, specs: list[TarpSpec], index: pd.DatetimeIndex,
+                  true: dict[str, np.ndarray], design: dict[str, np.ndarray],
+                  drivers: pd.DataFrame, design_drivers: pd.DataFrame,
+                  units: dict[str, str], events: list[GroundTruthEvent],
+                  times: dict[str, pd.DatetimeIndex] | None = None) -> tarp.TarpBundle:
+    """Build the bundle and refuse a design that would leave Green on the no-defect design
+    case (the extreme storm included): thresholds must hold by physics, not by luck."""
+    times = {s.code: index for s in specs} | dict(times or {})
+    reference = np.asarray(index < index[0] + pd.Timedelta(days=REFERENCE_DAYS))
+    loads_true = {c: drivers[c].to_numpy(dtype=float) for c in drivers.columns}
+    loads_design = {c: design_drivers[c].to_numpy(dtype=float) for c in design_drivers.columns}
+    bundle = tarp.build_bundle(specs, times, true, design, loads_true, reference, units,
+                               events, label, design_loads=loads_design)
+    bad = {c: x for c, x in bundle.design_case_crossings.items() if x}
+    if bad:
+        raise ValueError(f"TARP design leaves Green on the no-defect design case: {bad}")
+    return bundle
 
 
 def check_events(asset_type: str, events: list[GroundTruthEvent]) -> None:

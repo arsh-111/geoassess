@@ -299,6 +299,71 @@ def get_reduction_template(asset_type: str) -> FakeTemplate:
     return _REDUCTION[asset_type]
 
 
+# --------------------------------------------------------------------------- v0.6 TARP
+# The first response instrument (PZ-01) gets a +8 step 30 days before the end (EV-OFFSET): its
+# Amber threshold sits 3 units above the pre-step maximum, so exactly one Green -> Amber crossing
+# happens at the step and Amber is still active at the end. PZ-02 has a plan that never fires.
+TARP_ROLES = ("engineer on duty", "geotechnical lead", "dam safety manager")
+
+
+def tarp_levels(amber: float, red: float, persistence_h: float = 3.0) -> list[dict]:
+    return [{"name": "Green", "rank": 0},
+            {"name": "Amber", "rank": 1,
+             "triggers": [{"kind": "value", "operator": ">=", "threshold": amber,
+                           "persistence_hours": persistence_h}],
+             "required_actions": ["Inspect the instrument", "Check the reservoir log"],
+             "responsible_role": TARP_ROLES[0], "response_time_h": 24,
+             "escalation_chain": list(TARP_ROLES[1:])},
+            {"name": "Red", "rank": 2,
+             "triggers": [{"kind": "value", "operator": ">=", "threshold": red,
+                           "persistence_hours": persistence_h}],
+             "required_actions": ["Notify the dam owner", "Lower the reservoir"],
+             "responsible_role": TARP_ROLES[1], "response_time_h": 4,
+             "escalation_chain": [TARP_ROLES[2]]}]
+
+
+class TarpTemplate(FakeTemplate):
+    def generate(self, name, origin, seed, days=730, end=None) -> GeneratedAsset:
+        gen = super().generate(name, origin, seed, days, end)
+        step_at = gen.events[0].start
+        # PZ-01: a quiet signal (50 +- 0.3) with the +8 step and one single-hour spike to 60
+        # half-way (shorter than the 3 h persistence, so it must not trigger)
+        pz = gen.readings["PZ-01"]
+        rng = np.random.default_rng(seed + 1000)
+        n = len(pz)
+        quiet = 50.0 + 0.2 * np.sin(np.arange(n) * 2 * np.pi / 24) + rng.normal(0, 0.05, n)
+        quiet[pz["timestamp"].to_numpy() >= np.datetime64(step_at)] += 8.0
+        quiet[n // 2] = 60.0
+        pz["value"] = np.round(quiet, 3)
+        frames = {c: gen.readings[c] for c in ("PZ-01", "PZ-02") if c in gen.readings}
+        pre = frames["PZ-01"].loc[frames["PZ-01"]["timestamp"] < step_at, "value"]
+        amber = 54.0
+        gen.tarp_plans = {"PZ-01": {"levels": tarp_levels(amber, 70.0),
+                                    "source": "fake design report"}}
+        if "PZ-02" in frames:
+            top = float(frames["PZ-02"]["value"].max())
+            gen.tarp_plans["PZ-02"] = {"levels": tarp_levels(top + 50.0, top + 100.0),
+                                       "source": "fake design report"}
+        idx = frames["PZ-01"]["timestamp"]
+        mid = float(pre.median())
+        gen.design_envelopes = {"PZ-01": {
+            "basis": "time", "source": "fake FEM run",
+            "points": [{"x": idx.iloc[0], "expected": mid, "lower": mid - 30.0,
+                        "upper": mid + 30.0},
+                       {"x": idx.iloc[-1], "expected": mid, "lower": mid - 30.0,
+                        "upper": mid + 30.0}]}}
+        gen.tarp_truth = {"PZ-01": [{"at": step_at, "from_level": "Green", "to_level": "Amber",
+                                     "event_id": "EV-OFFSET"}], "PZ-02": []}
+        return gen
+
+
+_TARP = {t: TarpTemplate(t) for t in ASSET_TYPE_INFO}
+
+
+def get_tarp_template(asset_type: str) -> FakeTemplate:
+    return _TARP[asset_type]
+
+
 # --------------------------------------------------------------------------- model library
 LIBRARY = [
     LibraryEntry(library_id="fake-crane", name="Tower crane", description="Test crane",

@@ -9,6 +9,11 @@ Before evaluating an asset it refits the stored models that are due (model store
 cadence per kind, see ``modelstore.store.REFIT_DAYS``); a refit changes the active-models token
 and so invalidates the persisted results, which the evaluation then recomputes.
 
+Each cycle also opens live escalations for new TARP crossings (readings after each
+instrument's watermark) and runs the escalation deadline check (``escalation.engine.tick``):
+live escalations past their deadline move to the next role of the escalation chain. Historical
+(replayed) escalations are never escalated.
+
 Results are recomputed only when an asset's data version or its active models changed (writes
 and refits invalidate the cached analyses), so a quiet system costs almost nothing per cycle.
 """
@@ -55,6 +60,18 @@ class Evaluator:
         with session_scope() as session:
             ids = sorted(assets_repo.ids(session))
         summary: dict = {"at": datetime.now(UTC).isoformat(), "assets": {}, "new": {}}
+        from ..escalation import engine as escalation
+
+        for aid in ids:               # live TARP crossings, then escalation deadlines
+            opened = escalation.process_live_safe(aid)
+            if opened:
+                summary.setdefault("escalations_opened", {})[aid] = opened
+        try:
+            escalated = escalation.tick()
+            if escalated:
+                summary["escalated"] = escalated
+        except Exception:
+            log.exception("escalation deadline check failed")
         for aid in ids:
             if self._stop.is_set():
                 break

@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react';
 import { ApiError, errorMessage } from '../../api/client';
 import { useAckAlert, useAlerts } from '../../api/hooks/analytics';
-import type { AlertEpisode, AlertSource } from '../../api/types';
+import { useExportFieldReport } from '../../api/hooks/twin';
+import type { AlertAck, AlertEpisode, AlertSource, FieldCause } from '../../api/types';
+import { FIELD_CAUSES, fieldCauseText } from './fieldCause';
 import { readAckName, saveAckName } from './ackName';
 import { DEFAULT_FILTER, filterEpisodes, type AlertFilter } from './alertFilter';
 import { Dialog } from '../../components/Dialog';
@@ -41,6 +43,8 @@ export function AlertsView({
   const [filter, setFilter] = useState<AlertFilter>(DEFAULT_FILTER);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [acking, setAcking] = useState<AlertEpisode | null>(null);
+  const [verifying, setVerifying] = useState(false);
+  const exportReport = useExportFieldReport(assetId);
 
   const episodes = useMemo(
     () => filterEpisodes(alerts.data?.episodes ?? [], filter),
@@ -68,6 +72,19 @@ export function AlertsView({
         <span className="muted small" role="status">
           {all.length} episodes · {active} active · {unacked} not acknowledged
         </span>
+        <button
+          type="button"
+          className="btn btn-sm"
+          disabled={exportReport.isPending}
+          onClick={() =>
+            exportReport.mutate(undefined, {
+              onError: (err) => toast.error(`Export failed: ${errorMessage(err)}`),
+            })
+          }
+          title="Download both signals per instrument, open escalations and field-verified alerts (JSON)"
+        >
+          {exportReport.isPending ? 'Exporting…' : 'Export field report'}
+        </button>
         <span className="seg" role="group" aria-label="Level">
           {(['all', 'ALERT', 'WATCH'] as const).map((l) => (
             <button
@@ -176,19 +193,38 @@ export function AlertsView({
                   {verdictText(selected.verdict, selected.verdict_by, selected.verdict_at)}
                 </p>
               )}
+              {fieldCauseText(selected) && (
+                <p className="small field-check">{fieldCauseText(selected)}</p>
+              )}
               {selected.acknowledged ? (
-                <p className="small">
-                  ✓ Acknowledged{selected.acknowledged_by ? ` by ${selected.acknowledged_by}` : ''}
-                  {selected.acknowledged_at ? ` on ${fmtDateTime(selected.acknowledged_at)}` : ''}
-                  {selected.acknowledgement_note && (
-                    <span className="ack-note">“{selected.acknowledgement_note}”</span>
-                  )}
-                </p>
+                <>
+                  <p className="small">
+                    ✓ Acknowledged
+                    {selected.acknowledged_by ? ` by ${selected.acknowledged_by}` : ''}
+                    {selected.acknowledged_at ? ` on ${fmtDateTime(selected.acknowledged_at)}` : ''}
+                    {selected.acknowledgement_note && (
+                      <span className="ack-note">“{selected.acknowledgement_note}”</span>
+                    )}
+                  </p>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => {
+                      setVerifying(true);
+                      setAcking(selected);
+                    }}
+                  >
+                    Record field check…
+                  </button>
+                </>
               ) : (
                 <button
                   type="button"
                   className="btn btn-primary"
-                  onClick={() => setAcking(selected)}
+                  onClick={() => {
+                    setVerifying(false);
+                    setAcking(selected);
+                  }}
                 >
                   Acknowledge…
                 </button>
@@ -202,25 +238,45 @@ export function AlertsView({
           )}
         </aside>
       </div>
-      {acking && <AckDialog assetId={assetId} episode={acking} onClose={() => setAcking(null)} />}
+      {acking && (
+        <AckDialog
+          assetId={assetId}
+          episode={acking}
+          verify={verifying}
+          onClose={() => setAcking(null)}
+        />
+      )}
     </div>
   );
 }
 
-/** Acknowledge an episode (human in the loop): name required, optional note. */
+/**
+ * Acknowledge an episode (human in the loop): name required, optional note and an optional
+ * field verification (cause confirmed on site + inspection date). With `verify` the dialog
+ * records a field check on an already acknowledged episode and the cause is required.
+ */
 export function AckDialog({
   assetId,
   episode,
+  verify = false,
   onClose,
 }: {
   assetId: string;
   episode: AlertEpisode;
+  verify?: boolean;
   onClose: () => void;
 }) {
   const ack = useAckAlert(assetId);
   const [name, setName] = useState(readName);
   const [note, setNote] = useState('');
+  const [cause, setCause] = useState<FieldCause | ''>(episode.field_cause ?? '');
+  const [inspected, setInspected] = useState(() => new Date().toISOString().slice(0, 10));
   const [touched, setTouched] = useState(false);
+  const causeError = verify && !cause ? 'Choose what the inspection found' : null;
+  const dateError =
+    cause && (!/^\d{4}-\d{2}-\d{2}$/.test(inspected) || Date.parse(inspected) > Date.now())
+      ? 'Enter the inspection date (not in the future)'
+      : null;
   const nameError =
     name.trim().length === 0
       ? 'Enter your name'
@@ -232,13 +288,18 @@ export function AckDialog({
   const fieldErr = (f: string) => server?.fieldErrors.find((e) => e.field === f)?.message;
   const submit = () => {
     setTouched(true);
-    if (nameError || noteError) return;
+    if (nameError || noteError || causeError || dateError) return;
+    const body: AlertAck = { acknowledged_by: name.trim(), note };
+    if (cause) {
+      body.field_cause = cause;
+      body.inspected_at = `${inspected}T00:00:00Z`;
+    }
     ack.mutate(
-      { alertId: episode.id, body: { acknowledged_by: name.trim(), note } },
+      { alertId: episode.id, body },
       {
         onSuccess: () => {
           saveName(name.trim());
-          toast.success(`Acknowledged: ${episode.title}`);
+          toast.success(`${verify ? 'Field check recorded' : 'Acknowledged'}: ${episode.title}`);
           onClose();
         },
       },
@@ -246,7 +307,7 @@ export function AckDialog({
   };
   return (
     <Dialog
-      title="Acknowledge alert"
+      title={verify ? 'Record field check' : 'Acknowledge alert'}
       onClose={onClose}
       actions={
         <>
@@ -259,7 +320,7 @@ export function AckDialog({
             disabled={ack.isPending}
             onClick={submit}
           >
-            {ack.isPending ? 'Acknowledging…' : 'Acknowledge'}
+            {ack.isPending ? 'Saving…' : verify ? 'Record field check' : 'Acknowledge'}
           </button>
         </>
       }
@@ -305,6 +366,43 @@ export function AckDialog({
             {noteError || fieldErr('note') || ''}
           </span>
         </label>
+        <label className="field">
+          <span>Field verification{verify ? '' : ' (optional)'}</span>
+          <select
+            className="input"
+            value={cause}
+            onChange={(e) => setCause(e.target.value as FieldCause | '')}
+            aria-invalid={Boolean((touched && causeError) || fieldErr('field_cause'))}
+            aria-describedby="ack-cause-err"
+          >
+            <option value="">{verify ? 'Choose…' : 'Not inspected yet'}</option>
+            {FIELD_CAUSES.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.label}
+              </option>
+            ))}
+          </select>
+          <span id="ack-cause-err" className="field-error">
+            {(touched && causeError) || fieldErr('field_cause') || ''}
+          </span>
+        </label>
+        {cause && (
+          <label className="field">
+            <span>Inspection date</span>
+            <input
+              className="input"
+              type="date"
+              value={inspected}
+              max={new Date().toISOString().slice(0, 10)}
+              onChange={(e) => setInspected(e.target.value)}
+              aria-invalid={Boolean(touched && dateError)}
+              aria-describedby="ack-date-err"
+            />
+            <span id="ack-date-err" className="field-error">
+              {(touched && dateError) || ''}
+            </span>
+          </label>
+        )}
         {ack.isError && !server?.fieldErrors.length && (
           <p className="field-error" role="alert">
             {errorMessage(ack.error)}

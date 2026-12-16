@@ -70,6 +70,15 @@ class GeneratedAsset:
     # ground truth for the reduction layer, e.g. {"IP-01": {"shear_zone_depth_m": 12.5,
     # "bias_shift_surveys": [...], "rotation_deg": 1.5}, "VW-01": {"true_pressure": frame}}
     reduction_truth: dict[str, dict] = field(default_factory=dict)
+    # ---- v0.6 Phase 2: design envelopes and TARP (all optional)
+    # code -> dict shaped like schemas.DesignEnvelopeCreate
+    design_envelopes: dict[str, dict] = field(default_factory=dict)
+    # code -> dict shaped like schemas.TarpPlanCreate
+    tarp_plans: dict[str, dict] = field(default_factory=dict)
+    # code -> expected crossings of the TRUE (noise-free) signal:
+    #   [{"at": Timestamp, "from_level": str, "to_level": str, "event_id": str | None}]
+    # an empty list for an instrument with a plan means "must never leave the base level"
+    tarp_truth: dict[str, list[dict]] = field(default_factory=dict)
 
 
 @runtime_checkable

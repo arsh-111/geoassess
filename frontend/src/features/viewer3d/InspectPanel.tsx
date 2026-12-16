@@ -1,3 +1,5 @@
+import type { ZoneState } from '../../api/types';
+import { zoneText, zoneTone } from '../twin/zones';
 import { useWorkspace, type SectionAxis } from '../workspace/workspaceStore';
 
 const AXIS_LABEL: Record<SectionAxis, { name: string; keep: [string, string] }> = {
@@ -11,7 +13,15 @@ const AXIS_LABEL: Record<SectionAxis, { name: string; keep: [string, string] }> 
  * underground see-through, ground surface and vertical exaggeration. The panel re-renders
  * on slider drags (it is small); the 3D layers apply changes imperatively, one per frame.
  */
-export function InspectPanel({ extent }: { extent: Record<SectionAxis, [number, number]> }) {
+export function InspectPanel({
+  extent,
+  zones,
+}: {
+  extent: Record<SectionAxis, [number, number]>;
+  /** v0.7 zone states; undefined while loading or when the asset has none. */
+  zones?: ZoneState[];
+}) {
+  const showZones = useWorkspace((s) => s.showZones);
   const navMode = useWorkspace((s) => s.navMode);
   const section = useWorkspace((s) => s.section);
   const underground = useWorkspace((s) => s.underground);
@@ -114,6 +124,36 @@ export function InspectPanel({ extent }: { extent: Record<SectionAxis, [number, 
           )}
         </fieldset>
 
+        <fieldset>
+          <legend>Zones</legend>
+          <label className="inline-field">
+            <input
+              type="checkbox"
+              checked={showZones}
+              onChange={(e) => st.setShowZones(e.target.checked)}
+            />
+            Show zone states in 3D
+          </label>
+          {showZones && zones && (
+            <ul className="zone-list" aria-label="Zones">
+              {zones.map((z) => (
+                <li key={z.zone}>
+                  <button
+                    type="button"
+                    className={`btn btn-ghost zone-${zoneTone(z)}`}
+                    onClick={() => z.sensor_codes[0] && st.flyTo(z.sensor_codes[0])}
+                    title={`Fly to ${z.zone} (${z.sensor_codes.join(', ')})`}
+                  >
+                    <span>{zoneText(z)}</span>
+                    {z.max_abs_z !== null && z.max_abs_z !== undefined && (
+                      <span className="mono muted">{z.max_abs_z.toFixed(1)} σ</span>
+                    )}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </fieldset>
         <fieldset>
           <legend>Ground</legend>
           <label className="inline-field">

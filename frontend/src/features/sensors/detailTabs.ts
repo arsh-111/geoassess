@@ -1,6 +1,14 @@
 import type { TabDef } from '../../components/Tabs';
 
-export type DetailTab = 'overview' | 'rca' | 'analysis' | 'quality' | 'calibrations' | 'settings';
+export type DetailTab =
+  | 'overview'
+  | 'rca'
+  | 'analysis'
+  | 'design'
+  | 'whatif'
+  | 'quality'
+  | 'calibrations'
+  | 'settings';
 /** Sections of the Analysis tab (also reachable from legacy ?tab=lag|hysteresis|forecast). */
 export type AnalysisSection = 'consensus' | 'lag' | 'hysteresis' | 'forecast';
 
@@ -8,6 +16,8 @@ export const DETAIL_TABS: TabDef<DetailTab>[] = [
   { id: 'overview', label: 'Overview' },
   { id: 'rca', label: 'Root cause' },
   { id: 'analysis', label: 'Analysis' },
+  { id: 'design', label: 'Design / TARP' },
+  { id: 'whatif', label: 'What-if' },
   { id: 'quality', label: 'Data quality' },
   { id: 'calibrations', label: 'Calibrations' },
   { id: 'settings', label: 'Settings' },
@@ -48,7 +58,14 @@ export function resolveTab(
 export const MORE_TABS: TabDef<Exclude<DetailTab, 'overview'>>[] = [
   { id: 'rca', label: 'Root cause' },
   { id: 'analysis', label: 'Lag · hysteresis · forecast' },
+  { id: 'design', label: 'Design / TARP' },
+  { id: 'whatif', label: 'What-if' },
   { id: 'quality', label: 'Data quality' },
   { id: 'calibrations', label: 'Calibrations' },
   { id: 'settings', label: 'Settings' },
 ];
+
+/** What-if varies drivers, so it is offered on response instruments only. */
+export function moreTabsFor(role: string) {
+  return role === 'driver' ? MORE_TABS.filter((t) => t.id !== 'whatif') : MORE_TABS;
+}

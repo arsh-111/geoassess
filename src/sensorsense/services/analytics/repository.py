@@ -23,16 +23,21 @@ KEEP = object()
 
 
 def upsert_ack(session: Session, asset_id: str, alert_id: str, by: str, at: datetime,
-               note: str, verdict: str | None | object = KEEP) -> AlertAckRow:
+               note: str, verdict: str | None | object = KEEP,
+               field: tuple[str | None, datetime | None] | object = KEEP) -> AlertAckRow:
     """Insert or update an acknowledgement.
 
     - ``verdict`` given (a value or an explicit None that clears it): ``verdict_by = by`` and
       ``verdict_at = at``.
     - Not yet acknowledged: the acknowledgement (by, at, note) is taken from the call.
-    - Already acknowledged and a verdict is given: the existing acknowledgement (name, time,
-      note) is kept; a non-empty ``note`` is appended to the stored note as ``"<by>: <note>"``.
-    - Already acknowledged and no verdict: re-acknowledgement, (by, at, note) are replaced and
+    - Already acknowledged and a verdict or field verification is given: the existing
+      acknowledgement (name, time, note) is kept; a non-empty ``note`` is appended to the
+      stored note as ``"<by>: <note>"``.
+    - Already acknowledged, no verdict and no field verification: re-acknowledgement, (by,
+      at, note) are replaced and
       the stored verdict is kept.
+    - ``field`` given: ``(field_cause, inspected_at)`` of a field inspection replace the stored
+      ones (KEEP leaves them).
     """
     row = session.get(AlertAckRow, (asset_id, alert_id))
     has_verdict = verdict is not KEEP
@@ -40,13 +45,15 @@ def upsert_ack(session: Session, asset_id: str, alert_id: str, by: str, at: date
         row = AlertAckRow(asset_id=asset_id, alert_id=alert_id, acknowledged_by=by,
                           acknowledged_at=at, note=note)
         session.add(row)
-    elif not has_verdict:
+    elif not has_verdict and field is KEEP:
         row.acknowledged_by, row.acknowledged_at, row.note = by, at, note
     elif note.strip():
         line = f"{by}: {note.strip()}"
         row.note = f"{row.note}\n{line}" if (row.note or "").strip() else line
     if has_verdict:
         row.verdict, row.verdict_by, row.verdict_at = verdict, by, at
+    if field is not KEEP:
+        row.field_cause, row.inspected_at = field
     session.flush()
     return row
 

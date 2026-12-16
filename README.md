@@ -3,7 +3,7 @@
 <!-- TODO(ci-badge): add a CI status badge once the repository has a public home, e.g.
      [![CI](https://github.com/OWNER/sensorsense/actions/workflows/ci.yml/badge.svg)](…) -->
 
-**Version 0.5.0** · Geotechnical and structural monitoring for dams, open-pit mines, lake
+**Version 0.5.0 + v0.6/v0.7 features (branch `feat/v0.7-digital-twin`, unreleased)** · Geotechnical and structural monitoring for dams, open-pit mines, lake
 embankments, metro stations and airports.
 
 SensorSense answers the questions a monitoring engineer asks every day: *is this asset behaving as
@@ -24,8 +24,8 @@ For the full description (problem, features, architecture, API surface, technolo
 | Demo data | 2 years hourly per asset, 6–7 injected events each (structural incidents, instrument and telemetry faults, and one environmental extreme that must not be flagged) |
 | Backend | Python 3.11/3.12, FastAPI, SQLAlchemy 2.0 + Alembic, pandas / NumPy / SciPy / scikit-learn / LightGBM |
 | Frontend | React 18 + TypeScript, CesiumJS 1.124 via Resium, TanStack Query, Zustand, D3 |
-| API | 35 operations under `/api/v1`, contract-first (`contracts/openapi.json`), RFC 7807 errors |
-| Tests | 409 Python tests pass (+1 known xfail), 123 frontend tests |
+| API | 54 operations under `/api/v1`, contract-first (`contracts/openapi.json`), RFC 7807 errors |
+| Tests | 606 Python tests pass (+1 known xfail), 147 frontend tests |
 
 ## Headline results
 
@@ -98,6 +98,57 @@ works.
 5. **View tools** has section planes, the underground view, vertical exaggeration and camera
    presets.
 
+## Real data, TARP and the digital twin (v0.6–v0.7)
+
+**Import real monitoring data.** Nothing is downloaded by the app: fetch the file yourself, then
+
+```bash
+# USGS NWIS instantaneous values, RDB format, e.g. from
+# https://waterservices.usgs.gov/nwis/iv/?format=rdb&sites=<site>&parameterCd=62614,00045,72019&period=P365D
+PYTHONPATH=src python -m sensorsense.ingest usgs site.rdb --name "Reservoir X" --type dam --dry-run
+# any wide CSV (e.g. an SHM export) with a JSON channel map
+PYTHONPATH=src python -m sensorsense.ingest csv shm.csv --map channels.json --name "Bridge Y" --type metro_station
+```
+
+USGS parameters map to instrument kinds: reservoir/stream level (62614, 62615, 00062, 00065) to
+water level in m, precipitation (00045) to a rain gauge in mm, air temperature (00020, 00021),
+and groundwater (72019, 62610, 62611) to a standpipe. Readings are resampled to hourly, time zones
+converted to UTC, provisional values counted in the instrument notes. The import is all-or-nothing.
+Imported assets are marked `data_origin: "external"` with a `source_ref`. The API and the UI show an
+**External data** or **Synthetic** badge, and the 5 demo assets are unchanged.
+
+**TARP and field verification.** Each instrument has design-level triggers (Green / Amber / Red /
+Black, with rate-of-change and persistence rules and a per-instrument calibration). They are shown
+next to the statistical status and never merged with it. The escalation engine opens escalations
+and writes an append-only audit log. On any alert, **Record field check…** stores what the
+inspection found (structural / environmental / instrument / telemetry / unknown) and the inspection
+date. **Export field report** downloads one JSON report per asset: statuses, open escalations,
+field checks, a count of causes and the audit trail.
+
+**Adaptive shift detection.** Each response instrument has a CUSUM on its baseline residual. Its
+scale comes from a rolling 180-day window that looks only at the past, with a 30-day guard. It
+restarts when excavation ends and reports how many same-zone sensors are also shifting. It is a
+separate signal ("Shift evidence"), not part of the status. Results are in
+[`eval/adaptive_report.md`](eval/adaptive_report.md) (`python -m sensorsense.validation_adaptive`;
+H was chosen on seed 7 only):
+
+| Seed | Health check: detected / median delay / false alarms per sensor-year | Adaptive CUSUM |
+|---|---|---|
+| 7 (dev) | 26/35 · 17 d · 1.72 | 26/35 · 23 d · 0.71 |
+| 11 (held out) | 29/35 · 16 d · 1.99 | 25/35 · 21 d · 0.64 |
+| 23 (held out) | 28/35 · 12 d · 1.71 | 26/35 · 18 d · 0.62 |
+
+So the shift detector is **not earlier**: it flags about 5–7 days later, but with about a third of
+the false alarms.
+
+**What-if and zones.** `POST /assets/{id}/sensors/{code}/what-if` changes one or more drivers:
+add, multiply or set a value, optionally ramped in. It returns the predicted trajectory under the
+same load model that judges health, a split-conformal interval for each horizon, the peak TARP
+level and caveats, for example when a driver goes outside its recorded range. Nothing is stored.
+`GET /assets/{id}/zones` summarises each zone: both signals, the worst |z| and the shifting
+sensors. In the UI this is the **What-if** tab on a response sensor, plus a **Zones** toggle and
+fly-to list in the 3D view tools.
+
 ## MCP server
 
 ```bash
@@ -110,15 +161,17 @@ Tools:
 - per sensor: `health_check`, `root_cause_analysis`, `analyze_lag`, `detect_changepoints`,
   `analyze_hysteresis`, `forecast`, `check_data_quality`, `analysis_synthesis`;
 - asset-wide: `alert_history`, `behaviour_assessment`;
+- digital twin: `tarp_status`, `zone_states`, `what_if`, `field_report`;
 - knowledge: `research`, `search_knowledge`.
 
 ## Develop and validate
 
 ```bash
 pip install -r requirements-dev.txt
-ruff check . && pytest tests                         # 409 passed, 1 xfailed
-cd frontend && npm test -- --run                     # 123 passed
+ruff check . && pytest tests                         # 606 passed, 1 xfailed
+cd frontend && npm test -- --run                     # 147 passed
 PYTHONPATH=src python -m sensorsense.validation      # writes eval/analytics_report.md
+PYTHONPATH=src python -m sensorsense.validation_adaptive  # writes eval/adaptive_report.md
 python scripts/export_contract.py --check            # contract is up to date
 ```
 
@@ -138,6 +191,16 @@ requests) and `.claude/skills/`.
 - **Some lag estimates are wrong or abstain.** For example, the soil-moisture vs temperature lag is
   confounded by rainfall cooling. The per-asset lag accuracy is in the report.
 - **Conformal coverage is empirical, not guaranteed, on time series.** It is 0.88–0.91 here.
+- **No real data ships with the repo.** The USGS test fixture is a format sample with illustrative
+  values. Imported assets reuse their asset type's template 3D model, have no ground truth, and are
+  not part of any validation number.
+- **TARP crossings are often late.** With each plan's persistence rule, a design-level crossing is
+  within ±1 day of the true crossing in only about half the cases (for example dam 7–10 of 15,
+  airport 1–4 of 8; see the "Design TARP totals" table in the analytics report). Persistence trades
+  timeliness for few spurious triggers (0–0.5 per sensor-year).
+- **What-if is the health baseline extrapolated.** Temperature enters only through seasonal terms,
+  so changing it has no effect (a caveat says so). Drivers outside their recorded range are
+  extrapolation.
 - **Real-site use needs per-instrument calibration** against the site's design criteria. Statistical
   checks assist engineers and do not replace them.
 

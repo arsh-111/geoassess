@@ -29,6 +29,7 @@ from ...modelstore import jobs as model_jobs
 from ...modelstore import registry as model_registry
 from ...modelstore import store as model_store_mod
 from ..assets import service as assets
+from ..audit import service as audit
 from ..common.errors import Invalid, NotFound, Unavailable
 from ..sensors import service as sensors
 from . import ml, replay_cache
@@ -159,7 +160,8 @@ def _row(ad: AssetData, code: str) -> dict:
         z = a.get("residual_z_30d")
         return {"code": code, "kind": ad.spec(code).kind, "status": a["status"],
                 "reasons": list(a["reasons"]),
-                "residual_z_30d": None if z is None or not np.isfinite(z) else float(z)}
+                "residual_z_30d": None if z is None or not np.isfinite(z) else float(z),
+                "early_warning": bool((a.get("early_warning") or {}).get("alarm"))}
     except Exception as exc:  # one bad instrument must not break the asset view
         log.exception("health of %s/%s failed", ad.asset_id, code)
         return {"code": code, "kind": ad.spec(code).kind, "status": "UNKNOWN",
@@ -251,7 +253,25 @@ def health_of(asset_id: str, code: str) -> s.Health:
     c = _code(ad, code)
     a = jsonable(dict(_call(health.assess, ad, c)))
     a.pop("sensor_id", None)
+    # two independent signals, never merged (tarp-escalation skill): the statistical one is
+    # the residual / changepoint status, the design one the TARP level and envelope position
+    a["statistical_signal"] = a.get("status")
+    a["design_signal"] = _design_signal(ad, c)
     return s.Health(**a)
+
+
+def _design_signal(ad: AssetData, code: str) -> s.TarpStatus | None:
+    from ..escalation import design
+    from ..escalation import service as escalation
+
+    try:
+        return escalation.design_signal(ad, code,
+                                        max_crossings=design.MAX_CROSSINGS_IN_HEALTH)
+    except NotFound:
+        raise
+    except Exception:  # the design signal must not break the statistical one
+        log.exception("design signal of %s/%s failed", ad.asset_id, code)
+        return None
 
 
 def quality_of(asset_id: str, code: str, days: int = 60) -> s.QualityReport:
@@ -472,7 +492,8 @@ def _episodes(ad: AssetData) -> list[dict]:
         for e in r or []:
             e = jsonable({k: v for k, v in ml.as_dict(e).items() if k in ALERT_FIELDS})
             for k in ("acknowledged", "acknowledged_by", "acknowledged_at",
-                      "acknowledgement_note", "verdict", "verdict_by", "verdict_at"):
+                      "acknowledgement_note", "verdict", "verdict_by", "verdict_at",
+                      "field_cause", "inspected_at"):
                 e.pop(k, None)
             out.append(s.AlertEpisode.model_validate(e).model_dump())
         return sorted(out, key=lambda e: (e["start"], e["id"]))
@@ -483,7 +504,7 @@ def _episodes(ad: AssetData) -> list[dict]:
 def _with_acks(asset_id: str, episodes: list[dict]) -> list[s.AlertEpisode]:
     with session_scope() as session:
         acks = {k: (a.acknowledged_by, a.acknowledged_at, a.note, a.verdict, a.verdict_by,
-                    a.verdict_at)
+                    a.verdict_at, a.field_cause, a.inspected_at)
                 for k, a in repo.acks(session, asset_id).items()}
     out = []
     for e in episodes:
@@ -492,7 +513,8 @@ def _with_acks(asset_id: str, episodes: list[dict]) -> list[s.AlertEpisode]:
             e = {**e, "acknowledged": True, "acknowledged_by": a[0],
                  "acknowledged_at": _dt(a[1]), "acknowledgement_note": a[2] or None,
                  "verdict": a[3], "verdict_by": a[4],
-                 "verdict_at": _dt(a[5]) if a[5] is not None else None}
+                 "verdict_at": _dt(a[5]) if a[5] is not None else None,
+                 "field_cause": a[6], "inspected_at": _dt(a[7]) if a[7] is not None else None}
         out.append(s.AlertEpisode(**e))
     return out
 
@@ -534,13 +556,42 @@ def acknowledge_alert(asset_id: str, alert_id: str, body: s.AlertAck) -> s.Alert
         raise NotFound(f"alert '{alert_id}' not found on asset '{asset_id}'")
     with session_scope() as session:
         assets.get_or_404(session, asset_id)
+        prev = repo.acks(session, asset_id).get(alert_id)
+        before = None if prev is None else _ack_state(prev)
         # an omitted verdict keeps the stored one; an explicit value (or null) replaces it and
         # records verdict_by/verdict_at. A verdict on an already-acknowledged episode keeps the
         # acknowledgement's name, time and note (the body's note is appended, see repo).
         verdict = body.verdict if "verdict" in body.model_fields_set else repo.KEEP
-        repo.upsert_ack(session, asset_id, alert_id, body.acknowledged_by.strip(),
-                        datetime.now(UTC), body.note, verdict)
+        now = datetime.now(UTC)
+        # field verification: an omitted field_cause keeps the stored one (like verdict)
+        field = repo.KEEP
+        if "field_cause" in body.model_fields_set:
+            field = (body.field_cause,
+                     None if body.field_cause is None else (body.inspected_at or now))
+        row = repo.upsert_ack(session, asset_id, alert_id, body.acknowledged_by.strip(),
+                              now, body.note, verdict, field)
+        after = _ack_state(row)
+        actor = body.acknowledged_by.strip()
+        if prev is None or (verdict is repo.KEEP and field is repo.KEEP):
+            audit.record(session, action="alert.ack", entity_type="alert", entity_id=alert_id,
+                         asset_id=asset_id, actor=actor, before=before, after=after,
+                         note=body.note or "")
+        if verdict is not repo.KEEP:
+            audit.record(session, action="alert.verdict", entity_type="alert",
+                         entity_id=alert_id, asset_id=asset_id, actor=actor, before=before,
+                         after=after, note=body.note or "")
+        if field is not repo.KEEP:
+            audit.record(session, action="alert.field_verification", entity_type="alert",
+                         entity_id=alert_id, asset_id=asset_id, actor=actor, before=before,
+                         after=after, note=body.note or "")
     return _with_acks(asset_id, [episode])[0]
+
+
+def _ack_state(row) -> dict:
+    return {"acknowledged_by": row.acknowledged_by, "acknowledged_at": row.acknowledged_at,
+            "note": row.note, "verdict": row.verdict, "verdict_by": row.verdict_by,
+            "verdict_at": row.verdict_at, "field_cause": row.field_cause,
+            "inspected_at": row.inspected_at}
 
 
 # --------------------------------------------------------------------------- self-alerting
@@ -699,3 +750,91 @@ def store_code(asset_id: str) -> str:
 
 model_jobs.set_runner(refit_models)
 model_store_mod.set_on_due(_queue_due_refit)
+
+
+# --------------------------------------------------------------------------- digital twin (v0.7)
+_STATUS_RANK = {"OK": 0, "UNKNOWN": 1, "WATCH": 2, "ALERT": 3}
+
+
+def what_if(asset_id: str, code: str, body: s.WhatIfRequest) -> s.WhatIfResult:
+    """Predicted response of one instrument under adjusted drivers (analytics.whatif)."""
+    from ...analytics import tarp, whatif
+    from ..escalation import service as escalation
+
+    ad = load(asset_id)
+    c = _code(ad, code, response_only=True)
+    plan = escalation.plan_of(asset_id, c)
+    start = None
+    if body.start is not None:
+        start = pd.Timestamp(body.start)
+        start = start.tz_convert("UTC").tz_localize(None) if start.tzinfo else start
+    r = _run(whatif.simulate, ad, c, [a.model_dump() for a in body.adjustments], body.days,
+             start, plan, tarp.evaluate_tarp)
+    return s.WhatIfResult(**jsonable(r))
+
+
+def zone_summary(asset_id: str) -> s.ZoneSummary:
+    """Per zone: worst statistical status, highest TARP level, largest residual departure and
+    the instruments with an adaptive early-warning alarm (response instruments only)."""
+    rows = status_by_code(asset_id)
+    ad = load(asset_id)
+    groups: dict[str, list[str]] = {}
+    for c in ad.list_codes(include_drivers=False):
+        groups.setdefault(ad.spec(c).zone or "unzoned", []).append(c)
+    zones = []
+    for zone, codes in sorted(groups.items()):
+        pos = np.array([ad.spec(c).position for c in codes], dtype=float)
+        statuses = [rows.get(c, {}).get("status", "UNKNOWN") for c in codes]
+        zs = [abs(z) for c in codes
+              if (z := rows.get(c, {}).get("residual_z_30d")) is not None]
+        design = [d for c in codes if (d := _design_signal(ad, c)) is not None
+                  and d.rank is not None]
+        top = max(design, key=lambda d: d.rank, default=None)
+        zones.append(s.ZoneState(
+            zone=zone, sensor_codes=codes,
+            centroid=s.LocalPosition(east=float(pos[:, 0].mean()),
+                                     north=float(pos[:, 1].mean()), up=float(pos[:, 2].mean())),
+            statistical_signal=max(statuses, key=_STATUS_RANK.__getitem__),
+            design_level=None if top is None else top.level,
+            design_rank=None if top is None else top.rank,
+            max_abs_z=round(max(zs), 2) if zs else None,
+            early_warning=[c for c in codes if rows.get(c, {}).get("early_warning")]))
+    return s.ZoneSummary(asset_id=asset_id, zones=zones)
+
+
+def field_report(asset_id: str) -> s.FieldReport:
+    """Exportable status and audit summary (both signals, open escalations, verifications)."""
+    from ..escalation import service as escalation
+
+    rows = status_by_code(asset_id)
+    ad = load(asset_id)
+    with session_scope() as session:
+        a = assets.get_or_404(session, asset_id)
+        name, origin, ref = a.name, a.data_origin or "synthetic", a.source_ref or ""
+    sensors_out = []
+    for c in ad.list_codes():
+        sp = ad.spec(c)
+        d = _design_signal(ad, c) if sp.role != "driver" else None
+        sensors_out.append(s.FieldReportSensor(
+            code=c, zone=sp.zone, role=sp.role,
+            statistical_signal=rows.get(c, {}).get("status", "UNKNOWN"),
+            design_level=None if d is None else d.level,
+            design_rank=None if d is None else d.rank,
+            early_warning=bool(rows.get(c, {}).get("early_warning"))))
+    open_esc = [e for e in escalation.list_escalations(asset_id) if e.status != "closed"]
+    verifications, counts = [], {}
+    for e in _with_acks(asset_id, _episodes(ad)):
+        if not e.acknowledged:
+            continue
+        verifications.append(s.FieldVerification(
+            alert_id=e.id, sensor_code=e.sensor_code, source=e.source, level=e.level,
+            start=e.start, title=e.title, verdict=e.verdict, field_cause=e.field_cause,
+            inspected_at=e.inspected_at, acknowledged_by=e.acknowledged_by,
+            note=e.acknowledgement_note or ""))
+        if e.field_cause:
+            counts[e.field_cause] = counts.get(e.field_cause, 0) + 1
+    return s.FieldReport(asset_id=asset_id, asset_name=name, generated_at=datetime.now(UTC),
+                         data_origin=origin, source_ref=ref, sensors=sensors_out,
+                         open_escalations=open_esc, verifications=verifications,
+                         cause_counts=counts,
+                         audit_events=audit.list_events(asset_id, limit=1).total)

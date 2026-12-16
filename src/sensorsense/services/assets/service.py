@@ -259,7 +259,8 @@ def _summary_fields(a: Asset, sensor_count: int) -> dict:
             "location": s.GeoPoint(longitude=a.lon, latitude=a.lat, height=a.height),
             "description": a.description, "sensor_count": sensor_count,
             "status_counts": counts, "overall_status": overall,
-            "updated_at": _aware(a.updated_at)}
+            "updated_at": _aware(a.updated_at),
+            "data_origin": a.data_origin or "synthetic", "source_ref": a.source_ref or ""}
 
 
 def list_assets(asset_type: str | None = None, q: str | None = None) -> s.AssetPage:
@@ -404,7 +405,8 @@ def create_asset(body: s.AssetCreate, asset_id: str | None = None,
                       height=origin[2], datum_level=float(gen.datum_level),
                       description=body.description or gen.description or
                       ASSET_TYPE_INFO[body.type]["description"],
-                      seed=seed, extent=_extent(model), data_version=1)
+                      seed=seed, extent=_extent(model), data_version=1,
+                      data_origin="synthetic" if body.with_demo_data else "external")
         repo.add(session, asset)
         repo.set_model(session, aid, model)
         n_readings = 0
@@ -422,6 +424,15 @@ def create_asset(body: s.AssetCreate, asset_id: str | None = None,
                 for e in gen.events])
     # an id reused after a deletion starts with an empty model registry
     model_registry.on_asset_created(aid, before=asset.created_at)
+    if body.with_demo_data:          # v0.6 design envelopes / TARP plans of the scenario
+        from ..escalation import service as escalation
+
+        try:
+            seeded = escalation.seed_from_generated(aid, gen)
+            if seeded["plans"] or seeded["envelopes"]:
+                log.info("seeded design data of %s: %s", aid, seeded)
+        except Exception:
+            log.exception("seeding the design data of %s failed", aid)
     log.info("created asset %s (%s): generate %.1fs, %d readings, total %.1fs", aid,
              body.type, t_gen, n_readings, time.perf_counter() - t0)
     return get_asset(aid) if detail else aid
@@ -453,6 +464,7 @@ def delete_asset(asset_id: str) -> None:
         a = get_or_404(session, asset_id)
         repo.delete(session, a)
         repo.delete_meta_prefix(session, f"cache:{asset_id}:")
+        repo.delete_meta_prefix(session, f"tarp_wm:{asset_id}:")
     from ..sensors import service as sensors
 
     sensors.forget(asset_id)

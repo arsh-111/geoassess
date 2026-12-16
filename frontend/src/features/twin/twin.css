@@ -1,0 +1,66 @@
+.whatif {
+  display: grid;
+  gap: 12px;
+}
+.whatif-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 8px 12px;
+  align-items: end;
+}
+.whatif-form .inline-field {
+  grid-column: 1 / -1;
+}
+.whatif-result {
+  display: grid;
+  gap: 8px;
+}
+.whatif-headline {
+  margin: 0;
+}
+.whatif-flags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+  margin: 0;
+}
+.whatif-warn {
+  color: var(--status-warning-text, #8a5a00);
+  font-weight: 600;
+}
+.whatif-caveats {
+  margin: 0;
+  padding-left: 18px;
+  color: var(--text-secondary);
+}
+.zone-list {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.zone-list button {
+  width: 100%;
+  justify-content: space-between;
+  text-align: left;
+}
+.origin-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+.origin-badge.is-external {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.field-check {
+  margin: 4px 0;
+}

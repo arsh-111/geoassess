@@ -22,6 +22,8 @@ import {
   TimeDomainContext,
   TimeSeriesChart,
   TrackRecordCard,
+  TarpTimeline,
+  interpolateEnvelope,
   fmtDate,
   PROJECTION_LABEL,
   PROJECTION_NOTE,
@@ -37,6 +39,8 @@ import {
   seedCalibrations,
   seedManualReadings,
 } from '../../mocks/reductionFixtures';
+import { seedTarp, DEFAULT_LEVELS } from '../../mocks/tarpFixtures';
+import { SignalBadges } from '../../components/SignalBadges';
 import { knownChanges, manualMarkers } from '../reduction/knownChanges';
 import { readingChartProps } from '../analytics/charts';
 import { lagRows } from '../analytics/synthesisView';
@@ -132,6 +136,25 @@ export function ComponentCatalogue() {
   const syn = useMemo(() => buildSynthesis(sensor), [sensor]);
   const alerts = useMemo(() => buildAlerts(asset.detail.id, asset.sensors), [asset]);
   const beh = useMemo(() => buildBehaviour(asset.detail.id, asset.sensors), [asset]);
+  const tarp = useMemo(() => {
+    const seeded = seedTarp(asset.detail.id, asset.sensors, true);
+    const pz02 = asset.sensors.find((s) => s.code === 'PZ-02')!;
+    const series = readingsSeries(asset, pz02);
+    const env = seeded.envelopes.get('PZ-02')!;
+    return {
+      series,
+      band: interpolateEnvelope(
+        env.points,
+        series.timestamps.map((t) => Date.parse(t)),
+        'time',
+      ),
+      crossings: seeded.crossings.get('PZ-02') ?? [],
+      crossings3: seeded.crossings.get('PZ-03') ?? [],
+      escalations: seeded.escalations
+        .filter((e) => e.sensor_code === 'PZ-02')
+        .map((e) => ({ ...e, at: e.triggered_at })),
+    };
+  }, [asset]);
   const time = useDemoTimeDomain(beh.mspc.timestamps);
   const [selSensor, setSelSensor] = useState<string | null>(sensor.code);
   const [selTime, setSelTime] = useState<string | null>(null);
@@ -556,6 +579,78 @@ export function ComponentCatalogue() {
               }}
             />
           )}
+        </Section>
+
+        <Section
+          id="tarp"
+          name="TarpTimeline + SignalBadges"
+          use="Design signal of one instrument: TARP level band, crossings with their trigger, escalations, reading vs design envelope. Badges: statistical and design side by side, never merged."
+        >
+          <p>
+            <SignalBadges
+              status="OK"
+              design={{
+                sensor_code: 'PZ-02',
+                level: 'Amber',
+                rank: 1,
+                levels: DEFAULT_LEVELS,
+                envelope: 'above',
+                crossings: [],
+              }}
+            />{' '}
+            <SignalBadges
+              status="ALERT"
+              design={{
+                sensor_code: 'PZ-03',
+                level: 'Red',
+                rank: 2,
+                levels: DEFAULT_LEVELS,
+                envelope: 'none',
+                crossings: [],
+              }}
+            />{' '}
+            <SignalBadges
+              status="WATCH"
+              design={{
+                sensor_code: 'X',
+                level: 'Black',
+                rank: 3,
+                levels: DEFAULT_LEVELS,
+                envelope: 'none',
+                crossings: [],
+              }}
+            />{' '}
+            <SignalBadges
+              status="OK"
+              design={{
+                sensor_code: 'X',
+                level: 'Green',
+                rank: 0,
+                levels: DEFAULT_LEVELS,
+                envelope: 'none',
+                crossings: [],
+              }}
+            />{' '}
+            <SignalBadges status="UNKNOWN" design={null} />
+          </p>
+          <TarpTimeline
+            title="PZ-02: statistical OK, design Amber"
+            timestamps={tarp.series.timestamps}
+            values={tarp.series.values}
+            unit={tarp.series.unit}
+            envelope={tarp.band}
+            levels={DEFAULT_LEVELS}
+            crossings={tarp.crossings}
+            escalations={tarp.escalations}
+            onSelectTime={(iso) => setLastEvent(`TARP marker ${fmtDate(iso)}`)}
+          />
+          <TarpTimeline
+            title="PZ-03: levels only (crossing with a data-quality caveat), no envelope"
+            timestamps={[]}
+            values={[]}
+            levels={DEFAULT_LEVELS}
+            crossings={tarp.crossings3}
+          />
         </Section>
 
         <Section

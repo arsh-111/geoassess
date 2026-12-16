@@ -1744,3 +1744,120 @@ test_accessor_integration}.py (new), tests/ml/{conftest,test_explain,test_ground
   All 5 assets return 200 for status; dam behaviour, PZ-03 synthesis (27.7 s cold), VW-01 reduced
   readings, IP-01 profile and calibrations all return 200; no errors in the server log. ruff clean,
   contract up to date, and contract + reduction + scenario + model_library tests: 184 passed.
+## 2026-12-01 | backend-engineer | started: v0.6 Phase 2 (backend: envelopes, TARP, escalation, notifiers, audit)
+- Migration 0008, services/escalation/, notify/, audit hooks, Health.statistical_signal/design_signal, seeding of
+  scenario design_envelopes/tarp_plans with historical replay. Uses analytics/tarp.py when ml-engineer publishes it;
+  a local fallback evaluator in services/escalation/ until then.
+
+## 2026-12-01 ml-engineer - started: v0.6 Phase 2 TARP (ML part)
+Building `analytics/tarp.py` (envelope + TARP evaluation, design signal, RCA evidence line), TARP validation in
+`validation.py` + report section, tests in tests/ml. Interface-ready entry follows shortly.
+
+## 2026-12-01 ml-engineer - interface-ready: analytics/tarp.py (v0.6 Phase 2 design signal)
+Pure module `sensorsense.analytics.tarp` (no I/O). Inputs accept dicts or the contract models
+(`schemas.TarpPlanCreate`/`TarpPlan`, `schemas.DesignEnvelopeCreate`/`DesignEnvelope`).
+- `AssetData(..., tarp_plans={code: plan}, design_envelopes={code: envelope})` (new optional kwargs; also
+  settable as attributes `ad.tarp_plans` / `ad.design_envelopes` before first use). `from_generated` copies
+  `gen.tarp_plans` / `gen.design_envelopes`. Statistical analytics never read them (no fingerprint/refit change).
+- `tarp.design_signal(ad, code, plan=None, envelope=None) -> dict | None` : `schemas.TarpStatus` for
+  `Health.design_signal` (None when the sensor has neither plan nor envelope). Defaults to the accessor's plan/envelope.
+- `tarp.with_signals(health_dict, design) -> dict` : adds `statistical_signal` (= health["status"], untouched) and
+  `design_signal`. The two signals are never merged; `health.assess` is unchanged.
+- `tarp.tarp_status(ad, code, plan=None, envelope=None) -> dict | None` (TarpStatus; crossings carry
+  `at, from_level, to_level, trigger` text, `value`, `data_quality_caveat`). Crossings are timestamped at the
+  reading time -> use them to replay historical escalations (every crossing with to rank > from rank).
+- `tarp.evaluate_sensor(ad, code, plan=None, envelope=None) -> {"status", "timeline" (DataFrame value/rank/level),
+  "segments": [{start, end, level, rank}], "envelope" (DataFrame or None)}` for the TARP timeline viz.
+- `tarp.evaluate_tarp(plan, values: pd.Series, envelope=, load=, faults=, unit=, sensor_code=)` (pure series form),
+  `tarp.evaluate_envelope(envelope, x, value=None) -> {covered, expected, lower, upper, position, margin,
+  margin_upper, margin_lower, margin_frac, deviation}`, `tarp.envelope_series(envelope, values, load=None)`.
+- RCA: sensors with a plan get an evidence item `{"name": "design_tarp", "finding": "Design TARP Amber since ...",
+  "weights": {}}` (no score change). Memo key `("tarp", code)`: rebuild/version-bump the AssetData after a plan or
+  envelope edit (as for readings).
+
+## 2026-12-01 | scenario-engineer | interface-ready: v0.6 Phase 2 design envelopes, TARP plans, TARP truth
+`template.generate(...)` now fills `GeneratedAsset.design_envelopes`, `tarp_plans`, `tarp_truth` on all five assets
+(seed-deterministic; all existing readings/sensors/events/lags/reduction data/BIM byte-identical, hash-tested).
+- `design_envelopes[code]`: dict shaped like `schemas.DesignEnvelopeCreate` {basis, load_driver, points[{x, expected,
+  lower, upper}], source}. Time basis: daily points, x = pd.Timestamp (naive UTC). Load basis (dam PZ-01, PZ-04):
+  x = reservoir level in m (`load_driver` "water_level" = RL-01), 0.5 m steps. No extrapolation (outside = not covered).
+- `tarp_plans[code]`: dict shaped like `schemas.TarpPlanCreate`; levels Green(0)/Amber(1)/Red(2)[/Black(3)]; Green has
+  no triggers. Every Amber+ level has required_actions, responsible_role, response_time_h, escalation_chain.
+- `tarp_truth[code]`: list of {"at": pd.Timestamp, "from_level", "to_level", "event_id": str|None, "trigger": str,
+  "value": float}, in time order, escalations AND de-escalations. Empty list = the true signal never leaves Green.
+  `trigger`/`value` are extras (human-readable label, true value at `at`). event_id = structural incident behind it.
+- Instruments (affected -> incident; control = negative control, truth empty):
+  dam: PZ-03, PZ-04 (load env, stays Green: weak echo), SW-01 (down), IN-02, IP-01 (monthly surveys) -> EV-DRAIN;
+       SM-03, SW-02 (rate), PZ-06, GN-01 (rate, Black) -> EV-EROSION; controls PZ-01 (load env), CM-01.
+  mine: PZ-03, EXT-01, PR-01 (Black), PR-02 (Black), GN-01, IN-01 -> EV-SLOPE (all with rate triggers except PZ-03);
+       SP-01, SP-02, PZ-02 -> EV-DEWATER (PZ-03 also crosses in May via the pump failure: event_id EV-DEWATER);
+       control PR-03.
+  lake: PZ-05, IN-02 (rate), IN-01, GN-01 -> EV-SLOPE; SW-01, PZ-03, SP-01 -> EV-EROSION; control PZ-01.
+  metro_station: IN-01, SG-01 (envelope_margin) -> EV-OVERDIG; ST-01 (envelope + rate) -> both; SP-01 (rate), ST-02,
+       TM-01 -> EV-LEAK; controls IN-02, CV-01.
+  airport: PZ-02 (envelope_margin), ST-03, ST-04 (rate 14 d, Black) -> EV-SUBGRADE; controls ST-02, PZ-01.
+- Trigger semantics (reference implementation `sensorsense.scenario.tarp.evaluate_plan`, pure):
+  * evaluated at every reading time of the instrument (hourly; IP-01 at its survey times, persistence 0);
+  * value/reading: value >= / <= threshold. value/envelope_margin: margin = min(upper - v, v - lower) with linear
+    interpolation at t (time) or at the load driver value (load); trigger `margin <= threshold` (threshold negative =
+    "outside by at least |threshold|"); not covered -> False;
+  * rate: least-squares slope in units/day over readings with t-window <= t' <= t (both ends inclusive); only when the
+    window is fully covered (t - window >= first reading) and has >= 3 readings;
+  * persistence P hours: condition True at every reading since the start t_s of the current True run and t - t_s >= P
+    (P = 0: first True reading). Crossing `at` = the reading where this first holds;
+  * level = highest rank with any trigger persisted; escalation may skip levels (one crossing); de-escalation from L
+    only once no raw condition of any level >= L has been True for P_L hours (P_L = max persistence of L's triggers),
+    then to the current persisted level. A trigger that fires at the same reading as a higher one is reported as the
+    highest.
+- Recompute inputs: `get_template(t).tarp_inputs(seed)` -> {index, times, true, design, loads, design_loads}.
+- Storm control: on every asset the design case (same loads incl. the extreme storm/flood/heat wave, no incident)
+  never leaves Green (generation refuses otherwise); no truth crossing within [storm - 1 d, storm + 14 d]; checked on
+  seeds 1, 7, 11, 23, 42. Thresholds come from the physics (design case + engineering margin), not from analytics.
+
+## 2026-12-01 | frontend-engineer | started v0.6 Phase 2 (two-signal badges, TarpTimeline, escalations, TARP/envelope/audit viewers)
+- Resumed after a dropped connection; scope frontend/** only, MSW mocks first.
+
+## 2026-12-01 | scenario-engineer | done: v0.6 Phase 2 scenario part (design envelopes, TARP plans, TARP truth)
+Format and semantics as in my interface-ready entry above (unchanged since).
+| asset (seed 7) | plans | controls | truth crossings | rate triggers on | Black on | gen warm |
+|---|---|---|---|---|---|---|
+| dam | 11 | PZ-01 (load env), CM-01 | 15 (PZ-04 affected but stays Green) | SW-02, GN-01 | GN-01 | ~1.1 s |
+| mine | 10 | PR-03 | 30 (dewater + slope, incl. de-escalations) | EXT-01, PR-01..02, GN-01, IN-01, PR-03 | PR-01, PR-02 | ~1.1 s |
+| lake | 8 | PZ-01 | 14 | IN-02 | - | ~1.0 s |
+| metro_station | 8 | IN-02, CV-01 | 12 | ST-01, SP-01 | - | ~1.1 s |
+| airport | 5 | ST-02, PZ-01 | 8 | ST-03, ST-04, ST-02 | ST-03, ST-04 | ~0.8 s |
+- How the envelopes/thresholds are derived: `scenario/tarp_plans.py` docstring. Design case = the deterministic
+  response model on the asset's loads (extreme storm/flood/heat wave included) without incidents or noise. Time
+  envelope: 7-day centred mean of it at daily points, band = max(band_min, 1.1 x its largest deviation). Load envelope
+  (dam PZ-01, PZ-04 vs RL-01): linear head transfer fitted on year 1, band = max(band_min, 1.1 x largest residual).
+  Thresholds: beyond the design-case extreme by an engineering margin (rounded outward), or at the instrument's alert
+  level when that is beyond it, or "outside the envelope by >= m"; rates >= max(engineering rate, 1.5 x design max).
+  Generation raises if a plan leaves Green on the design case.
+- Truth = crossings of the true signal (design case + STRUCTURAL incidents only; faults/gaps excluded), separate
+  arrays and RNG stream (`TARP_SALT`): every pre-existing reading, sensor, event, lag, reduction field and BIM hash is
+  identical to the committed Phase 1 code (new snapshot `tests/scenario/snapshot_v06p1_seed7.json`, all fields).
+- Storm control on seeds 1, 7, 11, 23, 42: design case never leaves Green; no crossing in [storm - 1 d, storm + 14 d];
+  every crossing attributed to a structural event; controls empty.
+- Cross-check: ml's `analytics.tarp.evaluate_tarp` on my true signals reproduces every truth crossing exactly
+  (at/from/to) on all 5 assets, seed 7 (0 mismatches).
+- Notes: mine PZ-03 crosses Amber/Red in May from the pump failure (it acts through the drawdown load; event_id
+  EV-DEWATER although EV-DEWATER's expected_cause does not list PZ-03). Metro SG-01 Red is at 720 microstrain (strut
+  connection capacity) because the 600 alert level is inside the design thermal envelope once the overdig load is on;
+  with Red at 600 the heat wave would push it to Red. IP-01 is evaluated at its monthly survey times (Green -> Red
+  in one survey).
+- Checks: tests/scenario one suite at a time: test_tarp 36, test_templates 55, test_precursors 24,
+  test_reduction_data 15 passed; ruff clean; check_ownership OK. Not run: tests/ml, tests/backend (from_generated now
+  carries plans/envelopes into AssetData; owners' suites).
+- Files: src/sensorsense/scenario/{tarp,tarp_plans}.py (new), src/sensorsense/scenario/{engine,dam_reduction}.py,
+  src/sensorsense/scenario/templates/dam.py, tests/scenario/{test_tarp,snapshot_tool}.py,
+  tests/scenario/snapshot_v06p1_seed7.json (new), coordination/STATUS.md.
+
+## 2026-12-16 · integrator · v0.7 digital twin (branch feat/v0.7-digital-twin)
+- Merged wip/v0.6-phase2-partial (TARP/escalation/audit); STATUS.md conflict resolved by keeping both sides.
+- New: ingest/ (USGS RDB + wide CSV, all-or-nothing, data_origin external), migration 0009 (asset.data_origin,
+  source_ref; alert_ack.field_cause, inspected_at), analytics/adaptive.py (CUSUM shift signal, separate from status),
+  analytics/whatif.py, endpoints GET …/zones, GET …/field-report, POST …/sensors/{code}/what-if, MCP tools
+  tarp_status, zone_states, what_if, field_report; frontend What-if tab, field-check dialog, report export,
+  origin badge, 3D zone layer.
+- eval/adaptive_report.md: H=24 chosen on seed 7; adaptive is ~5-7 d later than the health check with ~1/3 of the FA.
+- Not done: Phases 3-10; prettier on 52 pre-existing files.

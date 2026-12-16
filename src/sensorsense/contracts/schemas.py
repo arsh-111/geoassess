@@ -111,6 +111,9 @@ class AssetUpdate(Model):
     location: GeoPoint | None = None
 
 
+DataOrigin = Literal["synthetic", "external"]
+
+
 class AssetSummary(Model):
     id: str = Field(pattern=ASSET_ID_PATTERN)
     name: str
@@ -121,6 +124,10 @@ class AssetSummary(Model):
     status_counts: StatusCounts
     overall_status: Status
     updated_at: datetime
+    # synthetic: generated benchmark history with ground truth; external: readings came from
+    # outside (ingested public data or a site's own instruments), no ground truth
+    data_origin: DataOrigin = "synthetic"
+    source_ref: str = ""                 # dataset citation of an ingested asset
 
 
 class Extent(Model):
@@ -406,12 +413,28 @@ class SensorStatusRow(Model):
     status: Status
     reasons: list[str]
     residual_z_30d: float | None
+    early_warning: bool = False          # adaptive CUSUM alarm (separate from status)
 
 
 class AssetStatus(Model):
     asset_id: str
     counts: StatusCounts
     sensors: list[SensorStatusRow]
+
+
+class AdaptiveSignal(Model):
+    """Adaptive early-detection signal (CUSUM on the residual with a regime-aware scale).
+    Separate from ``Health.status``; it never changes it."""
+
+    alarm: bool
+    since: datetime | None = None
+    direction: Literal["up", "down"] | None = None
+    cusum: float
+    threshold: float
+    sigma: float | None = None           # scale used today (engineering units)
+    sigma_ratio: float | None = None     # today's scale / the reference-year sigma
+    zone: str | None = None
+    zone_support: list[str] = []         # other instruments of the zone also in alarm
 
 
 class Health(Open):
@@ -423,6 +446,9 @@ class Health(Open):
     alert_level: float | None = None
     residual_z_30d: float | None = None
     residual_sigma: float | None = None
+    statistical_signal: Status | None = None      # same as status (explicit name, v0.6)
+    design_signal: TarpStatus | None = None       # TARP / envelope signal, independent
+    early_warning: AdaptiveSignal | None = None   # adaptive detection signal (v0.7)
 
 
 class QualityReport(Open):
@@ -596,6 +622,8 @@ class AlertEpisode(Model):
     verdict: AlertVerdict | None = None
     verdict_by: str | None = None        # who gave the verdict (may differ from acknowledged_by)
     verdict_at: datetime | None = None
+    field_cause: FieldCause | None = None    # cause confirmed by a field inspection
+    inspected_at: datetime | None = None     # when the inspection took place
 
 
 class EventMarker(Model):
@@ -617,12 +645,16 @@ class AlertTimeline(Model):
 
 
 AlertVerdict = Literal["confirmed", "false_alarm", "known_cause"]
+# ground truth from a field inspection: what actually caused the alert or finding
+FieldCause = Literal["structural", "environmental", "instrument", "telemetry", "unknown"]
 
 
 class AlertAck(Model):
     acknowledged_by: str = Field(min_length=1, max_length=80)
     note: str = Field("", max_length=500)
     verdict: AlertVerdict | None = None  # analyst's judgement; feeds the behaviour track record
+    field_cause: FieldCause | None = None  # field verification (omit to keep the stored one)
+    inspected_at: datetime | None = None   # default: now, when field_cause is given
 
 
 # =========================================================================== behaviour
@@ -787,6 +819,229 @@ class BehaviourAssessment(Open):
     track_record: TrackRecord | None = None
 
 
+# =========================================================================== design / TARP (v0.6)
+class EnvelopePoint(Model):
+    x: float | datetime                  # date (basis "time") or driver value (basis "load")
+    expected: float
+    lower: float
+    upper: float
+
+
+class DesignEnvelopeCreate(Model):
+    """Design-predicted behaviour of one instrument (e.g. from FEM output)."""
+
+    basis: Literal["time", "load"]
+    load_driver: DriverName | None = None    # required when basis == "load"
+    points: list[EnvelopePoint] = Field(min_length=2, max_length=10_000)
+    source: str = Field(min_length=1, max_length=300)   # e.g. "FEM run 2024-03, section B"
+
+
+class DesignEnvelope(DesignEnvelopeCreate):
+    id: str
+    sensor_code: str
+    imported_at: datetime
+    imported_by: str
+
+
+class TarpTrigger(Model):
+    kind: Literal["value", "rate"]
+    basis: Literal["reading", "envelope_margin"] = "reading"
+    operator: Literal[">=", "<="]
+    threshold: float                     # value: engineering units; rate: units per day
+    window_days: float | None = Field(None, gt=0)       # rate triggers
+    persistence_hours: float = Field(0, ge=0)
+
+
+class TarpLevelDef(Model):
+    name: str = Field(min_length=1, max_length=40)       # e.g. Green / Amber / Red / Black
+    rank: int = Field(ge=0)                              # 0 = normal; higher = more severe
+    triggers: list[TarpTrigger] = []                     # any trigger raises to this level
+    required_actions: list[str] = []
+    responsible_role: str = Field("", max_length=80)
+    response_time_h: float | None = Field(None, gt=0)
+    escalation_chain: list[str] = []                     # next roles if the deadline passes
+
+
+class TarpPlanCreate(Model):
+    levels: list[TarpLevelDef] = Field(min_length=1, max_length=10)
+    source: str = Field("", max_length=300)
+
+
+class TarpPlan(TarpPlanCreate):
+    sensor_code: str
+    version: int
+    updated_at: datetime
+    updated_by: str
+
+
+class TarpCrossing(Model):
+    at: datetime
+    from_level: str
+    to_level: str
+    trigger: str                         # human-readable trigger that fired
+    value: float | None = None
+    data_quality_caveat: bool = False
+
+
+class TarpStatus(Model):
+    sensor_code: str
+    level: str | None                    # None when no plan is defined
+    rank: int | None
+    since: datetime | None = None
+    envelope: Literal["inside", "above", "below", "not_covered", "none"] = "none"
+    envelope_margin: float | None = None # distance to the nearest bound (units; negative = outside)
+    crossings: list[TarpCrossing] = []
+    levels: list[str] = []               # ordered level names of the plan
+
+
+class EscalationAction(Model):
+    at: datetime
+    actor: str
+    kind: Literal["acknowledged", "action", "note", "escalated", "closed", "notified",
+                  "notify_failed"]
+    text: str = ""
+
+
+class Escalation(Model):
+    id: str
+    asset_id: str
+    sensor_code: str
+    level: str
+    triggered_at: datetime
+    required_actions: list[str]
+    assignee_role: str
+    deadline: datetime | None
+    status: Literal["open", "acknowledged", "actioned", "closed", "escalated"]
+    historical: bool = False             # replayed from past data; not escalated in real time
+    history: list[EscalationAction] = []
+
+
+class EscalationUpdate(Model):
+    actor: str = Field(min_length=1, max_length=80)
+    action: Literal["acknowledge", "record_action", "note", "close"]
+    text: str = Field("", max_length=2000)
+
+
+class AuditEvent(Model):
+    id: int
+    at: datetime
+    actor: str
+    action: str                          # e.g. "alert.ack", "tarp.update", "escalation.close"
+    entity_type: str
+    entity_id: str
+    before: dict[str, Any] | None = None
+    after: dict[str, Any] | None = None
+    note: str = ""
+
+
+class AuditPage(Model):
+    items: list[AuditEvent]
+    total: int
+
+
+# =========================================================================== field report (v0.7)
+class FieldReportSensor(Model):
+    code: str
+    zone: str
+    role: SensorRole
+    statistical_signal: Status
+    design_level: str | None = None
+    design_rank: int | None = None
+    early_warning: bool = False
+
+
+class FieldVerification(Model):
+    alert_id: str
+    sensor_code: str | None
+    source: AlertSource
+    level: Literal["WATCH", "ALERT"]
+    start: datetime
+    title: str
+    verdict: AlertVerdict | None = None
+    field_cause: FieldCause | None = None
+    inspected_at: datetime | None = None
+    acknowledged_by: str | None = None
+    note: str = ""
+
+
+class FieldReport(Model):
+    """Status and audit summary for export: both signals per instrument, open escalations and
+    every acknowledged / field-verified alert."""
+
+    asset_id: str
+    asset_name: str
+    generated_at: datetime
+    data_origin: DataOrigin
+    source_ref: str = ""
+    sensors: list[FieldReportSensor]
+    open_escalations: list[Escalation]
+    verifications: list[FieldVerification]
+    cause_counts: dict[str, int]         # field_cause -> number of verified alerts
+    audit_events: int
+
+
+# =========================================================================== zones (v0.7)
+class ZoneState(Model):
+    zone: str
+    sensor_codes: list[str]
+    centroid: LocalPosition
+    statistical_signal: Status           # worst instrument status in the zone
+    design_level: str | None = None      # highest TARP level in the zone
+    design_rank: int | None = None
+    max_abs_z: float | None = None       # largest |30-day residual| in sigma
+    early_warning: list[str] = []        # instruments with an adaptive alarm
+
+
+class ZoneSummary(Model):
+    asset_id: str
+    zones: list[ZoneState]
+
+
+# =========================================================================== what-if (v0.7)
+class DriverAdjustment(Model):
+    driver: DriverName
+    mode: Literal["offset", "scale", "set"]
+    value: float
+    ramp: bool = False                   # reach the change linearly over the window
+
+
+class WhatIfRequest(Model):
+    adjustments: list[DriverAdjustment] = Field(min_length=1, max_length=6)
+    days: int = Field(30, ge=1, le=365)
+    start: datetime | None = None        # None: from the day after the last reading
+
+
+class WhatIfPoint(Model):
+    timestamp: datetime
+    baseline: float                      # predicted with the drivers unchanged
+    scenario: float                      # predicted with the adjusted drivers
+    lower: float
+    upper: float
+    tarp_level: str | None = None        # TARP level of the scenario value (with a plan)
+
+
+class WhatIfDriverSeries(Model):
+    driver: str
+    baseline: list[float]
+    scenario: list[float]
+
+
+class WhatIfResult(Model):
+    code: str
+    unit: str
+    start: datetime
+    days: int
+    points: list[WhatIfPoint]
+    drivers: list[WhatIfDriverSeries]
+    coverage: float                      # nominal interval coverage (empirical, not guaranteed)
+    anchor: float                        # residual carried forward (units)
+    method: str
+    peak_tarp_level: str | None = None
+    alert_level: float | None = None
+    exceeds_alert_level: bool
+    caveats: list[str] = []
+
+
 # =========================================================================== model store
 ModelKind = Literal["baseline", "behaviour_reference", "departure_reference", "lag", "forecast"]
 
@@ -902,3 +1157,4 @@ class ResearchResponse(Open):
 
 BimModel.model_rebuild()
 HysteresisResult.model_rebuild()
+Health.model_rebuild()

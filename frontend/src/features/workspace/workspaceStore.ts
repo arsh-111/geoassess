@@ -63,6 +63,8 @@ interface WorkspaceState {
   exaggeration: number;
   colorBy: ColorBy;
   departure: DepartureLayer | null;
+  /** v0.7: zone state markers (worst status / TARP level per zone) in the 3D view. */
+  showZones: boolean;
   // ------------------------------------------------ Replay (simulation)
   /** Replay range as inclusive day indices; null = the whole timeline. */
   replayRange: [number, number] | null;
@@ -93,6 +95,7 @@ interface WorkspaceState {
   resetInspection: () => void;
   setColorBy: (c: ColorBy) => void;
   setDeparture: (d: DepartureLayer | null) => void;
+  setShowZones: (on: boolean) => void;
   setReplayRange: (r: [number, number] | null) => void;
   setLoop: (on: boolean) => void;
   /** Leave any time travel: stop playback and show the latest day ("now"). */
@@ -126,6 +129,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
   exaggeration: 1,
   colorBy: 'status',
   departure: null,
+  showZones: false,
   replayRange: null,
   loop: true,
 
@@ -191,6 +195,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
       },
     }),
   setUnderground: (underground) => set({ underground }),
+  setShowZones: (showZones) => set({ showZones }),
   setShowGlobe: (showGlobe) => set({ showGlobe }),
   setExaggeration: (k) => set({ exaggeration: Math.min(10, Math.max(1, k)) }),
   resetInspection: () =>

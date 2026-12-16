@@ -75,16 +75,16 @@ KINDS = ("baseline", "behaviour_reference", "departure_reference", "lag", "forec
 # tests/ml/test_model_store_round2.py checks the lists against the actual imports.
 KIND_ROOTS = {"baseline": "baseline", "behaviour_reference": "behaviour",
               "departure_reference": "explain", "lag": "lag", "forecast": "qra"}
-_BEHAVIOUR_MODULES = ["_json.py", "accessor.py", "alerts.py", "baseline.py", "behaviour.py",
-                      "changepoint.py", "explain.py", "faults.py", "health.py", "quality.py",
-                      "rca.py", "store.py", "umap_lite.py"]
+_BEHAVIOUR_MODULES = ["_json.py", "accessor.py", "adaptive.py", "alerts.py", "baseline.py",
+                      "behaviour.py", "changepoint.py", "explain.py", "faults.py", "health.py",
+                      "quality.py", "rca.py", "store.py", "tarp.py", "umap_lite.py"]
 KIND_MODULES: dict[str, list[str]] = {
     "baseline": ["accessor.py", "baseline.py", "store.py"],
     "behaviour_reference": list(_BEHAVIOUR_MODULES),
     "departure_reference": list(_BEHAVIOUR_MODULES),
     "lag": ["accessor.py", "lag.py", "store.py"],
-    "forecast": ["_json.py", "accessor.py", "baseline.py", "conformal.py", "health.py", "qra.py",
-                 "quality.py", "store.py"],
+    "forecast": ["_json.py", "accessor.py", "adaptive.py", "baseline.py", "conformal.py",
+                 "health.py", "qra.py", "quality.py", "store.py"],
 }
 
 # Data-time refit cadence analytics enforces itself (days of new data after the training

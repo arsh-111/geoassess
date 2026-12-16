@@ -4,6 +4,7 @@ import { prefetchAsset } from '../../api/hooks/assets';
 import type { AssetSummary } from '../../api/types';
 import { StatusPill } from '../../components/StatusPill';
 import { TypeIcon } from '../../components/TypeIcon';
+import { OriginBadge } from '../twin/OriginBadge';
 import { loadWorkspace } from '../../app/lazyRoutes';
 import { tileReason } from '../workspace/attention';
 
@@ -42,7 +43,9 @@ export function AssetTile({
           </span>
           <div className="tile-title">
             <h2>{asset.name}</h2>
-            <span className="muted">{typeLabel}</span>
+            <span className="muted">
+              {typeLabel} <OriginBadge asset={asset} />
+            </span>
           </div>
         </div>
         <p className={`tile-reason is-${asset.overall_status}`}>

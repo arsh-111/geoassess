@@ -138,7 +138,10 @@ alongside the 3D model of the asset.
 ### 4.5 Alerts
 - An alert timeline of WATCH and ALERT episodes from health checks, behaviour, MSPC and model
   self-checks, with ground-truth incident markers on the demo assets.
-- Acknowledgements with notes and verdicts.
+- Acknowledgements with notes and verdicts, and field verification: the cause found on site and
+  the inspection date, audited and exportable as a per-asset field report (v0.7).
+- TARP design levels with escalations and an append-only audit log, shown beside (never merged
+  with) the statistical status (v0.6 Phase 2).
 - A background evaluator re-checks every asset every 15 minutes (configurable).
 
 ### 4.6 Model store (fit once, reuse many times)
@@ -219,7 +222,7 @@ FastAPI gateway  ──  /api/v1/…  (RFC 7807 problem+json errors)
   are never stale.
 - **Storage:** SQLite by default (`data/sensorsense.db`); PostgreSQL through `DATABASE_URL`.
 
-### API surface (35 operations)
+### API surface (54 operations)
 | Area | Endpoints |
 |---|---|
 | Catalog | `GET /asset-types`, `GET /sensor-kinds` |
@@ -230,6 +233,9 @@ FastAPI gateway  ──  /api/v1/…  (RFC 7807 problem+json errors)
 | Behaviour | `GET …/behaviour?window_days=` |
 | Model store | `GET …/models`, `POST …/models/retrain` (202) |
 | Agent | `POST …/ask`, `POST /research` |
+| Data reduction (v0.6) | profiles, calibrations, manual readings |
+| TARP (v0.6) | TARP status, escalations, audit |
+| Digital twin (v0.7) | `GET …/zones`, `GET …/field-report`, `POST …/sensors/{code}/what-if` |
 
 Interactive API docs are at `/docs` when the backend is running.
 
@@ -365,3 +371,4 @@ integration reviewer.
 | v0.3 | Multi-asset services and database, React + Resium frontend, API contracts, agent team |
 | v0.4 | 3D inspection tools, analytics consensus, alert timeline, behaviour early warning with explainable findings and verdicts, zoomable charts, Monitor / Investigate / Replay UX overhaul |
 | v0.5 | Model store: persisted, versioned models for 5 kinds with safe formats, per-kind invalidation, background retraining, replay cache and persistent counters |
+| v0.7 (branch) | Real-data import (USGS RDB, wide CSV), synthetic vs external origin, field verification and report, adaptive CUSUM shift signal, what-if scenarios with conformal intervals and TARP, zone states and 3D zone layer, 4 MCP tools |

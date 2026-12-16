@@ -136,6 +136,47 @@ ENDPOINTS: list[Endpoint] = [
              "Asset-wide behavioural assessment: MSPC (PCA T2/SPE), PCA + UMAP embeddings, "
              "clusters, transitions, early warnings, self-corrections and model health",
              s.BehaviourAssessment, query={"window_days": (int, 14)}, errors=(404, 422)),
+    # ---------------------------------------------------------------- design / TARP (v0.6)
+    Endpoint("analytics", "GET", S + "/envelope", "get_envelope",
+             "Design-predicted envelope of an instrument (404 if none)",
+             s.DesignEnvelope, errors=(404,)),
+    Endpoint("analytics", "PUT", S + "/envelope", "put_envelope",
+             "Import or replace the design envelope (audited)",
+             s.DesignEnvelope, body=s.DesignEnvelopeCreate, errors=(404, 422)),
+    Endpoint("analytics", "DELETE", S + "/envelope", "delete_envelope",
+             "Remove the design envelope (audited)", None, status_code=204, errors=(404,)),
+    Endpoint("analytics", "GET", S + "/tarp", "get_tarp_plan",
+             "TARP levels of an instrument (404 if none)", s.TarpPlan, errors=(404,)),
+    Endpoint("analytics", "PUT", S + "/tarp", "put_tarp_plan",
+             "Define or replace the TARP levels (versioned, audited)",
+             s.TarpPlan, body=s.TarpPlanCreate, errors=(404, 422)),
+    Endpoint("analytics", "GET", S + "/tarp/status", "get_tarp_status",
+             "Design signal: current TARP level, envelope position and crossing history "
+             "(independent of the statistical health signal)",
+             s.TarpStatus, query={"since": (str | None, None)}, errors=(404, 422)),
+    Endpoint("analytics", "GET", A + "/escalations", "list_escalations",
+             "Escalations created by TARP crossings",
+             list[s.Escalation], query={"status": (str | None, None),
+                                        "include_historical": (bool, True)}, errors=(404, 422)),
+    Endpoint("analytics", "POST", A + "/escalations/{escalation_id}", "update_escalation",
+             "Acknowledge, record an action, add a note or close an escalation (audited)",
+             s.Escalation, body=s.EscalationUpdate, errors=(404, 409, 422)),
+    Endpoint("analytics", "GET", A + "/audit", "list_audit_events",
+             "Append-only audit log of the asset (newest first)",
+             s.AuditPage, query={"limit": (int, 100), "offset": (int, 0),
+                                 "entity_type": (str | None, None)}, errors=(404, 422)),
+    # ---------------------------------------------------------------- digital twin (v0.7)
+    Endpoint("analytics", "GET", A + "/field-report", "get_field_report",
+             "Status and audit summary for export: both signals per instrument, open "
+             "escalations and acknowledged / field-verified alerts", s.FieldReport,
+             errors=(404,)),
+    Endpoint("analytics", "GET", A + "/zones", "get_zone_summary",
+             "Zone states for the 3D view: worst status, highest TARP level, largest residual "
+             "departure and adaptive early-warning alarms per zone", s.ZoneSummary,
+             errors=(404,)),
+    Endpoint("analytics", "POST", S + "/what-if", "simulate_what_if",
+             "What-if driver scenario: predicted response with conformal interval and TARP "
+             "level per day", s.WhatIfResult, body=s.WhatIfRequest, errors=(404, 422)),
     # ---------------------------------------------------------------- model store
     Endpoint("analytics", "GET", A + "/models", "list_models",
              "Fitted models persisted for this asset (versions, freshness, metrics)",

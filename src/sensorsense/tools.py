@@ -156,6 +156,50 @@ def behaviour_assessment(asset_id: str, window_days: int = 14) -> dict:
             "mspc_variables": r["mspc"]["variables"]}
 
 
+# --------------------------------------------------------------------------- digital twin (v0.7)
+def tarp_status(asset_id: str, sensor_id: str) -> dict:
+    """Design signal: TARP level, envelope position and recent crossings (independent of the
+    statistical health status)."""
+    from .services.escalation import service as escalation
+
+    r = _dump(escalation.tarp_status(str(asset_id).strip().lower(), _code(asset_id, sensor_id)))
+    r["crossings"] = r["crossings"][-10:]
+    return r
+
+
+def zone_states(asset_id: str) -> dict:
+    """Per zone: worst status, highest TARP level, largest residual departure, early warnings."""
+    return _dump(analytics.zone_summary(str(asset_id).strip().lower()))
+
+
+def what_if(asset_id: str, sensor_id: str, driver: str, change: float, mode: str = "offset",
+            days: int = 30, ramp: bool = True) -> dict:
+    """Predicted response of an instrument if a driver changes (from the day after the last
+    reading), with a 90 % conformal interval and the TARP level per day."""
+    from .contracts import schemas as s
+
+    body = s.WhatIfRequest(adjustments=[s.DriverAdjustment(
+        driver=_choice(driver, DRIVERS, "driver"), mode=_choice(mode, ("offset", "scale", "set"),
+                                                               "mode"),
+        value=float(change), ramp=bool(ramp))], days=max(1, min(int(days), 365)))
+    r = _dump(analytics.what_if(str(asset_id).strip().lower(),
+                                _code(asset_id, sensor_id, response_only=True), body))
+    pts = r.pop("points")
+    step = max(1, len(pts) // 10)                  # a compact trajectory for the model
+    r["trajectory"] = pts[::step] + ([pts[-1]] if (len(pts) - 1) % step else [])
+    r["final"] = pts[-1]
+    r.pop("drivers", None)
+    return r
+
+
+def field_report(asset_id: str) -> dict:
+    """Status and audit summary: both signals per instrument, open escalations, field-verified
+    alerts and their confirmed causes."""
+    r = _dump(analytics.field_report(str(asset_id).strip().lower()))
+    r["verifications"] = r["verifications"][-30:]
+    return r
+
+
 # --------------------------------------------------------------------------- knowledge
 def search_knowledge(query: str, k: int = 3) -> dict:
     from .rag import get_kb
@@ -184,6 +228,8 @@ TOOLS: dict[str, Callable[..., dict]] = {
     "forecast": forecast, "root_cause_analysis": root_cause_analysis,
     "analysis_synthesis": analysis_synthesis, "alert_history": alert_history,
     "behaviour_assessment": behaviour_assessment,
+    "tarp_status": tarp_status, "zone_states": zone_states, "what_if": what_if,
+    "field_report": field_report,
     "search_knowledge": search_knowledge, "research": research,
 }
 
@@ -245,6 +291,25 @@ TOOL_SPECS: dict[str, dict[str, Any]] = {
                                   "self-corrections and model health.",
                                   {**_AID, "window_days": {"type": "integer"}},
                                   ["asset_id"]),
+    "tarp_status": _spec("Design signal of an instrument: TARP level (Green/Amber/Red...), "
+                         "position in its design envelope and recent level crossings.",
+                         _SID, _AS),
+    "zone_states": _spec("Zone-level state of an asset: worst status, highest TARP level, "
+                         "largest residual departure and adaptive early-warning alarms.",
+                         _AID, ["asset_id"]),
+    "what_if": _spec("What-if scenario: predicted response of an instrument if a driver "
+                     "changes (e.g. water_level +3 m over 30 days), with a 90 % conformal "
+                     "interval, TARP level and caveats.",
+                     {**_SID, "driver": {"type": "string", "enum": list(DRIVERS)},
+                      "change": {"type": "number",
+                                 "description": "offset in driver units, scale factor, or "
+                                                "the value to set"},
+                      "mode": {"type": "string", "enum": ["offset", "scale", "set"]},
+                      "days": {"type": "integer"}, "ramp": {"type": "boolean"}},
+                     [*_AS, "driver", "change"]),
+    "field_report": _spec("Exportable status and audit summary of an asset: both signals per "
+                          "instrument, open escalations and field-verified alerts.",
+                          _AID, ["asset_id"]),
     "research": _spec("Answer an engineering question from the runbooks with citations "
                       "(agentic RAG; abstains when evidence is missing).",
                       {"question": {"type": "string"}}, ["question"]),

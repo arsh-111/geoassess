@@ -25,8 +25,21 @@ import type {
   CalibrationCreate,
   IngestResult,
   ReadingLayer,
+  AuditEvent,
+  AuditPage,
+  DesignEnvelopeCreate,
+  Escalation,
+  EscalationUpdate,
+  TarpPlanCreate,
+  FieldReport,
+  Status,
+  WhatIfRequest,
+  WhatIfResult,
+  ZoneState,
+  ZoneSummary,
 } from '../api/types';
 import {
+  DATA_START,
   assetTypes,
   buildAsset,
   buildTimeline,
@@ -57,6 +70,7 @@ import {
   seedCalibrations,
   seedManualReadings,
 } from './reductionFixtures';
+import { seedTarp, statusOf } from './tarpFixtures';
 import { boxMesh, buildGlb, type GltfMesh } from '../features/viewer3d/gltf';
 
 const BASE = '*/api/v1';
@@ -76,6 +90,8 @@ let acks = new Map<
     | 'verdict'
     | 'verdict_by'
     | 'verdict_at'
+    | 'field_cause'
+    | 'inspected_at'
   >
 >();
 let modelSeq = 0;
@@ -90,6 +106,30 @@ let retrainJobs = new Map<
 /** A queued retrain finishes on this many GET /models polls (deterministic for tests). */
 const RETRAIN_POLLS = 2;
 
+/** v0.6 Phase 2 design signal per asset (seeded lazily). */
+let tarp = new Map<string, ReturnType<typeof seedTarp>>();
+
+function tarpOf(a: MockAsset) {
+  let t = tarp.get(a.detail.id);
+  if (!t) {
+    t = seedTarp(a.detail.id, a.sensors, a.detail.id === seeds[0]!.id);
+    tarp.set(a.detail.id, t);
+  }
+  return t;
+}
+
+function appendAudit(a: MockAsset, e: Omit<AuditEvent, 'id' | 'at'>) {
+  const t = tarpOf(a);
+  const id = t.audit.reduce((m, x) => Math.max(m, x.id), 0) + 1;
+  t.audit.push({ id, at: new Date().toISOString(), ...e });
+}
+
+/** Test hook: replace an asset's escalations. */
+export function setMockEscalations(assetId: string, list: Escalation[]) {
+  const a = db.get(assetId);
+  if (a) tarpOf(a).escalations = list;
+}
+
 export function resetMockDb(options: { latencyMs?: number } = {}) {
   latencyMs = options.latencyMs ?? 0;
   db = new Map(seeds.map((s, i) => [s.id, buildAsset(s, i)]));
@@ -98,6 +138,7 @@ export function resetMockDb(options: { latencyMs?: number } = {}) {
   modelStore = new Map();
   retrainJobs = new Map();
   calibrations = new Map();
+  tarp = new Map();
 }
 
 function calibrationsOf(a: MockAsset, code: string) {
@@ -594,6 +635,25 @@ export const handlers = [
       alert_level: s.alert_level,
       residual_z_30d: s.role === 'response' ? (s.status === 'ALERT' ? 3.6 : 0.4) : null,
       residual_sigma: s.role === 'response' ? 4 : null,
+      statistical_signal: s.status,
+      early_warning:
+        s.role === 'response'
+          ? {
+              alarm: s.status === 'ALERT',
+              since: s.status === 'ALERT' ? '2026-10-01T00:00:00Z' : null,
+              direction: s.status === 'ALERT' ? 'up' : null,
+              cusum: s.status === 'ALERT' ? 31.2 : 2.1,
+              threshold: 24,
+              sigma: 4,
+              sigma_ratio: 1,
+              zone: s.zone || null,
+              zone_support: [],
+            }
+          : null,
+      design_signal: (() => {
+        const t = tarpOf(a);
+        return statusOf(s.code, t.plans, t.crossings, t.envelopes);
+      })(),
     };
     return HttpResponse.json(body);
   }),
@@ -727,6 +787,7 @@ export const handlers = [
     // - already acknowledged, no verdict: re-acknowledgement, the stored verdict is kept.
     const now = new Date().toISOString();
     const hasVerdict = 'verdict' in body;
+    const hasField = 'field_cause' in body;
     let ack: NonNullable<ReturnType<typeof acks.get>>;
     if (!ep.acknowledged)
       ack = {
@@ -737,7 +798,7 @@ export const handlers = [
         verdict_by: null,
         verdict_at: null,
       };
-    else if (!hasVerdict)
+    else if (!hasVerdict && !hasField)
       ack = {
         acknowledged_by: by,
         acknowledged_at: now,
@@ -766,8 +827,143 @@ ${line}`
     }
     if (hasVerdict)
       ack = { ...ack, verdict: body.verdict ?? null, verdict_by: by, verdict_at: now };
+    // field verification: omitted keeps the stored one (backend `field` = KEEP)
+    ack = hasField
+      ? {
+          ...ack,
+          field_cause: body.field_cause ?? null,
+          inspected_at: body.field_cause ? (body.inspected_at ?? now) : null,
+        }
+      : { ...ack, field_cause: ep.field_cause ?? null, inspected_at: ep.inspected_at ?? null };
     acks.set(ep.id, ack);
     return HttpResponse.json({ ...ep, acknowledged: true, ...ack });
+  }),
+
+  // ---------------------------------------------------------------- v0.7 digital twin
+  http.get(`${BASE}/assets/:assetId/zones`, async ({ params }) => {
+    await wait();
+    const a = getAsset(params.assetId);
+    if (!a) return notFoundAsset(params.assetId);
+    const t = tarpOf(a);
+    const groups = new Map<string, Sensor[]>();
+    for (const s of a.sensors.filter((x) => x.role === 'response'))
+      groups.set(s.zone || 'unzoned', [...(groups.get(s.zone || 'unzoned') ?? []), s]);
+    const rank = { OK: 0, UNKNOWN: 1, WATCH: 2, ALERT: 3 } as const;
+    const zones: ZoneState[] = [...groups.entries()]
+      .sort(([x], [y]) => x.localeCompare(y))
+      .map(([zone, list]) => {
+        const design = list
+          .map((s) => statusOf(s.code, t.plans, t.crossings, t.envelopes))
+          .filter((d) => d.rank !== null)
+          .sort((x, y) => (y.rank ?? 0) - (x.rank ?? 0))[0];
+        const mean = (k: 'east' | 'north' | 'up') =>
+          list.reduce((acc, s) => acc + s.position[k], 0) / list.length;
+        return {
+          zone,
+          sensor_codes: list.map((s) => s.code),
+          centroid: { east: mean('east'), north: mean('north'), up: mean('up') },
+          statistical_signal: list
+            .map((s) => s.status)
+            .reduce((w, s) => (rank[s] > rank[w] ? s : w), 'OK' as Status),
+          design_level: design?.level ?? null,
+          design_rank: design?.rank ?? null,
+          max_abs_z: Math.max(...list.map((s) => (s.status === 'ALERT' ? 3.6 : 0.4))),
+          early_warning: list.filter((s) => s.status === 'ALERT').map((s) => s.code),
+        };
+      });
+    return HttpResponse.json({ asset_id: a.detail.id, zones } satisfies ZoneSummary);
+  }),
+
+  http.post(`${BASE}/assets/:assetId/sensors/:code/what-if`, async ({ params, request }) => {
+    await wait();
+    const a = getAsset(params.assetId);
+    const s = a && getSensor(a, params.code);
+    if (!a || !s) return notFoundSensor(params.code);
+    if (s.role === 'driver')
+      return problem(422, 'Unprocessable Entity', `${s.code} measures a driver.`);
+    const body = (await request.json()) as WhatIfRequest;
+    const adj = body.adjustments[0];
+    if (!adj || !Object.keys(a.detail.drivers).includes(adj.driver))
+      return problem(422, 'Unprocessable Entity', `asset has no ${adj?.driver ?? ''} driver`);
+    const days = body.days ?? 30;
+    const base = s.latest_value ?? 0;
+    const effect = adj.mode === 'scale' ? (adj.value - 1) * 3 : adj.value * 1.5;
+    const start = (a.detail.data_end ? Date.parse(a.detail.data_end) : DATA_START) + 86_400_000;
+    const points = Array.from({ length: days }, (_, i) => {
+      const w = adj.ramp ? (i + 1) / days : 1;
+      const scenario = base + effect * w;
+      const half = 1.5 + 0.05 * i;
+      return {
+        timestamp: new Date(start + i * 86_400_000).toISOString(),
+        baseline: base,
+        scenario,
+        lower: scenario - half,
+        upper: scenario + half,
+        tarp_level: null,
+      };
+    });
+    const result: WhatIfResult = {
+      code: s.code,
+      unit: s.unit,
+      start: points[0]!.timestamp,
+      days,
+      points,
+      drivers: [],
+      coverage: 0.9,
+      anchor: 0,
+      method: 'mock: linear response to the driver change',
+      peak_tarp_level: null,
+      alert_level: s.alert_level,
+      exceeds_alert_level: s.alert_level !== null && base + effect >= s.alert_level,
+      caveats: adj.driver === 'temperature' ? ['mock: temperature has no modelled term'] : [],
+    };
+    return HttpResponse.json(result);
+  }),
+
+  http.get(`${BASE}/assets/:assetId/field-report`, async ({ params }) => {
+    await wait();
+    const a = getAsset(params.assetId);
+    if (!a) return notFoundAsset(params.assetId);
+    const t = tarpOf(a);
+    const eps = alertsOf(a).episodes.filter((e) => e.acknowledged);
+    const counts: Record<string, number> = {};
+    for (const e of eps)
+      if (e.field_cause) counts[e.field_cause] = (counts[e.field_cause] ?? 0) + 1;
+    const report: FieldReport = {
+      asset_id: a.detail.id,
+      asset_name: a.detail.name,
+      generated_at: new Date().toISOString(),
+      data_origin: 'synthetic',
+      sensors: a.sensors.map((s) => {
+        const d = statusOf(s.code, t.plans, t.crossings, t.envelopes);
+        return {
+          code: s.code,
+          zone: s.zone,
+          role: s.role,
+          statistical_signal: s.status,
+          design_level: d.level,
+          design_rank: d.rank,
+          early_warning: s.status === 'ALERT',
+        };
+      }),
+      open_escalations: [],
+      verifications: eps.map((e) => ({
+        alert_id: e.id,
+        sensor_code: e.sensor_code,
+        source: e.source,
+        level: e.level,
+        start: e.start,
+        title: e.title,
+        verdict: e.verdict ?? null,
+        field_cause: e.field_cause ?? null,
+        inspected_at: e.inspected_at ?? null,
+        acknowledged_by: e.acknowledged_by ?? null,
+        note: e.acknowledgement_note ?? '',
+      })),
+      cause_counts: counts,
+      audit_events: 0,
+    };
+    return HttpResponse.json(report);
   }),
 
   http.get(`${BASE}/assets/:assetId/behaviour`, async ({ params, request }) => {
@@ -912,6 +1108,193 @@ ${line}`
     return new HttpResponse(libraryGlb(id), {
       headers: { 'Content-Type': 'model/gltf-binary' },
     });
+  }),
+
+  // ---------------------------------------------------------------- design / TARP (v0.6)
+  http.get(`${BASE}/assets/:assetId/sensors/:code/envelope`, async ({ params }) => {
+    await wait();
+    const a = getAsset(params.assetId);
+    const s = a && getSensor(a, params.code);
+    if (!a || !s) return notFoundSensor(params.code);
+    const env = tarpOf(a).envelopes.get(s.code);
+    return env
+      ? HttpResponse.json(env)
+      : problem(404, 'Not Found', `No design envelope for ${s.code}.`);
+  }),
+
+  http.put(`${BASE}/assets/:assetId/sensors/:code/envelope`, async ({ params, request }) => {
+    await wait();
+    const a = getAsset(params.assetId);
+    const s = a && getSensor(a, params.code);
+    if (!a || !s) return notFoundSensor(params.code);
+    const body = (await request.json()) as DesignEnvelopeCreate;
+    if (!body.points || body.points.length < 2)
+      return validation([{ loc: ['body', 'points'], msg: 'At least 2 points are required' }]);
+    const t = tarpOf(a);
+    const before = t.envelopes.get(s.code);
+    const env = {
+      ...body,
+      id: `env-${s.code}`,
+      sensor_code: s.code,
+      imported_at: new Date().toISOString(),
+      imported_by: 'mock user',
+    };
+    t.envelopes.set(s.code, env);
+    appendAudit(a, {
+      actor: 'mock user',
+      action: before ? 'envelope.update' : 'envelope.import',
+      entity_type: 'envelope',
+      entity_id: `${a.detail.id}/${s.code}`,
+      before: before ? { points: before.points.length } : null,
+      after: { points: env.points.length },
+      note: env.source,
+    });
+    return HttpResponse.json(env);
+  }),
+
+  http.delete(`${BASE}/assets/:assetId/sensors/:code/envelope`, async ({ params }) => {
+    await wait();
+    const a = getAsset(params.assetId);
+    const s = a && getSensor(a, params.code);
+    if (!a || !s) return notFoundSensor(params.code);
+    if (!tarpOf(a).envelopes.delete(s.code))
+      return problem(404, 'Not Found', `No design envelope for ${s.code}.`);
+    return new HttpResponse(null, { status: 204 });
+  }),
+
+  http.get(`${BASE}/assets/:assetId/sensors/:code/tarp`, async ({ params }) => {
+    await wait();
+    const a = getAsset(params.assetId);
+    const s = a && getSensor(a, params.code);
+    if (!a || !s) return notFoundSensor(params.code);
+    const p = tarpOf(a).plans.get(s.code);
+    return p ? HttpResponse.json(p) : problem(404, 'Not Found', `No TARP plan for ${s.code}.`);
+  }),
+
+  http.put(`${BASE}/assets/:assetId/sensors/:code/tarp`, async ({ params, request }) => {
+    await wait();
+    const a = getAsset(params.assetId);
+    const s = a && getSensor(a, params.code);
+    if (!a || !s) return notFoundSensor(params.code);
+    const body = (await request.json()) as TarpPlanCreate;
+    const t = tarpOf(a);
+    const prev = t.plans.get(s.code);
+    const next = {
+      ...body,
+      source: body.source ?? '',
+      sensor_code: s.code,
+      version: (prev?.version ?? 0) + 1,
+      updated_at: new Date().toISOString(),
+      updated_by: 'mock user',
+    };
+    t.plans.set(s.code, next);
+    return HttpResponse.json(next);
+  }),
+
+  http.get(`${BASE}/assets/:assetId/sensors/:code/tarp/status`, async ({ params }) => {
+    await wait();
+    const a = getAsset(params.assetId);
+    const s = a && getSensor(a, params.code);
+    if (!a || !s) return notFoundSensor(params.code);
+    const t = tarpOf(a);
+    return HttpResponse.json(statusOf(s.code, t.plans, t.crossings, t.envelopes));
+  }),
+
+  http.get(`${BASE}/assets/:assetId/escalations`, async ({ params, request }) => {
+    await wait();
+    const a = getAsset(params.assetId);
+    if (!a) return notFoundAsset(params.assetId);
+    const q = new URL(request.url).searchParams;
+    const status = q.get('status');
+    const hist = q.get('include_historical') !== 'false';
+    const list = tarpOf(a)
+      .escalations.filter((e) => (!status || e.status === status) && (hist || !e.historical))
+      .sort((x, y) => Date.parse(y.triggered_at) - Date.parse(x.triggered_at));
+    return HttpResponse.json(list);
+  }),
+
+  http.post(`${BASE}/assets/:assetId/escalations/:escId`, async ({ params, request }) => {
+    await wait();
+    const a = getAsset(params.assetId);
+    if (!a) return notFoundAsset(params.assetId);
+    const t = tarpOf(a);
+    const e = t.escalations.find((x) => x.id === params.escId);
+    if (!e) return problem(404, 'Not Found', `No escalation '${String(params.escId)}'.`);
+    const body = (await request.json()) as EscalationUpdate;
+    if (!body.actor?.trim())
+      return validation([{ loc: ['body', 'actor'], msg: 'Actor is required' }]);
+    const conflict = (msg: string) => problem(409, 'Invalid transition', msg);
+    const now = new Date().toISOString();
+    const before = e.status;
+    if (e.status === 'closed') return conflict('The escalation is closed.');
+    switch (body.action) {
+      case 'acknowledge':
+        if (e.status !== 'open' && e.status !== 'escalated')
+          return conflict(`Cannot acknowledge an escalation that is ${e.status}.`);
+        e.status = 'acknowledged';
+        e.history = [
+          ...(e.history ?? []),
+          { at: now, actor: body.actor, kind: 'acknowledged', text: body.text ?? '' },
+        ];
+        break;
+      case 'record_action':
+        if (e.status === 'open' || e.status === 'escalated')
+          return conflict('Acknowledge the escalation before recording actions.');
+        if (!body.text?.trim())
+          return validation([{ loc: ['body', 'text'], msg: 'Describe the action taken' }]);
+        e.status = 'actioned';
+        e.history = [
+          ...(e.history ?? []),
+          { at: now, actor: body.actor, kind: 'action', text: body.text },
+        ];
+        break;
+      case 'note':
+        if (!body.text?.trim())
+          return validation([{ loc: ['body', 'text'], msg: 'The note is empty' }]);
+        e.history = [
+          ...(e.history ?? []),
+          { at: now, actor: body.actor, kind: 'note', text: body.text },
+        ];
+        break;
+      case 'close':
+        if (e.status === 'open' || e.status === 'escalated')
+          return conflict('Acknowledge the escalation before closing it.');
+        if (!body.text?.trim())
+          return validation([{ loc: ['body', 'text'], msg: 'A closing note is required' }]);
+        e.status = 'closed';
+        e.history = [
+          ...(e.history ?? []),
+          { at: now, actor: body.actor, kind: 'closed', text: body.text },
+        ];
+        break;
+      default:
+        return validation([{ loc: ['body', 'action'], msg: 'Unknown action' }]);
+    }
+    appendAudit(a, {
+      actor: body.actor,
+      action: `escalation.${body.action}`,
+      entity_type: 'escalation',
+      entity_id: e.id,
+      before: { status: before },
+      after: { status: e.status },
+      note: body.text ?? '',
+    });
+    return HttpResponse.json(e);
+  }),
+
+  http.get(`${BASE}/assets/:assetId/audit`, async ({ params, request }) => {
+    await wait();
+    const a = getAsset(params.assetId);
+    if (!a) return notFoundAsset(params.assetId);
+    const q = new URL(request.url).searchParams;
+    const limit = Number(q.get('limit') ?? 100);
+    const offset = Number(q.get('offset') ?? 0);
+    const type = q.get('entity_type');
+    const all = tarpOf(a)
+      .audit.filter((e) => !type || e.entity_type === type)
+      .sort((x, y) => Date.parse(y.at) - Date.parse(x.at) || y.id - x.id);
+    const page: AuditPage = { items: all.slice(offset, offset + limit), total: all.length };
+    return HttpResponse.json(page);
   }),
 
   http.post(`${BASE}/assets/:assetId/ask`, async ({ request }) => {

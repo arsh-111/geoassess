@@ -448,6 +448,12 @@ kbd {
 .attn-card.is-WATCH {
   border-left: 3px solid var(--status-warning);
 }
+.attn-card.is-DESIGN {
+  border-left: 3px dashed var(--status-warning);
+}
+.status-head-esc {
+  align-self: flex-start;
+}
 .attn-card-head {
   display: flex;
   align-items: center;

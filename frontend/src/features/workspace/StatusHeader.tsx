@@ -1,4 +1,4 @@
-import { StatusPill } from '../../components/StatusPill';
+import { DesignBadge, SignalBadges, StatisticalBadge } from '../../components/SignalBadges';
 import type { Attention } from './attention';
 
 /**
@@ -11,11 +11,16 @@ export function StatusHeader({
   loading,
   onOpen,
   onShowAll,
+  openEscalations,
+  onEscalations,
 }: {
   attention: Attention;
   loading: boolean;
   onOpen: (code: string) => void;
   onShowAll: () => void;
+  /** Count of open (non-historical) escalations; undefined while unknown. */
+  openEscalations?: number;
+  onEscalations?: () => void;
 }) {
   if (loading)
     return (
@@ -32,7 +37,8 @@ export function StatusHeader({
       aria-live="polite"
     >
       <div className="status-head-line">
-        <StatusPill status={attention.level} />
+        <StatisticalBadge status={attention.level} />
+        {attention.designWorst && <DesignBadge design={attention.designWorst} />}
         <h2 className="status-head-title">{attention.headline}</h2>
       </div>
       {attention.detail && <p className="status-head-detail">{attention.detail}</p>}
@@ -42,12 +48,12 @@ export function StatusHeader({
             <li key={it.code}>
               <button
                 type="button"
-                className={`attn-card is-${it.status}`}
+                className={`attn-card is-${it.status === 'ALERT' || it.status === 'WATCH' ? it.status : 'DESIGN'}`}
                 onClick={() => onOpen(it.code)}
-                aria-label={`${it.status === 'ALERT' ? 'Alert' : 'Watch'}: ${it.code}, ${it.reason}. Investigate.`}
+                aria-label={`${it.code}: statistical ${it.status.toLowerCase()}, TARP ${it.design?.level ?? 'no plan'}. ${it.reason}. Investigate.`}
               >
                 <span className="attn-card-head">
-                  <StatusPill status={it.status} />
+                  <SignalBadges status={it.status} design={it.design} />
                   <strong className="mono">{it.code}</strong>
                   <span className="attn-kind">{it.kind.replace(/_/g, ' ')}</span>
                 </span>
@@ -56,6 +62,17 @@ export function StatusHeader({
             </li>
           ))}
         </ul>
+      )}
+      {openEscalations !== undefined && openEscalations > 0 && (
+        <button
+          type="button"
+          className="btn btn-sm status-head-esc"
+          onClick={onEscalations}
+          title="Escalations created by TARP crossings that are not closed"
+        >
+          <span aria-hidden="true">⚑</span> {openEscalations} open escalation
+          {openEscalations === 1 ? '' : 's'}
+        </button>
       )}
       {more > 0 && (
         <button type="button" className="btn btn-ghost btn-sm" onClick={onShowAll}>

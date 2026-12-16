@@ -1,6 +1,11 @@
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
+addopts = "--strict-markers"
+markers = [
+    "unit: fast, isolated tests of one module (no database, no HTTP); tests/unit",
+    "integration: several components together (database, API, full synthetic assets); tests/integration",
+]
 
 [tool.ruff]
 line-length = 100

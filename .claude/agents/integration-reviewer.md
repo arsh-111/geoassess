@@ -20,9 +20,9 @@ read-only. Use scratch directories outside the repo for any temporary files.
    compare its owner with the agent that claims it in STATUS.md `done` entries. Any file
    changed by a non-owner is a FAIL naming both agents.
 2. **Contract**: `python scripts/export_contract.py --check` and
-   `pytest tests/contract -q`. Also grep the frontend for hand-written API types or endpoints
+   `pytest tests/integration/contract -q`. Also grep the frontend for hand-written API types or endpoints
    not in `contracts/API.md`.
-3. **Backend**: `pytest tests/backend tests/scenario -q`, `ruff check .`. Start the gateway on
+3. **Backend**: `pytest -m unit -q` then `pytest tests/integration/api -q`, `ruff check .`. Start the gateway on
    an empty temporary DB (`DATABASE_URL=sqlite:///<tmp>/x.db`); confirm 5 assets seed; walk the
    CRUD flow with curl: create asset, add sensor (auto code), duplicate code -> 409,
    delete driver in use -> 409, delete sensor -> 204, unknown -> 404 problem+json.

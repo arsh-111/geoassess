@@ -15,14 +15,14 @@ import sys
 from pathlib import Path
 
 from ..contracts import schemas as s
-from . import usgs, wide_csv
+from . import formats
 from .importer import check, import_asset
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m sensorsense.ingest", description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("format", choices=["usgs", "csv"])
+    ap.add_argument("format", choices=sorted(formats.FORMATS))
     ap.add_argument("file", type=Path)
     ap.add_argument("--map", type=Path, help="channel map JSON (csv format)")
     ap.add_argument("--name", required=True)
@@ -34,18 +34,19 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args(argv)
 
-    if a.format == "usgs":
-        channels, report = usgs.parse(a.file.read_text(encoding="utf-8"))
-        source = a.source or (f"USGS Water Services, site {report['site']}, file {a.file.name}; "
-                              "provisional data are subject to revision")
-    else:
-        if a.map is None:
-            ap.error("csv needs --map")
-        channels, report = wide_csv.parse(a.file, json.loads(a.map.read_text(encoding="utf-8")))
-        source = a.source or report.get("source") or f"CSV import {a.file.name}"
-    for ch in channels:
-        ch.zone = ch.zone or a.zone
-    check(a.asset_type, channels)
+    fmt = formats.get(a.format)
+    if fmt.needs_map and a.map is None:
+        ap.error(f"{fmt.name} needs --map")
+    try:
+        channel_map = json.loads(a.map.read_text(encoding="utf-8")) if a.map else None
+        channels, report = fmt.parse(a.file, channel_map)
+        for ch in channels:
+            ch.zone = ch.zone or a.zone
+        check(a.asset_type, channels)
+    except (OSError, ValueError) as e:  # bad file / map / channels: a message, not a traceback
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+    source = a.source or fmt.default_source(a.file, report)
     for ch in channels:
         print(f"  {ch.code or '(auto)':8} {ch.kind:18} {len(ch.series):7d} readings "
               f"{ch.series.index.min()} .. {ch.series.index.max()}  {'; '.join(ch.notes)}")

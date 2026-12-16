@@ -10,12 +10,12 @@ import logging
 
 from ..contracts import schemas as s
 from ..contracts.catalog import ASSET_TYPE_INFO, ASSET_TYPES, SENSOR_KINDS
-from ..data import ingest_frame
 from ..db import session_scope
 from ..services.assets import repository as asset_repo
 from ..services.assets import service as assets
 from ..services.sensors import service as sensors
 from .channels import Channel
+from .writer import ingest_frame
 
 log = logging.getLogger("sensorsense.ingest")
 _DRIVER_OF_KIND = {"rain_gauge": "rainfall", "water_level": "water_level",

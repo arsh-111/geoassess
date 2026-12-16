@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from ..rag import DEFAULT_DIR, chunk_markdown
+from .rag import DEFAULT_DIR, chunk_markdown
 
 
 def load_chunks(directory: Path | str | None = None) -> list[dict]:

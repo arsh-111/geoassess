@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from ... import agent, tools
+from ...assistant import agent, tools
 from ...contracts import schemas as s
 from ..assets import service as assets
 from ..common.errors import Invalid

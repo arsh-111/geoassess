@@ -35,7 +35,7 @@
     "src/sensorsense/scenario/blind/**",
     "eval/blind/**",
     "tests/unit/scenario/**",
-    "tests/unit/model_library/**"
+    "tests/unit/model_library/**", "scene3d/**", "src/sensorsense/scene3d/**", "tests/unit/scene3d/**", "scripts/build_scene.py"
   ],
   "backend-engineer": [
     "src/sensorsense/services/**",

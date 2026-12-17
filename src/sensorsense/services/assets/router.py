@@ -43,6 +43,11 @@ def get_asset_model(asset_id: str = AssetId):
     return service.get_model(asset_id)
 
 
+@contract_route(router, "get_asset_scene")
+def get_asset_scene(asset_id: str = AssetId):
+    return service.get_scene(asset_id)
+
+
 @contract_route(router, "list_model_library")
 def list_model_library(asset_type: str | None = Query(None)):
     return service.list_model_library(asset_type)

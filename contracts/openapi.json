@@ -436,6 +436,59 @@
         }
       }
     },
+    "/api/v1/assets/{asset_id}/scene": {
+      "get": {
+        "tags": [
+          "assets"
+        ],
+        "summary": "Realistic 3D scene (3D Tiles layers, water, lighting, credits, provenance); 404 when no scene has been built for the asset's type",
+        "operationId": "get_asset_scene",
+        "parameters": [
+          {
+            "name": "asset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Asset Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SceneManifest"
+                }
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {},
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/assets/{asset_id}/sensors": {
       "get": {
         "tags": [
@@ -10770,6 +10823,265 @@
           "hypotheses"
         ],
         "title": "RootCause"
+      },
+      "SceneCredit": {
+        "properties": {
+          "text": {
+            "type": "string",
+            "title": "Text"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "licence": {
+            "type": "string",
+            "title": "Licence"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "text",
+          "url",
+          "licence"
+        ],
+        "title": "SceneCredit"
+      },
+      "SceneLayer": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "ground",
+              "structure",
+              "vegetation"
+            ],
+            "title": "Role"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "tiles": {
+            "type": "integer",
+            "title": "Tiles"
+          },
+          "triangles": {
+            "type": "integer",
+            "title": "Triangles"
+          },
+          "bytes": {
+            "type": "integer",
+            "title": "Bytes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "title",
+          "role",
+          "url",
+          "tiles",
+          "triangles",
+          "bytes"
+        ],
+        "title": "SceneLayer"
+      },
+      "SceneLighting": {
+        "properties": {
+          "sun_azimuth_deg": {
+            "type": "number",
+            "title": "Sun Azimuth Deg"
+          },
+          "sun_elevation_deg": {
+            "type": "number",
+            "title": "Sun Elevation Deg"
+          },
+          "spherical_harmonics": {
+            "anyOf": [
+              {
+                "items": {
+                  "prefixItems": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "type": "array",
+                  "maxItems": 3,
+                  "minItems": 3
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Spherical Harmonics"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "sun_azimuth_deg",
+          "sun_elevation_deg"
+        ],
+        "title": "SceneLighting"
+      },
+      "SceneManifest": {
+        "properties": {
+          "scene_id": {
+            "type": "string",
+            "title": "Scene Id"
+          },
+          "asset_type": {
+            "type": "string",
+            "title": "Asset Type"
+          },
+          "version": {
+            "type": "string",
+            "title": "Version"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "provenance": {
+            "type": "string",
+            "enum": [
+              "synthetic",
+              "design",
+              "surveyed"
+            ],
+            "title": "Provenance"
+          },
+          "provenance_note": {
+            "type": "string",
+            "title": "Provenance Note"
+          },
+          "layers": {
+            "items": {
+              "$ref": "#/components/schemas/SceneLayer"
+            },
+            "type": "array",
+            "title": "Layers"
+          },
+          "water": {
+            "items": {
+              "$ref": "#/components/schemas/SceneWater"
+            },
+            "type": "array",
+            "title": "Water"
+          },
+          "lighting": {
+            "$ref": "#/components/schemas/SceneLighting"
+          },
+          "credits": {
+            "items": {
+              "$ref": "#/components/schemas/SceneCredit"
+            },
+            "type": "array",
+            "title": "Credits"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "scene_id",
+          "asset_type",
+          "version",
+          "name",
+          "provenance",
+          "provenance_note",
+          "layers",
+          "water",
+          "lighting",
+          "credits"
+        ],
+        "title": "SceneManifest"
+      },
+      "SceneWater": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "level_sensor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level Sensor"
+          },
+          "datum_level": {
+            "type": "number",
+            "title": "Datum Level"
+          },
+          "polygon": {
+            "items": {
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array",
+              "maxItems": 2,
+              "minItems": 2
+            },
+            "type": "array",
+            "title": "Polygon"
+          },
+          "bottom_up": {
+            "type": "number",
+            "title": "Bottom Up"
+          },
+          "color": {
+            "type": "string",
+            "title": "Color"
+          },
+          "opacity": {
+            "type": "number",
+            "title": "Opacity"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "datum_level",
+          "polygon",
+          "bottom_up",
+          "color",
+          "opacity"
+        ],
+        "title": "SceneWater"
       },
       "Sensor": {
         "properties": {

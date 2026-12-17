@@ -5,6 +5,7 @@ import { GridImageryProvider, ImageryLayer } from 'cesium';
 import { Viewer } from 'resium';
 import type {
   BimModel,
+  SceneManifest,
   ExternalModel,
   InsarPoint,
   Sensor,
@@ -20,6 +21,8 @@ import { SceneSetup } from './SceneSetup';
 import { SensorLayer } from './SensorLayer';
 import { WaterLayer, type LevelSeries } from './WaterLayer';
 import { InsarLayer } from './InsarLayer';
+import { InstrumentModelLayer } from './InstrumentModelLayer';
+import { SceneBadge, SceneLayer } from './SceneLayer';
 import { ZoneLayer } from './ZoneLayer';
 import { enuFrame } from './geometry';
 import './viewer.css';
@@ -44,6 +47,8 @@ export interface AssetViewerProps {
   zones?: ZoneState[];
   /** v0.8 InSAR points (shown when the View tools InSAR toggle is on). */
   insar?: InsarPoint[];
+  /** Realistic scene (3D Tiles) when one is built for the asset type. */
+  scene?: SceneManifest | null;
 }
 
 /**
@@ -59,6 +64,7 @@ function AssetViewerImpl({
   onSelect,
   zones = NO_ZONES,
   insar = NO_INSAR,
+  scene = null,
 }: AssetViewerProps) {
   // Keyed on the origin values: a refetched model (e.g. after placing a library model)
   // keeps the same frame and the BIM geometry is not rebuilt.
@@ -94,6 +100,9 @@ function AssetViewerImpl({
       <SceneSetup />
       <InspectionLayer enu={enu} datumHeight={o.height ?? 0} />
       <BimLayer elements={model.elements} enu={enu} />
+      {scene && <SceneLayer scene={scene} enu={enu} />}
+      {scene && <SceneBadge scene={scene} />}
+      {scene && <InstrumentModelLayer sensors={sensors} enu={enu} />}
       <WaterLayer elements={model.elements} enu={enu} levels={levels} />
       <ExternalModelsLayer models={externals} enu={enu} />
       <SensorLayer sensors={sensors} timeline={timeline} selectedCode={selectedCode} enu={enu} />

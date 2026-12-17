@@ -175,6 +175,31 @@ fly-to list in the 3D view tools.
 - **Sign-on, roles, tenancy.** OIDC with PKCE; viewer, engineer and admin roles; assets scoped
   per organisation. See [SECURITY.md](SECURITY.md). SensorSense is not certified.
 
+## Realistic 3D scenes
+
+The 3D view can show a realistic generated scene instead of the schematic BIM:
+- textured terrain with geology;
+- a zoned embankment with spillway, intake and outlet works;
+- vegetation and riprap;
+- close-range instrument models;
+- sun, shadows and sky lighting.
+
+The scene is generated from a config by Python and headless Blender, and streamed as 3D Tiles.
+Every source asset is CC0 (Poly Haven), with credits shown in the viewer. The scene is
+labelled **synthetic** and is not surveyed.
+
+The dam is the reference asset. Build it once (data stays in the git-ignored `data/scene3d/`):
+
+```powershell
+$env:SENSORSENSE_BLENDER = "C:\path\to\blender.exe"     # Blender 4.2+ (tested 5.2 LTS)
+python scripts/build_scene.py scene3d/configs/dam.json
+```
+
+Without a built scene, the viewer shows the schematic BIM as before. The *View tools → Scene*
+section switches between realistic and schematic, and toggles shadows and the provenance
+tint. Design, performance and how to add other asset types:
+[docs/DIGITAL_TWIN_3D.md](docs/DIGITAL_TWIN_3D.md).
+
 ## MCP server
 
 ```bash

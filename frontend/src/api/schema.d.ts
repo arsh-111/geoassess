@@ -109,6 +109,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/assets/{asset_id}/scene": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Realistic 3D scene (3D Tiles layers, water, lighting, credits, provenance); 404 when no scene has been built for the asset's type */
+        get: operations["get_asset_scene"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/assets/{asset_id}/sensors": {
         parameters: {
             query?: never;
@@ -3152,6 +3169,95 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        /** SceneCredit */
+        SceneCredit: {
+            /** Text */
+            text: string;
+            /** Url */
+            url: string;
+            /** Licence */
+            licence: string;
+        };
+        /** SceneLayer */
+        SceneLayer: {
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "ground" | "structure" | "vegetation";
+            /** Url */
+            url: string;
+            /** Tiles */
+            tiles: number;
+            /** Triangles */
+            triangles: number;
+            /** Bytes */
+            bytes: number;
+        };
+        /** SceneLighting */
+        SceneLighting: {
+            /** Sun Azimuth Deg */
+            sun_azimuth_deg: number;
+            /** Sun Elevation Deg */
+            sun_elevation_deg: number;
+            /** Spherical Harmonics */
+            spherical_harmonics?: [
+                number,
+                number,
+                number
+            ][] | null;
+        };
+        /** SceneManifest */
+        SceneManifest: {
+            /** Scene Id */
+            scene_id: string;
+            /** Asset Type */
+            asset_type: string;
+            /** Version */
+            version: string;
+            /** Name */
+            name: string;
+            /**
+             * Provenance
+             * @enum {string}
+             */
+            provenance: "synthetic" | "design" | "surveyed";
+            /** Provenance Note */
+            provenance_note: string;
+            /** Layers */
+            layers: components["schemas"]["SceneLayer"][];
+            /** Water */
+            water: components["schemas"]["SceneWater"][];
+            lighting: components["schemas"]["SceneLighting"];
+            /** Credits */
+            credits: components["schemas"]["SceneCredit"][];
+        };
+        /** SceneWater */
+        SceneWater: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Level Sensor */
+            level_sensor?: string | null;
+            /** Datum Level */
+            datum_level: number;
+            /** Polygon */
+            polygon: [
+                number,
+                number
+            ][];
+            /** Bottom Up */
+            bottom_up: number;
+            /** Color */
+            color: string;
+            /** Opacity */
+            opacity: number;
+        };
         /** Sensor */
         Sensor: {
             /** Code */
@@ -4117,6 +4223,47 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BimModel"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": unknown;
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_asset_scene: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                asset_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SceneManifest"];
                 };
             };
             /** @description Not Found */

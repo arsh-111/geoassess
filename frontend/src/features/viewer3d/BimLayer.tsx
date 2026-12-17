@@ -64,7 +64,9 @@ export function BimLayer({ elements, enu }: { elements: BimElement[]; enu: Matri
       return 1;
     };
     const applyLook = () => {
+      const hidden = useWorkspace.getState().sceneShown;
       for (const l of loaded) {
+        l.model.show = !hidden;
         const a = alphaFor(l.group);
         if (l.model.color?.alpha !== a) l.model.color = Color.WHITE.withAlpha(a);
       }
@@ -95,7 +97,12 @@ export function BimLayer({ elements, enu }: { elements: BimElement[]; enu: Matri
     });
 
     const unsub = useWorkspace.subscribe((s, prev) => {
-      if (s.xray !== prev.xray || s.underground !== prev.underground) applyLook();
+      if (
+        s.xray !== prev.xray ||
+        s.underground !== prev.underground ||
+        s.sceneShown !== prev.sceneShown
+      )
+        applyLook();
     });
 
     return () => {

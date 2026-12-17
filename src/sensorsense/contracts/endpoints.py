@@ -62,6 +62,10 @@ ENDPOINTS: list[Endpoint] = [
              status_code=204, errors=(404,)),
     Endpoint("assets", "GET", A + "/model", "get_asset_model", "BIM model for the 3D view",
              s.BimModel, errors=(404,)),
+    Endpoint("assets", "GET", A + "/scene", "get_asset_scene",
+             "Realistic 3D scene (3D Tiles layers, water, lighting, credits, provenance); "
+             "404 when no scene has been built for the asset's type",
+             s.SceneManifest, errors=(404,)),
     # ---------------------------------------------------------------- sensors + readings
     Endpoint("sensors", "GET", A + "/sensors", "list_sensors", "Instruments of an asset",
              list[s.Sensor], errors=(404,)),

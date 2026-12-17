@@ -12,6 +12,7 @@ import secrets
 import threading
 import time
 from datetime import UTC, datetime
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -517,3 +518,26 @@ def warm_status(asset_ids: list[str]) -> None:
             analytics.status_by_code(aid)
         except Exception:  # best effort
             log.exception("warming status of %s failed", aid)
+
+
+# --------------------------------------------------------------------------- realistic scene
+SCENE_PREFIX = "/static/scene"
+
+
+def scene_dir() -> Path:
+    return Path(os.getenv("SENSORSENSE_SCENE_DIR", library.ROOT / "data" / "scene3d"))
+
+
+def get_scene(asset_id: str) -> dict:
+    kind = asset_type(asset_id)
+    root = scene_dir() / kind
+    try:
+        version = json.loads((root / "current.json").read_text("utf-8"))["version"]
+        manifest = json.loads((root / version / "manifest.json").read_text("utf-8"))
+    except (OSError, ValueError, KeyError):
+        raise NotFound(f"no realistic scene built for asset type '{kind}'") from None
+    base = f"{SCENE_PREFIX}/{kind}/{version}"
+    for layer in manifest["layers"]:
+        layer["url"] = f"{base}/{layer['url']}"
+    manifest.pop("generator", None)
+    return manifest

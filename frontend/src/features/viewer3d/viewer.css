@@ -131,3 +131,48 @@
   padding: 0 6px;
   font-size: 11.5px;
 }
+
+/* Realistic scene: geometry provenance + open-licence credits (always visible when shown). */
+.scene-badge {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  max-width: 360px;
+  z-index: 2;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: rgb(15 20 24 / 0.82);
+  color: #e8ecef;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.scene-badge summary {
+  cursor: pointer;
+  text-transform: capitalize;
+  font-weight: 600;
+}
+.scene-badge-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  margin-right: 4px;
+  background: #f5b041;
+}
+.scene-badge[data-provenance='design'] .scene-badge-dot {
+  background: #5dade2;
+}
+.scene-badge[data-provenance='surveyed'] .scene-badge-dot {
+  background: #58d68d;
+}
+.scene-badge p {
+  margin: 6px 0 0;
+}
+.scene-badge a {
+  color: #9fd3ff;
+}
+.scene-badge-credits {
+  max-height: 120px;
+  overflow: auto;
+  opacity: 0.85;
+}

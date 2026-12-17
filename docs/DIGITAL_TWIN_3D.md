@@ -4,9 +4,19 @@ The asset workspace can show a realistic, generated 3D scene of an asset instead
 schematic BIM. This document covers the audit of the previous viewer, the architecture of the
 asset-generation framework, how to build and extend scenes, performance measures, and licences.
 
-Status: the framework and the **dam reference scene** are implemented. The other asset types
-(reservoir, tailings facility, open-pit mine, bridge, slope, tunnel) still use the schematic BIM.
-Each of them needs one adapter and one config (see *Extending*).
+Status: scenes exist for every asset type in the app:
+
+| Type | Adapter | Content |
+|---|---|---|
+| dam | `adapters/dam.py` (hand-made reference) | Zoned embankment, ogee spillway and chute, intake and bridge, valve house, weirs, riprap, carved channels and roads |
+| tailings | `adapters/dam.py` (shares the dam layout) | As the dam, with a tailings-coloured water tint |
+| mine | `adapters/bim.py` (generic) | 130 m benched pit carved into the DEM, rock on steep walls and gravel in the pit, waste dump, plant, office, survey pillar, wells |
+| lake | `adapters/bim.py` | Lake basin, shoreline embankment, outlet weir, pump station, toe drain; the lake level follows its sensor |
+| metro_station | `adapters/bim.py` | Street level over soft clay and sand strata; diaphragm walls, struts, base slab and running tunnel below ground (seen in X-ray or underground view), adjacent building |
+| airport | `adapters/bim.py` | Runway, taxiway and apron pavements, subgrade, terminal, met station on graded clay ground |
+
+Bridges, slopes and tunnels are not asset types in SensorSense yet. Once a template exists,
+the generic adapter covers it with a config alone (see *Extending*).
 
 ## 1. Audit of the previous viewer (summary)
 
@@ -125,29 +135,30 @@ The build:
 
 ## 4. Extending to another asset type
 
-1. Add `src/sensorsense/scene3d/adapters/<type>.py` with `build(cfg) -> Site`:
-   - natural ground;
-   - protected zones (where the design ground must be exact);
-   - channels and roads to cut;
-   - structures as primitives: `loft`, `prism`, `extrude`, `box`, `cylinder`, `ribbon` and
-     `instances` (see `prims.py`);
-   - water bodies tied to their level sensor.
+**Usually config only.** `adapters/bim.py` turns any template's BIM into a scene:
+- its ground function becomes the DEM, exact near structures and instruments;
+- each structural element becomes a textured mesh, with materials chosen by IFC class or
+  element id;
+- ground classes (`IfcGeographicElement`, `IfcGeotechnicalStratum`, `IfcEarthworksCut`) are
+  left to the DEM and the geology layer, and cuts are textured as disturbed ground;
+- water surfaces keep following their level sensors.
 
-   Read dimensions from the template's layout module; do not hard-code them twice.
-2. Register it in `adapters.get_adapter`.
-3. Add `scene3d/configs/<type>.json`: materials from `sources.SOURCES` (open licences
-   only), strata, scatter rules and lighting.
-4. Add a test like `tests/unit/scene3d/test_spec.py` (design ground preserved at every
-   instrument, scatter rules respected), then build.
+To add a type:
+1. Copy a config, for example `scene3d/configs/mine.json`.
+2. Set `terrain.valley.module` and `terrain.valley.ground`. Use `terrain_up` when a fill
+   element would otherwise coincide with the ground.
+3. Set the extent: its span divided by `step_m` must be a multiple of 4, for the tile
+   quadtree.
+4. Set strata, materials (from `sources.SOURCES`, open licences only) and scatter.
+5. Register the type in `adapters.get_adapter`.
 
-Suggested primitives per type:
-- **Tailings facility:** perimeter embankment lofts, beach slope surface, decant tower.
-- **Open-pit mine:** benches as stacked lofts around the pit shell, carved into the DEM as a
-  channel-like cut, plus ramps as road corridors.
-- **Bridge:** deck extrude, piers, abutments.
-- **Slope:** bench cuts and drains.
-- **Tunnel:** portal prisms; the tunnel lining as a loft below ground (seen in underground
-  view).
+**Hand-made adapter for more detail**, as for the dam. Write `build(cfg) -> Site` using
+the primitives in `prims.py` (`loft`, `prism`, `extrude`, `box`, `cylinder`, `ribbon`,
+`instances`, `mesh`), and add channels and roads that are carved into the DEM. Read
+dimensions from the template's layout; do not hard-code them twice.
+
+`tests/unit/scene3d/test_spec.py` builds every config and checks that the DEM never rises
+above the template's design ground at any instrument.
 
 ## 5. Licences
 

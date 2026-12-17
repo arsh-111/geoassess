@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -122,7 +122,7 @@ class SceneConfig(_M):
     extent: Extent
     terrain: Terrain
     materials: dict[str, Material]
-    components: dict[str, dict] = Field(default_factory=dict)
+    components: dict[str, Any] = Field(default_factory=dict)   # adapter-specific
     scatter: list[Scatter] = Field(default_factory=list)
     lighting: Lighting = Lighting()
     output: Output = Output()

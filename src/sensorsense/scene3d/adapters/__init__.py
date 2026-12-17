@@ -35,7 +35,10 @@ class Site:
 
 
 def get_adapter(asset_type: str) -> Callable[[dict], Site]:
-    if asset_type == "dam":
+    if asset_type in ("dam", "tailings"):          # tailings shares the dam layout
         from .dam import build
+        return build
+    if asset_type in ("mine", "lake", "metro_station", "airport"):
+        from .bim import build
         return build
     raise KeyError(f"no scene adapter for asset type '{asset_type}' yet")

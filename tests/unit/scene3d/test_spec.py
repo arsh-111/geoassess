@@ -101,3 +101,25 @@ def test_externalise_images_shares_files_and_keeps_geometry(tmp_path):
     assert out["images"][0]["uri"].startswith("../images/") and "bufferView" not in out["images"][0]
     view = out["bufferViews"][out["accessors"][0]["bufferView"]]
     assert binary[view["byteOffset"]: view["byteOffset"] + 36] == pos
+
+
+@pytest.mark.parametrize("asset_type", ["mine", "lake", "metro_station", "airport", "tailings"])
+def test_every_asset_type_builds_and_keeps_design_ground(asset_type, tmp_path):
+    from sensorsense.scenario.registry import get_template
+
+    cfg = config.load(f"scene3d/configs/{asset_type}.json")
+    s = spec.build(cfg, tmp_path)
+    assert s["asset_type"] == asset_type and s["primitives"]
+    g = s["terrain"]["grid"]
+    h = np.fromfile(tmp_path / "heights.f32", "<f4").reshape(g["ny"], g["nx"])
+    tpl = get_template(asset_type)
+    insts = tpl.sensor_definitions() if hasattr(tpl, "sensor_definitions") else tpl.instruments()
+    for inst in insts:
+        e, n, _ = inst.position
+        i = int(round((e - g["east0"]) / g["step"]))
+        j = int(round((n - g["north0"]) / g["step"]))
+        if not (0 <= i < g["nx"] and 0 <= j < g["ny"]):
+            continue
+        e0, n0 = g["east0"] + i * g["step"], g["north0"] + j * g["step"]
+        # never above the template's design ground (a fill may sit on top of the DEM)
+        assert h[j, i] <= tpl.ground_level(e0, n0) + 0.05, inst.code

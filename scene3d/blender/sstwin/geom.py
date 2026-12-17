@@ -241,3 +241,21 @@ def instance_matrix(row) -> np.ndarray:
     M[:3, :3] = Rx @ Ry @ Rz * s
     M[:3, 3] = (e, n, u)
     return M
+
+
+def mesh(p: dict) -> Part:
+    """Unshared triangles (flat faces) with box-projected metric UVs."""
+    v = np.asarray(p["positions"], float).reshape(-1, 3)
+    tri = np.asarray(p["indices"], int).reshape(-1, 3)
+    corners = v[tri]                                        # (T, 3, 3)
+    n = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
+    k = np.argmax(np.abs(n), axis=1)                        # dominant normal axis
+    axes = np.array([[1, 2], [0, 2], [0, 1]])[k]            # project on the other two
+    uv = np.take_along_axis(corners, axes[:, None, :].repeat(3, 1), axis=2)
+    part = Part()
+    part.add(corners.reshape(-1, 3), np.arange(len(tri) * 3).reshape(-1, 3).tolist(),
+             uv.reshape(-1, 2), p["material"])
+    return part
+
+
+BUILDERS["mesh"] = mesh

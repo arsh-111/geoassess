@@ -89,3 +89,11 @@ def instances(pid: str, shape: dict | str, rows: Sequence[Sequence[float]], *,
     return {"type": "instances", "id": pid, "layer": layer, "group": group or pid,
             "shape": shape,
             "rows": [[round(float(v), 4) for v in r] for r in rows]}
+
+
+def mesh(pid: str, positions: Sequence[float], indices: Sequence[int], material: str, *,
+         layer: str = "structure", group: str | None = None) -> dict:
+    """A triangle mesh taken as-is (design geometry from a BIM element)."""
+    return {"type": "mesh", "id": pid, "material": material, "layer": layer,
+            "group": group or pid, "positions": [round(float(v), 3) for v in positions],
+            "indices": [int(i) for i in indices]}

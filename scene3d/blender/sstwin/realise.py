@@ -432,11 +432,21 @@ class Terrain:
                     mat, tc, tn = self.tile_material(name, px, npx)
                     me.materials.append(mat)
                     if bake:
-                        self.bake(source, ob, mat, tc, tn, extrusion=0.3 + 4.0 * (stride - 1))
+                        self.bake(source, ob, mat, tc, tn, extrusion=self.cage(i0, i0 + cx, j0, j0 + cy, stride))
                     out.append({"layer": "terrain", "name": name, "level": lev, "x": tx, "y": ty,
                                 "objects": [ob]})
             log(f"terrain level {lev}: {n * n} tile(s)")
         return out
+
+    def cage(self, i0, i1, j0, j1, stride) -> float:
+        """Bake cage: must exceed how far the full DEM rises above the coarse tile surface,
+        else rays miss (black texels in pits and at embankment toes)."""
+        if stride == 1:
+            return 0.3
+        fine = self.H[j0:j1 + 1, i0:i1 + 1]
+        coarse = fine[::stride, ::stride]
+        up = np.kron(coarse, np.ones((stride, stride)))[:fine.shape[0], :fine.shape[1]]
+        return float(np.abs(fine - up).max()) + 2.0
 
     def bake(self, source, tile, mat, tc, tn, extrusion):
         sc = bpy.context.scene
@@ -708,5 +718,9 @@ def run() -> None:
         {"items": records, "lighting": lighting, "blender": bpy.app.version_string}, indent=1),
         "utf-8")
     if "--preview" in flags:
+        for it in items:          # Cesium shows one LOD at a time; render the finest only
+            if it["layer"] == "terrain" and it["level"] < terrain.levels - 1:
+                for o in it["objects"]:
+                    o.hide_render = True
         preview(out, hdri, spec)
     log("done")

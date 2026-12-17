@@ -188,11 +188,11 @@ The scene is generated from a config by Python and headless Blender, and streame
 Every source asset is CC0 (Poly Haven), with credits shown in the viewer. The scene is
 labelled **synthetic** and is not surveyed.
 
-The dam is the reference asset. Build it once (data stays in the git-ignored `data/scene3d/`):
+Scenes exist for every asset type: dam, tailings, mine, lake, metro station and airport. Build them once (data stays in the git-ignored `data/scene3d/`):
 
 ```powershell
 $env:SENSORSENSE_BLENDER = "C:\path\to\blender.exe"     # Blender 4.2+ (tested 5.2 LTS)
-python scripts/build_scene.py scene3d/configs/dam.json
+python scripts/build_scene.py scene3d/configs/dam.json     # and mine, lake, metro_station, airport, tailings
 ```
 
 Without a built scene, the viewer shows the schematic BIM as before. The *View tools → Scene*

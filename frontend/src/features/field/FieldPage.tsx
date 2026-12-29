@@ -94,7 +94,7 @@ export function FieldPage({ store: injected }: { store?: OpStore }) {
   return (
     <div className="field-page">
       <nav aria-label="Breadcrumb" className="crumbs">
-        <Link to="/">Assets</Link>
+        <Link to="/assets">Assets</Link>
         <span aria-hidden="true">/</span>
         <Link to={`/assets/${assetId}`}>{asset.data?.name ?? assetId}</Link>
         <span aria-hidden="true">/</span>

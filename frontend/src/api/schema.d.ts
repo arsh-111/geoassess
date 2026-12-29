@@ -1565,7 +1565,10 @@ export interface components {
         };
         /** Body_add_inspection_photo */
         Body_add_inspection_photo: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Calibration */

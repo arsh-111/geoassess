@@ -371,6 +371,11 @@ export const handlers = [
     return a ? HttpResponse.json(a.model) : notFoundAsset(params.assetId);
   }),
 
+  // Mock mode has no generated scene: the viewer falls back to the schematic BIM.
+  http.get(`${BASE}/assets/:assetId/scene`, () =>
+    problem(404, 'No scene', 'No realistic scene is built in mock mode.'),
+  ),
+
   http.get(`${BASE}/assets/:assetId/status`, async ({ params }) => {
     await wait();
     const a = getAsset(params.assetId);

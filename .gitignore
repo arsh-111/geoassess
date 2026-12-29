@@ -16,3 +16,7 @@ frontend/dist/
 *.db-shm
 data/external_models/
 data/models/
+
+# generated 3D scenes and their cached open-licence sources (scripts/build_scene.py)
+data/scene3d/
+frontend/tsconfig.tsbuildinfo

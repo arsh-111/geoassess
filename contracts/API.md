@@ -13,6 +13,7 @@ Generated from `src/sensorsense/contracts/` by `scripts/export_contract.py`. Err
 | assets | PATCH | `/api/v1/assets/{asset_id}` | AssetDetail | 200 | 404, 422 |
 | assets | DELETE | `/api/v1/assets/{asset_id}` | - | 204 | 404 |
 | assets | GET | `/api/v1/assets/{asset_id}/model` | BimModel | 200 | 404 |
+| assets | GET | `/api/v1/assets/{asset_id}/scene` | SceneManifest | 200 | 404 |
 | sensors | GET | `/api/v1/assets/{asset_id}/sensors` | list[Sensor] | 200 | 404 |
 | sensors | POST | `/api/v1/assets/{asset_id}/sensors` | Sensor | 201 | 404, 409, 422 |
 | sensors | GET | `/api/v1/assets/{asset_id}/sensors/{code}` | Sensor | 200 | 404, 422 |

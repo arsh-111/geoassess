@@ -1,0 +1,343 @@
+{
+ "id": "tailings",
+ "asset_type": "tailings",
+ "name": "Tailings storage facility - scene",
+ "provenance": "synthetic",
+ "provenance_note": "Synthetic scene, not surveyed. The embankment, spillway crest and instrument positions follow the design layout of the synthetic Demo Valley Dam; the terrain beyond the dam, zoning details, outlet works, vegetation and textures are illustrative.",
+ "extent": {
+  "east": [
+   -600,
+   600
+  ],
+  "north": [
+   -800,
+   608
+  ]
+ },
+ "terrain": {
+  "step_m": 4,
+  "base_up": -60,
+  "valley": {
+   "upstream_factor": 1.6,
+   "upstream_from": -200,
+   "upstream_to": -700,
+   "downstream_factor": 0.82,
+   "downstream_from": 170,
+   "downstream_to": 560
+  },
+  "detail": {
+   "seed": 11,
+   "amplitude_m": 16,
+   "wavelength_m": 300,
+   "ridge_amplitude_m": 14,
+   "ridge_wavelength_m": 170,
+   "fade_inner_m": 20,
+   "fade_outer_m": 150
+  },
+  "ranges": {
+   "height_m": 55,
+   "start_m": 270,
+   "end_m": 560,
+   "wavelength_m": 240
+  },
+  "strata": [
+   {
+    "id": "topsoil",
+    "name": "Topsoil (red earth)",
+    "depth_m": 0.8,
+    "material": "topsoil"
+   },
+   {
+    "id": "colluvium",
+    "name": "Colluvium",
+    "depth_m": 5.0,
+    "material": "colluvium"
+   },
+   {
+    "id": "weathered",
+    "name": "Weathered sandstone",
+    "depth_m": 16.0,
+    "material": "weathered_rock"
+   },
+   {
+    "id": "bedrock",
+    "name": "Fresh sandstone",
+    "depth_m": null,
+    "material": "bedrock"
+   }
+  ],
+  "surface": {
+   "ground": [
+    "soil_red",
+    "soil_dry",
+    "grass_dry"
+   ],
+   "rock": "outcrop",
+   "drawdown": "dry_mud",
+   "submerged": "silt",
+   "channel": "riverbed",
+   "disturbed": "gravel",
+   "rock_slope_deg": [
+    26,
+    40
+   ]
+  },
+  "tiles": {
+   "split": 4,
+   "leaf_texture_px": 1024,
+   "leaf_normal_px": 512,
+   "root_step_m": 16,
+   "root_texture_px": 1024
+  }
+ },
+ "materials": {
+  "soil_red": {
+   "source": "polyhaven:red_laterite_soil_stones",
+   "scale_m": 3.0
+  },
+  "soil_dry": {
+   "source": "polyhaven:dry_ground_rocks",
+   "scale_m": 3.5
+  },
+  "grass_dry": {
+   "source": "polyhaven:withered_grass",
+   "scale_m": 2.5
+  },
+  "outcrop": {
+   "source": "polyhaven:cliff_side",
+   "scale_m": 9.0
+  },
+  "dry_mud": {
+   "source": "polyhaven:mud_cracked_dry_riverbed_002",
+   "scale_m": 3.0
+  },
+  "silt": {
+   "source": "polyhaven:red_dirt_mud_01",
+   "scale_m": 3.0
+  },
+  "riverbed": {
+   "source": "polyhaven:rocky_gravel",
+   "scale_m": 2.5
+  },
+  "gravel": {
+   "source": "polyhaven:gravel_road",
+   "scale_m": 3.0
+  },
+  "topsoil": {
+   "source": "polyhaven:red_laterite_soil_stones",
+   "scale_m": 2.0
+  },
+  "colluvium": {
+   "source": "polyhaven:excavated_soil_wall",
+   "scale_m": 3.0
+  },
+  "weathered_rock": {
+   "source": "polyhaven:sandstone_cracks",
+   "scale_m": 4.0
+  },
+  "bedrock": {
+   "source": "polyhaven:cliff_side",
+   "scale_m": 6.0
+  },
+  "concrete": {
+   "source": "polyhaven:concrete_wall_008",
+   "scale_m": 3.0,
+   "roughness": 0.85
+  },
+  "asphalt": {
+   "source": "polyhaven:asphalt_02",
+   "scale_m": 4.0
+  },
+  "riprap": {
+   "source": "polyhaven:dry_riverbed_rock",
+   "scale_m": 6.0
+  },
+  "rockfill": {
+   "source": "polyhaven:aerial_ground_rock",
+   "scale_m": 11.0
+  },
+  "road": {
+   "source": "polyhaven:gravel_road",
+   "scale_m": 4.0
+  },
+  "clay": {
+   "color": "#8a6a4a",
+   "roughness": 0.95
+  },
+  "filter": {
+   "color": "#cdb68e",
+   "roughness": 0.95
+  },
+  "steel": {
+   "color": "#a9afb5",
+   "metallic": 1.0,
+   "roughness": 0.38
+  },
+  "dark_steel": {
+   "color": "#3c4146",
+   "metallic": 0.8,
+   "roughness": 0.5
+  },
+  "glass": {
+   "color": "#26343c",
+   "metallic": 0.2,
+   "roughness": 0.08
+  },
+  "roof": {
+   "color": "#7b8188",
+   "metallic": 0.6,
+   "roughness": 0.45
+  },
+  "kiosk": {
+   "color": "#d9d4c5",
+   "roughness": 0.6
+  },
+  "water_static": {
+   "color": "#6b6a52",
+   "roughness": 0.06,
+   "alpha": 0.85
+  },
+  "fill": {
+   "source": "polyhaven:aerial_ground_rock",
+   "scale_m": 11.0
+  },
+  "pavement": {
+   "source": "polyhaven:asphalt_02",
+   "scale_m": 6.0
+  },
+  "building": {
+   "source": "polyhaven:concrete_wall_008",
+   "scale_m": 4.0
+  },
+  "filter_ground": {
+   "source": "polyhaven:dry_ground_rocks",
+   "scale_m": 3.0
+  }
+ },
+ "components": {
+  "embankment": {
+   "faces": {
+    "upstream": "riprap",
+    "crest": "asphalt",
+    "downstream": "rockfill"
+   }
+  },
+  "crest": {
+   "post_spacing_m": 2.5
+  },
+  "riprap": {
+   "seed": 5,
+   "density_per_m2": 0.035,
+   "band_up": [
+    18,
+    43.5
+   ]
+  }
+ },
+ "scatter": [
+  {
+   "id": "shrubs",
+   "models": [
+    "polyhaven:wild_rooibos_bush",
+    "polyhaven:shrub_02",
+    "polyhaven:shrub_03",
+    "polyhaven:shrub_04"
+   ],
+   "density_per_ha": 16,
+   "scale": [
+    0.6,
+    1.4
+   ],
+   "slope_deg": [
+    0,
+    34
+   ],
+   "target_triangles": 900,
+   "model_size_m": 1.6,
+   "seed": 21
+  },
+  {
+   "id": "riparian",
+   "models": [
+    "polyhaven:shrub_02",
+    "polyhaven:wild_rooibos_bush"
+   ],
+   "density_per_ha": 10,
+   "riparian": true,
+   "scale": [
+    0.8,
+    1.4
+   ],
+   "slope_deg": [
+    0,
+    20
+   ],
+   "target_triangles": 1500,
+   "model_size_m": 3.2,
+   "tilt_deg": 2,
+   "embed_m": 0.2,
+   "seed": 22
+  },
+  {
+   "id": "deadwood",
+   "models": [
+    "polyhaven:dead_tree_trunk_02",
+    "polyhaven:dry_branches_medium_01"
+   ],
+   "density_per_ha": 1.5,
+   "scale": [
+    0.7,
+    1.1
+   ],
+   "slope_deg": [
+    0,
+    25
+   ],
+   "target_triangles": 600,
+   "tilt_deg": 6,
+   "seed": 23
+  },
+  {
+   "id": "rocks",
+   "models": [
+    "polyhaven:namaqualand_boulder_04",
+    "polyhaven:boulder_01"
+   ],
+   "density_per_ha": 7,
+   "scale": [
+    0.6,
+    1.8
+   ],
+   "slope_deg": [
+    10,
+    70
+   ],
+   "target_triangles": 300,
+   "embed_m": 0.35,
+   "tilt_deg": 20,
+   "seed": 24
+  },
+  {
+   "id": "riprap",
+   "models": [
+    "polyhaven:rock_07",
+    "polyhaven:namaqualand_boulder_05"
+   ],
+   "layer": "structure",
+   "placement": "adapter:riprap",
+   "target_triangles": 160,
+   "model_size_m": 1.1,
+   "seed": 25
+  }
+ ],
+ "lighting": {
+  "sun_azimuth_deg": 315,
+  "sun_elevation_deg": 42,
+  "hdri": "polyhaven:kloofendal_43d_clear_puresky"
+ },
+ "output": {
+  "compression": "quantize",
+  "image_format": "WEBP",
+  "image_quality": 80
+ }
+}

@@ -43,6 +43,22 @@ export function useAssetModel(id: string) {
   return useQuery(assetQueries.model(id));
 }
 
+/** Realistic scene manifest; null when none is built for the asset type (404). */
+export function useAssetScene(id: string) {
+  return useQuery({
+    queryKey: qk.assetScene(id),
+    queryFn: async () => {
+      const res = await api.GET('/api/v1/assets/{asset_id}/scene', {
+        params: { path: { asset_id: id } },
+      });
+      if (res.response.status === 404) return null;
+      return unwrap(res);
+    },
+    staleTime: MODEL_STALE,
+    retry: false,
+  });
+}
+
 export function useAssetStatus(id: string) {
   return useQuery(assetQueries.status(id));
 }

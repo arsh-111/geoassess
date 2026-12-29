@@ -166,6 +166,7 @@ export function InspectPanel({
           )}
         </fieldset>
         <InsarSection assetId={assetId} layer={insar} />
+        <SceneSection />
         <fieldset>
           <legend>Ground</legend>
           <label className="inline-field">
@@ -209,5 +210,48 @@ export function InspectPanel({
         </fieldset>
       </div>
     </details>
+  );
+}
+
+/** Realistic scene toggles; shown only when the asset has a built scene. */
+function SceneSection() {
+  const sceneShown = useWorkspace((s) => s.sceneShown);
+  const realistic = useWorkspace((s) => s.realistic);
+  const shadows = useWorkspace((s) => s.shadows);
+  const provenance = useWorkspace((s) => s.showProvenance);
+  const st = useWorkspace.getState();
+  if (!sceneShown && realistic) return null;
+  return (
+    <fieldset>
+      <legend>Scene</legend>
+      <label className="inline-field">
+        <input
+          type="checkbox"
+          checked={realistic}
+          onChange={(e) => st.setRealistic(e.target.checked)}
+        />
+        Realistic (off: schematic BIM)
+      </label>
+      {realistic && (
+        <>
+          <label className="inline-field">
+            <input
+              type="checkbox"
+              checked={shadows}
+              onChange={(e) => st.setShadows(e.target.checked)}
+            />
+            Shadows
+          </label>
+          <label className="inline-field">
+            <input
+              type="checkbox"
+              checked={provenance}
+              onChange={(e) => st.setShowProvenance(e.target.checked)}
+            />
+            Tint by provenance (synthetic geometry in amber)
+          </label>
+        </>
+      )}
+    </fieldset>
   );
 }

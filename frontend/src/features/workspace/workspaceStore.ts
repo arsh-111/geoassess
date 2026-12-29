@@ -52,6 +52,13 @@ interface WorkspaceState {
   pendingPosition: LocalPosition | null;
   pendingModel: { model: LibraryModel; position: LocalPosition } | null;
   xray: boolean;
+  /** Realistic 3D scene (3D Tiles) instead of the schematic BIM, when one is built. */
+  realistic: boolean;
+  shadows: boolean;
+  /** Tint geometry by provenance (synthetic / design / surveyed). */
+  showProvenance: boolean;
+  /** A realistic scene is loaded and shown (the schematic BIM hides itself). */
+  sceneShown: boolean;
   flyRequest: { code: string; n: number } | null;
   /** Instrument the assistant is analysing right now (highlighted in 3D). */
   aiFocus: string | null;
@@ -88,6 +95,10 @@ interface WorkspaceState {
   clearPending: () => void;
   clearPendingModel: () => void;
   toggleXray: () => void;
+  setRealistic: (on: boolean) => void;
+  setShadows: (on: boolean) => void;
+  setShowProvenance: (on: boolean) => void;
+  setSceneShown: (on: boolean) => void;
   flyTo: (code: string) => void;
   setAiFocus: (code: string | null) => void;
   setNavMode: (m: NavMode) => void;
@@ -128,6 +139,10 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
   pendingPosition: null,
   pendingModel: null,
   xray: false,
+  realistic: true,
+  shadows: true,
+  showProvenance: false,
+  sceneShown: false,
   flyRequest: null,
   aiFocus: null,
   navMode: 'orbit',
@@ -193,6 +208,10 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
   clearPending: () => set({ pendingPosition: null }),
   clearPendingModel: () => set({ pendingModel: null }),
   toggleXray: () => set({ xray: !get().xray }),
+  setRealistic: (realistic) => set({ realistic }),
+  setShadows: (shadows) => set({ shadows }),
+  setShowProvenance: (showProvenance) => set({ showProvenance }),
+  setSceneShown: (sceneShown) => set({ sceneShown }),
   flyTo: (code) => set({ flyRequest: { code, n: (get().flyRequest?.n ?? 0) + 1 } }),
   setAiFocus: (aiFocus) => set({ aiFocus }),
   setNavMode: (navMode) => set({ navMode }),

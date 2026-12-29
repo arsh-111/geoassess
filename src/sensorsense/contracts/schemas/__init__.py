@@ -333,3 +333,11 @@ __all__ = [
     "ZoneState",
     "ZoneSummary",
 ]
+from .scene import (  # noqa: F401, E402
+    GeometryProvenance,
+    SceneCredit,
+    SceneLayer,
+    SceneLighting,
+    SceneManifest,
+    SceneWater,
+)

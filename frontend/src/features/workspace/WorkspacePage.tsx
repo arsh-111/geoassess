@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router';
-import { useAsset, useAssetModel, useAssetStatus } from '../../api/hooks/assets';
+import { useAsset, useAssetModel, useAssetScene, useAssetStatus } from '../../api/hooks/assets';
 import { useTimeline } from '../../api/hooks/analytics';
 import { isOpenEscalation, useEscalations, useTarpStatuses } from '../../api/hooks/tarp';
 import { useReadingsMany, useSensors } from '../../api/hooks/sensors';
@@ -85,6 +85,7 @@ export function WorkspacePage() {
   const zones = useZones(assetId);
   const insar = useInsarLayer(assetId);
   const model = useAssetModel(assetId);
+  const scene = useAssetScene(assetId);
   const sensors = useSensors(assetId);
   const status = useAssetStatus(assetId);
   const timeline = useTimeline(assetId);
@@ -481,6 +482,7 @@ export function WorkspacePage() {
                   onSelect={onSelect3d}
                   zones={zones.data?.zones}
                   insar={insar.data?.points}
+                  scene={scene.data}
                 />
               ) : (
                 <div className="scene-msg" role="status">

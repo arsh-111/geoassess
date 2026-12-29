@@ -26,6 +26,26 @@
 .brand svg {
   color: var(--accent);
 }
+.topnav {
+  margin-right: auto;
+  padding-left: var(--space-1);
+}
+.topnav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  text-decoration: none;
+}
+.topnav a:hover {
+  background: var(--surface-2);
+}
+.topnav a[aria-current='page'] {
+  color: var(--text-primary);
+  font-weight: 600;
+}
 .app-main {
   flex: 1;
   min-height: 0;
@@ -36,4 +56,44 @@
   place-items: center;
   height: 100%;
   color: var(--text-muted);
+}
+
+/* Cookie choice: bottom left, clear of the toasts; both answers carry the same weight. */
+.consent {
+  position: fixed;
+  z-index: 40; /* under dialogs (50) */
+  left: var(--space-2);
+  bottom: var(--space-2);
+  width: min(420px, calc(100vw - 2 * var(--space-2)));
+  max-height: calc(100dvh - 2 * var(--space-2));
+  overflow: auto;
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-1);
+  color: var(--text-primary);
+  box-shadow: var(--shadow);
+}
+.consent h2 {
+  font-size: var(--text-lg);
+}
+.consent p {
+  margin: var(--space-1) 0;
+  color: var(--text-secondary);
+}
+.consent summary {
+  width: fit-content;
+  min-height: var(--target-min);
+  cursor: pointer;
+}
+.consent-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-1);
+  margin-top: var(--space-2);
+}
+.consent-actions .btn {
+  justify-content: center;
+  min-height: 40px;
+  font-weight: 600;
 }

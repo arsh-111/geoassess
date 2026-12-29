@@ -13,7 +13,8 @@ Vitest + Testing Library, ESLint + Prettier. No CSS framework required; CSS modu
 plain CSS with design tokens (CSS custom properties) and a light/dark theme.
 
 ## Information architecture
-1. **Asset gallery** (`/`): tile grid of assets. Tile = type icon, name, location, sensor
+0. **Landing page** (`/`, `features/landing/`): public, always light; links into the app.
+1. **Asset gallery** (`/assets`): tile grid of assets. Tile = type icon, name, location, sensor
    count, status pills (ALERT/WATCH/OK with icon + text, never colour alone), last updated.
    Filter chips by asset type, text search, sort (status severity first). A "New asset" tile
    opens a dialog (name, type, map/lat-lon, "include demo data" toggle). Empty state with a

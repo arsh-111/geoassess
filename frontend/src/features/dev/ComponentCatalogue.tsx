@@ -199,7 +199,7 @@ export function ComponentCatalogue() {
         <header className="cat-head">
           <div>
             <nav aria-label="Breadcrumb" className="crumbs">
-              <Link to="/">Assets</Link> <span aria-hidden="true">/</span>{' '}
+              <Link to="/assets">Assets</Link> <span aria-hidden="true">/</span>{' '}
               <span aria-current="page">Component catalogue</span>
             </nav>
             <p className="muted">

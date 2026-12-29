@@ -28,8 +28,9 @@ export const assetQueries = {
   }),
 };
 
-export function useAssets() {
+export function useAssets(enabled = true) {
   return useQuery({
+    enabled,
     queryKey: qk.assets(),
     queryFn: async () => unwrap(await api.GET('/api/v1/assets')),
   });

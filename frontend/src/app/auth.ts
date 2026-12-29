@@ -107,9 +107,13 @@ export async function initAuth(): Promise<boolean> {
     return true;
   }
   if (accessToken()) return true;
+  if (location.pathname === '/') return true; // public landing page; the app's first 401 signs in
   await signIn(config);
   return false;
 }
+
+/** Sign-on is on and this tab has no valid token: any API call would redirect to sign in. */
+export const signInNeeded = () => !!config?.enabled && !accessToken();
 
 /** The API answered 401: the token expired or was revoked; sign in again. */
 export function onUnauthorized() {

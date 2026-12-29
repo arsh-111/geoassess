@@ -92,7 +92,9 @@ works.
 
 ## Using the app
 
-1. Pick an asset in the gallery.
+0. The landing page (`/`) leads to everything below. It stays public when sign-on is enabled; the
+   app behind it asks for sign-in.
+1. Pick an asset in the gallery (`/assets`).
 2. **Monitor** shows the current state with one status card and the items that need attention.
 3. **Investigate** opens one focused panel per sensor or finding:
    - **Why**;
@@ -102,6 +104,18 @@ works.
 4. **Replay** steps through time with jump-to-event controls and **Back to now**.
 5. **View tools** has section planes, the underground view, vertical exaggeration and camera
    presets.
+
+**Cookies and saved settings.** The app sets no cookies. On the first visit, on any page, it asks
+to accept or reject optional browser storage: theme, name and view settings. Nothing optional is
+written before **Accept**, and **Reject** deletes what was saved. The sign-in token, unsent field
+data, the offline app shell and the choice itself are always kept, because the app needs them.
+*Cookie settings* in the landing page footer asks again. New optional settings must be saved with
+`savePreference()` (`frontend/src/app/consent.ts`).
+
+**Landing page.** The hero uses [Topography](https://reactbits.dev) by React Bits (MIT + Commons
+Clause: usable inside this app, not to be sold or redistributed on its own). The site models are
+contour slices of the demo sites' own geometry; after changing a template, rebuild them with
+`PYTHONPATH=src python frontend/scripts/build_site_contours.py`. Type: Archivo (OFL 1.1).
 
 ## Real data, TARP and the digital twin (v0.6–v0.7)
 

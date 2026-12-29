@@ -258,6 +258,11 @@ ENDPOINTS: list[Endpoint] = [
     # ---------------------------------------------------------------- agent
     Endpoint("agent", "POST", A + "/ask", "ask", "Ask the assistant about this asset",
              s.AskResponse, body=s.AskRequest, errors=(404, 422)),
+    Endpoint("agent", "POST", A + "/ask/stream", "ask_stream",
+             "Ask the assistant, streamed as server-sent events: tool_start / tool_end per "
+             "tool call, then one answer event (an AskResponse) or an error event",
+             None, status_code=200, body=s.AskRequest, errors=(404, 422),
+             media_type="text/event-stream"),
     Endpoint("agent", "POST", "/research", "research", "Cited answer from the runbooks",
              s.ResearchResponse, body=s.AskRequest, errors=(422,)),
 ]

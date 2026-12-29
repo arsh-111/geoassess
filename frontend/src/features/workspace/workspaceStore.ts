@@ -53,6 +53,8 @@ interface WorkspaceState {
   pendingModel: { model: LibraryModel; position: LocalPosition } | null;
   xray: boolean;
   flyRequest: { code: string; n: number } | null;
+  /** Instrument the assistant is analysing right now (highlighted in 3D). */
+  aiFocus: string | null;
   // ------------------------------------------------ 3D inspection
   navMode: NavMode;
   viewRequest: { preset: ViewPreset; n: number } | null;
@@ -87,6 +89,7 @@ interface WorkspaceState {
   clearPendingModel: () => void;
   toggleXray: () => void;
   flyTo: (code: string) => void;
+  setAiFocus: (code: string | null) => void;
   setNavMode: (m: NavMode) => void;
   requestView: (preset: ViewPreset) => void;
   setSection: (axis: SectionAxis, patch: Partial<AxisSection>) => void;
@@ -126,6 +129,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
   pendingModel: null,
   xray: false,
   flyRequest: null,
+  aiFocus: null,
   navMode: 'orbit',
   viewRequest: null,
   section: NO_SECTION,
@@ -190,6 +194,7 @@ export const useWorkspace = create<WorkspaceState>((set, get) => ({
   clearPendingModel: () => set({ pendingModel: null }),
   toggleXray: () => set({ xray: !get().xray }),
   flyTo: (code) => set({ flyRequest: { code, n: (get().flyRequest?.n ?? 0) + 1 } }),
+  setAiFocus: (aiFocus) => set({ aiFocus }),
   setNavMode: (navMode) => set({ navMode }),
   requestView: (preset) => set({ viewRequest: { preset, n: (get().viewRequest?.n ?? 0) + 1 } }),
   setSection: (axis, patch) =>

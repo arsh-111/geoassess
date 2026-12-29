@@ -9,7 +9,9 @@ services:
     ports: ["8000:8000"]
     environment:
       QDRANT_URL: http://qdrant:6333
-      # ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}   # uncomment for LLM mode
+      GROQ_API_KEY: ${GROQ_API_KEY:-}                 # AI assistant (from .env)
+      SENSORSENSE_GROQ_MODEL: ${SENSORSENSE_GROQ_MODEL:-llama-3.3-70b-versatile}
+      # ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}   # Claude instead, when GROQ_API_KEY is empty
     depends_on: [qdrant]
 volumes:
   qdrant_data:

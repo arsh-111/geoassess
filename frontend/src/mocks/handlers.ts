@@ -1378,16 +1378,24 @@ ${line}`
     return HttpResponse.json(page);
   }),
 
-  http.post(`${BASE}/assets/:assetId/ask`, async ({ request }) => {
+  http.post(`${BASE}/assets/:assetId/ask/stream`, async ({ request }) => {
     await wait();
     const { question } = (await request.json()) as { question: string };
-    const body: AskResponse = {
+    const call = { tool: 'health_check', args: { sensor_id: 'PZ-03' } };
+    const answer: AskResponse = {
       mode: 'offline',
       answer: `Offline mock answer to "${question}": PZ-03 is the only instrument in ALERT.`,
-      tool_calls: [{ tool: 'asset_status', args: {} }],
+      tool_calls: [call],
       sources: [],
     };
-    return HttpResponse.json(body);
+    const events = [
+      { type: 'tool_start', ...call },
+      { type: 'tool_end', ...call, ok: true },
+      { type: 'answer', ...answer },
+    ];
+    return new HttpResponse(events.map((e) => `data: ${JSON.stringify(e)}\n\n`).join(''), {
+      headers: { 'Content-Type': 'text/event-stream' },
+    });
   }),
   http.get(`${BASE}/auth/config`, () =>
     HttpResponse.json({ enabled: false, scope: 'openid profile email' }),

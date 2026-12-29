@@ -133,7 +133,8 @@ def verify(token: str, cfg: Settings) -> Principal:
 
 def required_role(method: str, path: str) -> str:
     rel = path[len(API_PREFIX):]
-    if method in ("GET", "HEAD", "OPTIONS") or rel == "/research" or rel.endswith("/ask"):
+    if (method in ("GET", "HEAD", "OPTIONS") or rel == "/research"
+            or rel.endswith(("/ask", "/ask/stream"))):
         return "viewer"
     if (method == "POST" and rel == "/assets") or (
             method == "DELETE" and re.fullmatch(r"/assets/[^/]+", rel)):

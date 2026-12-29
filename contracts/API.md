@@ -76,4 +76,5 @@ Generated from `src/sensorsense/contracts/` by `scripts/export_contract.py`. Err
 | assets | POST | `/api/v1/assets/{asset_id}/external-models` | ExternalModel | 201 | 404, 409, 422 |
 | assets | DELETE | `/api/v1/assets/{asset_id}/external-models/{model_id}` | - | 204 | 404 |
 | agent | POST | `/api/v1/assets/{asset_id}/ask` | AskResponse | 200 | 404, 422 |
+| agent | POST | `/api/v1/assets/{asset_id}/ask/stream` | - | 200 | 404, 422 |
 | agent | POST | `/api/v1/research` | ResearchResponse | 200 | 422 |

@@ -40,6 +40,7 @@ const COLORS: Record<Status | 'DRIVER', Color> = {
 };
 const OUTLINE = Color.WHITE;
 const SELECTED_OUTLINE = Color.fromCssColorString('#1f6feb');
+const AI_OUTLINE = Color.fromCssColorString('#f5a623');
 const NEAR_LABELS = new DistanceDisplayCondition(0, 450);
 const FAR_LABELS = new DistanceDisplayCondition(0, 6000);
 const LABEL_SCALE = new NearFarScalar(100, 1.0, 3000, 0.65);
@@ -103,7 +104,7 @@ export function SensorLayer({
     });
 
     const style = () => {
-      const { dayIndex, hover, section, colorBy, departure } = useWorkspace.getState();
+      const { dayIndex, hover, section, colorBy, departure, aiFocus } = useWorkspace.getState();
       const residual = timelineRef.current?.residual_z ?? {};
       const dep = colorBy === 'departure' ? departure : null;
       const depCol = dep
@@ -123,16 +124,18 @@ export function SensorLayer({
             : COLORS[status];
         const hovered = hover?.code === code;
         const selected = selectedRef.current === code;
+        const ai = aiFocus === code; // being analysed by the assistant
         // Instruments cut away by a section plane stay visible but faded.
         const inside = insideSection(section, e.sensor.position);
         e.point.color = inside ? base : base.withAlpha(0.25);
-        e.label.show = inside || hovered || selected;
-        e.point.pixelSize = hovered ? 17 : selected ? 15 : 11;
-        e.point.outlineColor = selected ? SELECTED_OUTLINE : OUTLINE;
+        e.label.show = inside || hovered || selected || ai;
+        e.point.pixelSize = ai ? 20 : hovered ? 17 : selected ? 15 : 11;
+        e.point.outlineColor = ai ? AI_OUTLINE : selected ? SELECTED_OUTLINE : OUTLINE;
         // Drivers: same neutral family, marked by a thick ring instead of a colour.
-        e.point.outlineWidth = selected ? 3 : status === 'DRIVER' ? 3.5 : 1.5;
+        e.point.outlineWidth = ai ? 4 : selected ? 3 : status === 'DRIVER' ? 3.5 : 1.5;
         // Zoomed out: only hovered / selected / alerting sensors keep their label.
-        const prominent = hovered || selected || status === 'ALERT' || e.sensor.status === 'ALERT';
+        const prominent =
+          ai || hovered || selected || status === 'ALERT' || e.sensor.status === 'ALERT';
         e.label.distanceDisplayCondition = prominent ? FAR_LABELS : NEAR_LABELS;
       }
       scene.requestRender();
@@ -146,7 +149,8 @@ export function SensorLayer({
           s.hover?.code === prev.hover?.code &&
           s.section === prev.section &&
           s.colorBy === prev.colorBy &&
-          s.departure === prev.departure) ||
+          s.departure === prev.departure &&
+          s.aiFocus === prev.aiFocus) ||
         raf
       )
         return;

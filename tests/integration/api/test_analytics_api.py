@@ -68,6 +68,7 @@ def test_lag_changepoints_hysteresis_forecast(client, mine):
 
 def test_agent_ask_offline(client, mine, monkeypatch):
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
     res = client.post(f"{API}/assets/{mine['id']}/ask",
                       json={"question": "Why is PR-01 in alert?"})
     assert res.status_code == 200, res.text
@@ -82,6 +83,56 @@ def test_agent_ask_offline(client, mine, monkeypatch):
     assert client.post(f"{API}/assets/nope/ask", json={"question": "hello?"}).status_code == 404
     assert client.post(f"{API}/assets/{mine['id']}/ask", json={"question": "x"}).status_code \
         == 422
+
+
+def test_agent_ask_stream(client, mine, monkeypatch):
+    import json
+
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    res = client.post(f"{API}/assets/{mine['id']}/ask/stream",
+                      json={"question": "Why is PR-01 in alert?"})
+    assert res.status_code == 200 and res.headers["content-type"].startswith("text/event-stream")
+    events = [json.loads(line[6:]) for line in res.text.splitlines() if line.startswith("data: ")]
+    assert [e["type"] for e in events[:2]] == ["tool_start", "tool_end"]
+    assert events[0]["args"]["sensor_id"] == "PR-01"
+    assert events[-1]["type"] == "answer" and events[-1]["mode"] == "offline"
+    assert events[-1]["tool_calls"][0]["tool"] == "root_cause_analysis"
+    assert client.post(f"{API}/assets/nope/ask/stream",
+                       json={"question": "hello?"}).status_code == 404
+
+
+def test_agent_groq_tool_loop(client, mine, monkeypatch):
+    """Groq path: OpenAI-style tool calls are run, reported, and the final text returned."""
+    import json
+
+    import httpx
+
+    from sensorsense.assistant import agent
+
+    monkeypatch.setenv("GROQ_API_KEY", "test-key")
+    replies = iter([
+        {"choices": [{"message": {"content": "", "tool_calls": [{
+            "id": "c1", "type": "function",
+            "function": {"name": "health_check", "arguments": '{"sensor_id": "PR-01"}'}}]}}]},
+        {"choices": [{"message": {"content": "PR-01 is in alert."}}]},
+    ])
+    sent: list[dict] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.headers["authorization"] == "Bearer test-key"
+        sent.append(json.loads(request.content))
+        return httpx.Response(200, json=next(replies))
+
+    events: list[dict] = []
+    out = agent._groq_answer("Status of PR-01?", mine["id"], events.append,
+                             client=httpx.Client(transport=httpx.MockTransport(handler)))
+    assert out["mode"] == "llm" and out["answer"] == "PR-01 is in alert."
+    assert out["tool_calls"] == [{"tool": "health_check",
+                                  "args": {"sensor_id": "PR-01", "asset_id": mine["id"]}}]
+    assert [e["type"] for e in events] == ["tool_start", "tool_end"] and events[1]["ok"]
+    assert sent[1]["messages"][-1]["role"] == "tool"
+    assert sent[0]["tools"][0]["type"] == "function"
 
 
 def test_cache_invalidated_by_writes(client, mine):

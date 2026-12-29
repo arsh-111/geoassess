@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, unwrap } from '../client';
 import { qk } from '../keys';
-import type { AlertAck, AlertEpisode, AlertTimeline, Driver } from '../types';
+import type { AlertAck, AlertEpisode, AlertTimeline, AskResponse, Driver } from '../types';
 
 /** Analytics are expensive and only change when data changes: cache for >= 5 min. */
 const ANALYTICS_STALE = 5 * 60 * 1000;
@@ -225,14 +225,43 @@ export function useBehaviour(assetId: string, windowDays = 14, enabled = true) {
   });
 }
 
-export function useAsk(assetId: string) {
+/** One server-sent event of POST /assets/{id}/ask/stream. */
+export type AskEvent =
+  | { type: 'tool_start'; tool: string; args: Record<string, unknown> }
+  | { type: 'tool_end'; tool: string; args: Record<string, unknown>; ok: boolean }
+  | ({ type: 'answer' } & AskResponse)
+  | { type: 'error'; detail: string };
+
+/**
+ * Ask the assistant with live progress: `onEvent` gets every tool call as it starts and ends;
+ * the mutation resolves with the final answer.
+ */
+export function useAskStream(assetId: string, onEvent: (e: AskEvent) => void) {
   return useMutation({
-    mutationFn: async (question: string) =>
-      unwrap(
-        await api.POST('/api/v1/assets/{asset_id}/ask', {
-          params: { path: { asset_id: assetId } },
-          body: { question },
-        }),
-      ),
+    mutationFn: async (question: string): Promise<AskResponse> => {
+      const res = await api.POST('/api/v1/assets/{asset_id}/ask/stream', {
+        params: { path: { asset_id: assetId } },
+        body: { question },
+        parseAs: 'stream',
+      });
+      if (!res.response.ok || !res.response.body) unwrap(res);
+      const reader = res.response.body!.pipeThrough(new TextDecoderStream()).getReader();
+      let buf = '';
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += value;
+        const parts = buf.split('\n\n');
+        buf = parts.pop() ?? '';
+        for (const part of parts) {
+          if (!part.startsWith('data: ')) continue;
+          const ev = JSON.parse(part.slice(6)) as AskEvent;
+          onEvent(ev);
+          if (ev.type === 'answer') return ev;
+          if (ev.type === 'error') throw new Error(`Assistant failed: ${ev.detail}`);
+        }
+      }
+      throw new Error('Assistant stream ended without an answer');
+    },
   });
 }

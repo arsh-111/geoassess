@@ -1,10 +1,15 @@
 """Question-answering agent, scoped to one asset.
 
 Two modes, same tools:
-  * LLM mode  - if ANTHROPIC_API_KEY is set and `anthropic` is installed, the model plans
-                and calls tools in a bounded loop (the asset in view is filled in for it).
+  * LLM mode  - the model plans and calls tools in a bounded loop (the asset in view is
+                filled in for it). Groq when GROQ_API_KEY is set (OpenAI-compatible tool
+                calling over httpx), else Claude when ANTHROPIC_API_KEY is set and
+                `anthropic` is installed.
   * Offline   - deterministic intent router so the project works with no API key (and is
                 fully testable in CI).
+
+``on_event`` (optional) receives ``{"type": "tool_start" | "tool_end", "tool", "args"}`` as
+each tool runs, so a client can show progress and focus the instrument being analysed.
 """
 
 from __future__ import annotations
@@ -12,11 +17,15 @@ from __future__ import annotations
 import json
 import os
 import re
+from collections.abc import Callable
 
 from .tools import TOOL_SPECS, run_tool
 
+OnEvent = Callable[[dict], None] | None
+
 MAX_STEPS = 8
 MODEL = os.getenv("SENSORSENSE_MODEL", "claude-sonnet-4-6")
+GROQ_URL = os.getenv("GROQ_BASE_URL", "https://api.groq.com/openai/v1") + "/chat/completions"
 SYSTEM = (
     "You are SensorSense, an assistant for geotechnical monitoring of dams, mines, lakes, "
     "metro stations and airports. Use the tools to ground every claim in data or the "
@@ -49,6 +58,70 @@ DRIVER_WORDS = {"rainfall": ("rain", "storm"),
                 "traffic": ("traffic", "aircraft", "train", "movements")}
 
 
+def _groq_model() -> str:
+    return os.getenv("SENSORSENSE_GROQ_MODEL", "llama-3.3-70b-versatile")
+
+
+def _system(asset_id: str | None) -> str:
+    return SYSTEM + (f" The user is looking at asset '{asset_id}'; use it as asset_id."
+                     if asset_id else "")
+
+
+def _run(name: str, args: dict, asset_id: str | None, calls: list, on_event: OnEvent) -> dict:
+    """Run one tool for the LLM loop: fill in the asset in view, record and report it."""
+    props = TOOL_SPECS.get(name, {}).get("schema", {}).get("properties", {})
+    if asset_id and "asset_id" in props and not args.get("asset_id"):
+        args["asset_id"] = asset_id
+    calls.append({"tool": name, "args": args})
+    if on_event:
+        on_event({"type": "tool_start", "tool": name, "args": args})
+    out = run_tool(name, args)
+    if on_event:
+        on_event({"type": "tool_end", "tool": name, "args": args, "ok": "error" not in out})
+    return out
+
+
+def _groq_answer(question: str, asset_id: str | None, on_event: OnEvent = None,
+                 client=None) -> dict:
+    import httpx
+
+    model = _groq_model()
+    tools = [{"type": "function", "function": {"name": n, "description": s["description"],
+                                               "parameters": s["schema"]}}
+             for n, s in TOOL_SPECS.items()]
+    messages: list[dict] = [{"role": "system", "content": _system(asset_id)},
+                            {"role": "user", "content": question}]
+    calls: list[dict] = []
+    http = client or httpx.Client(timeout=60)
+    headers = {"Authorization": f"Bearer {os.environ['GROQ_API_KEY']}"}
+    try:
+        for _ in range(MAX_STEPS):
+            resp = http.post(GROQ_URL, headers=headers, json={
+                "model": model, "messages": messages, "tools": tools,
+                "tool_choice": "auto", "temperature": 0.2, "max_tokens": 1500})
+            resp.raise_for_status()
+            msg = resp.json()["choices"][0]["message"]
+            if not msg.get("tool_calls"):
+                return {"mode": "llm", "answer": msg.get("content") or "", "tool_calls": calls,
+                        "model": f"groq/{model}"}
+            messages.append({"role": "assistant", "content": msg.get("content") or "",
+                             "tool_calls": msg["tool_calls"]})
+            for tc in msg["tool_calls"]:
+                fn = tc["function"]
+                try:
+                    args = json.loads(fn.get("arguments") or "{}") or {}
+                except json.JSONDecodeError:
+                    args = {}
+                out = _run(fn["name"], args, asset_id, calls, on_event)
+                messages.append({"role": "tool", "tool_call_id": tc["id"],
+                                 "content": json.dumps(out, default=str)[:8000]})
+    finally:
+        if client is None:
+            http.close()
+    return {"mode": "llm", "answer": "Stopped: tool-call limit reached.", "tool_calls": calls,
+            "model": f"groq/{model}"}
+
+
 def _llm_available() -> bool:
     if not os.getenv("ANTHROPIC_API_KEY"):
         return False
@@ -59,15 +132,13 @@ def _llm_available() -> bool:
     return True
 
 
-def _llm_answer(question: str, asset_id: str | None) -> dict:
+def _llm_answer(question: str, asset_id: str | None, on_event: OnEvent = None) -> dict:
     import anthropic
 
     client = anthropic.Anthropic()
     tools = [{"name": n, "description": s["description"], "input_schema": s["schema"]}
              for n, s in TOOL_SPECS.items()]
-    system = SYSTEM
-    if asset_id:
-        system += f" The user is looking at asset '{asset_id}'; use it as asset_id."
+    system = _system(asset_id)
     messages: list[dict] = [{"role": "user", "content": question}]
     calls: list[dict] = []
     for _ in range(MAX_STEPS):
@@ -80,12 +151,7 @@ def _llm_answer(question: str, asset_id: str | None) -> dict:
         results = []
         for block in resp.content:
             if block.type == "tool_use":
-                args = dict(block.input)
-                props = TOOL_SPECS.get(block.name, {}).get("schema", {}).get("properties", {})
-                if asset_id and "asset_id" in props and not args.get("asset_id"):
-                    args["asset_id"] = asset_id
-                out = run_tool(block.name, args)
-                calls.append({"tool": block.name, "args": args})
+                out = _run(block.name, dict(block.input), asset_id, calls, on_event)
                 results.append({"type": "tool_result", "tool_use_id": block.id,
                                 "content": json.dumps(out, default=str)[:8000]})
         messages.append({"role": "user", "content": results})
@@ -192,14 +258,13 @@ def _describe(asset_id: str, sid: str, intent: str, ql: str, inv: _Inventory, ca
     return f"{sid}: {h['status']} - {'; '.join(h['reasons']) or 'behaving as the loads predict'}."
 
 
-def _offline_answer(question: str, asset_id: str | None) -> dict:
+def _offline_answer(question: str, asset_id: str | None, on_event: OnEvent = None) -> dict:
     ql = question.lower()
     calls: list[dict] = []
     lines: list[str] = []
 
     def call(name: str, **args) -> dict:
-        calls.append({"tool": name, "args": args})
-        return run_tool(name, args)
+        return _run(name, args, None, calls, on_event)
 
     inv = _Inventory(asset_id) if asset_id else None
     ids = [i.upper() for i in SENSOR_ID.findall(question)]
@@ -246,13 +311,15 @@ def _offline_answer(question: str, asset_id: str | None) -> dict:
             "sources": sources}
 
 
-def answer(question: str, asset_id: str | None = None) -> dict:
-    if _llm_available():
+def answer(question: str, asset_id: str | None = None, on_event: OnEvent = None) -> dict:
+    llm = (_groq_answer if os.getenv("GROQ_API_KEY")
+           else _llm_answer if _llm_available() else None)
+    if llm:
         try:
-            return _llm_answer(question, asset_id)
+            return llm(question, asset_id, on_event)
         except Exception as exc:  # network/API failure -> degrade gracefully
-            result = _offline_answer(question, asset_id)
+            result = _offline_answer(question, asset_id, on_event)
             result["note"] = f"LLM unavailable ({type(exc).__name__}); used offline router."
             return result
-    return _offline_answer(question, asset_id)
+    return _offline_answer(question, asset_id, on_event)
 

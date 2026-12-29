@@ -10,10 +10,6 @@
   margin: var(--space-0) 0 0;
 }
 .inv-block h3 {
-  font-size: var(--text-sm);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--text-muted);
   margin-bottom: var(--space-1);
 }
 .inv-block-empty {

@@ -10,7 +10,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 8px 0 12px;
+  padding: 0 var(--space-1) 0 12px;
   border-bottom: 1px solid var(--border);
 }
 .dock-head .tabs {
@@ -20,40 +20,40 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 10px 12px 14px;
+  padding: 12px 12px var(--space-2);
 }
 .dock-view {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
 }
 .dock-toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 10px;
+  gap: var(--space-1) 12px;
 }
 .alerts-main {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 260px;
-  gap: 14px;
+  gap: var(--space-2);
   align-items: start;
 }
 .episode-detail {
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  padding: 10px;
+  padding: 12px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-1);
 }
 .episode-detail ul {
   margin: 0;
-  padding-left: 18px;
+  padding-left: var(--space-2);
 }
 .episode-head {
   display: flex;
-  gap: 8px;
+  gap: var(--space-1);
   align-items: center;
   flex-wrap: wrap;
 }
@@ -65,8 +65,8 @@
 .computing {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 16px;
+  gap: var(--space-1);
+  padding: var(--space-2);
   border: 1px dashed var(--border);
   border-radius: var(--radius-sm);
 }
@@ -76,14 +76,14 @@
 .beh-cards {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 8px;
+  gap: var(--space-1);
 }
 .beh-card {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 3px;
-  padding: 8px 10px;
+  gap: var(--space-0);
+  padding: var(--space-1) 12px;
   border: 1px solid var(--border);
   border-left-width: 4px;
   border-radius: var(--radius-sm);
@@ -108,18 +108,18 @@
 .beh-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
-  gap: 16px;
+  gap: var(--space-2);
 }
 .beh-col {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--space-2);
   min-width: 0;
 }
 .beh-row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
 }
 .beh-note {
   margin: -8px 0 0;
@@ -129,7 +129,7 @@
   cursor: pointer;
 }
 .beh-method p {
-  margin: 4px 0 0;
+  margin: var(--space-0) 0 0;
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
@@ -149,18 +149,18 @@
   top: 28px;
   left: 0;
   width: 300px;
-  padding: 8px 10px;
+  padding: var(--space-1) 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--surface-1);
   box-shadow: var(--shadow);
 }
 .health-pop p {
-  margin: 0 0 4px;
+  margin: 0 0 var(--space-0);
 }
 .health-pop ul {
-  margin: 4px 0 0;
-  padding-left: 18px;
+  margin: var(--space-0) 0 0;
+  padding-left: var(--space-2);
 }
 @media (max-width: 860px) {
   .alerts-main {
@@ -175,37 +175,32 @@
 .beh-main {
   display: grid;
   grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
-  gap: 16px;
+  gap: var(--space-2);
   align-items: start;
 }
 .beh-colmain,
 .beh-colside {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--space-2);
   min-width: 0;
 }
 .beh-section {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-1);
   min-width: 0;
 }
 .beh-section > h3 {
   margin: 0;
-  font-size: 12px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--text-secondary);
 }
 .beh-status {
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  padding: 10px 12px;
+  padding: 12px 12px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-1);
   background: var(--surface-1);
 }
 .beh-status.is-ALERT {
@@ -218,10 +213,10 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 10px;
+  gap: var(--space-1) 12px;
 }
 .beh-status-word {
-  font-size: 15px;
+  font-size: var(--text-lg);
 }
 .beh-status .health-pop {
   left: auto;
@@ -229,20 +224,20 @@
 }
 .beh-headline {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--text-md);
   line-height: 1.4;
 }
 .beh-departed {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-1);
   color: var(--text-secondary);
 }
 .beh-departed-bar {
   position: relative;
   flex: 0 0 90px;
   height: 8px;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   background: var(--surface-3);
   overflow: hidden;
 }
@@ -254,19 +249,19 @@
 .beh-findings {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
 }
 .beh-empty {
   margin: 0;
   display: flex;
-  gap: 8px;
+  gap: var(--space-1);
   align-items: center;
 }
 .verdict-name {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1);
 }
 .verdict-name .input {
   min-height: 28px;
@@ -275,7 +270,7 @@
 .evidence {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-1);
 }
 .beh-help {
   position: relative;
@@ -293,7 +288,7 @@
   top: 34px;
   z-index: 9;
   width: min(420px, 86vw);
-  padding: 10px 12px;
+  padding: 12px 12px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--surface-1);
@@ -301,21 +296,21 @@
   line-height: 1.45;
 }
 .beh-help-pop p {
-  margin: 0 0 6px;
+  margin: 0 0 var(--space-1);
 }
 .beh-help-pop ul {
   margin: 0;
-  padding-left: 18px;
+  padding-left: var(--space-2);
 }
 .beh-advanced {
   border-top: 1px solid var(--border);
-  padding-top: 8px;
+  padding-top: var(--space-1);
 }
 .beh-advanced > summary {
   cursor: pointer;
   font-weight: 600;
-  font-size: 13px;
-  margin-bottom: 8px;
+  font-size: var(--text-sm);
+  margin-bottom: var(--space-1);
 }
 @media (max-width: 1100px) {
   .beh-main {

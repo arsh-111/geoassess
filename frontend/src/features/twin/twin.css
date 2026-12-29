@@ -5,7 +5,7 @@
 .whatif-form {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-  gap: 8px 12px;
+  gap: var(--space-1) 12px;
   align-items: end;
 }
 .whatif-form .inline-field {
@@ -13,7 +13,7 @@
 }
 .whatif-result {
   display: grid;
-  gap: 8px;
+  gap: var(--space-1);
 }
 .whatif-headline {
   margin: 0;
@@ -21,25 +21,25 @@
 .whatif-flags {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 16px;
+  gap: var(--space-1) var(--space-2);
   align-items: center;
   margin: 0;
 }
 .whatif-warn {
-  color: var(--status-warning-text, #8a5a00);
+  color: var(--status-warning-text);
   font-weight: 600;
 }
 .whatif-caveats {
   margin: 0;
-  padding-left: 18px;
+  padding-left: var(--space-2);
   color: var(--text-secondary);
 }
 .zone-list {
   list-style: none;
-  margin: 4px 0 0;
+  margin: var(--space-0) 0 0;
   padding: 0;
   display: grid;
-  gap: 4px;
+  gap: var(--space-0);
 }
 .zone-list button {
   width: 100%;
@@ -49,11 +49,11 @@
 .origin-badge {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 1px 8px;
-  border-radius: 999px;
+  gap: var(--space-0);
+  padding: 1px var(--space-1);
+  border-radius: var(--radius-pill);
   border: 1px solid var(--border);
-  font-size: 12px;
+  font-size: var(--text-xs);
   color: var(--text-secondary);
   white-space: nowrap;
 }
@@ -62,5 +62,5 @@
   color: var(--accent);
 }
 .field-check {
-  margin: 4px 0;
+  margin: var(--space-0) 0;
 }

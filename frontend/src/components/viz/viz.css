@@ -55,29 +55,29 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-0);
 }
 .viz-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-1);
   min-height: 24px;
 }
 .viz-title {
   font-weight: 600;
-  font-size: 13.5px;
+  font-size: var(--text-sm);
 }
 .viz-head-actions {
   display: inline-flex;
-  gap: 6px;
+  gap: var(--space-1);
   align-items: center;
 }
 .viz-toggle {
   min-height: 24px;
-  padding: 0 8px;
-  font-size: 12px;
+  padding: 0 var(--space-1);
+  font-size: var(--text-xs);
 }
 .viz-body {
   position: relative;
@@ -89,33 +89,33 @@
 .viz-plot svg {
   display: block;
   overflow: visible;
-  font-size: 11px;
+  font-size: var(--text-2xs);
 }
 .viz-state {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: 12px;
   color: var(--text-muted);
   border: 1px dashed var(--border);
   border-radius: var(--radius-sm);
-  font-size: 13px;
-  padding: 8px;
+  font-size: var(--text-sm);
+  padding: var(--space-1);
   text-align: center;
 }
 .viz-error {
-  color: var(--status-critical);
+  color: var(--status-critical-text);
   border-color: var(--status-critical);
 }
 .viz-skeleton {
   width: 40%;
   height: 10px;
-  border-radius: 5px;
+  border-radius: var(--radius-xs);
   background: var(--surface-2);
 }
 .viz-caption {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--text-xs);
   color: var(--text-muted);
   line-height: 1.4;
 }
@@ -125,25 +125,25 @@
   text-overflow: ellipsis;
 }
 .viz-legend.is-above {
-  margin-bottom: 4px;
+  margin-bottom: var(--space-0);
 }
 .viz-legend {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 12px;
-  font-size: 12px;
+  gap: var(--space-0) 12px;
+  font-size: var(--text-xs);
   color: var(--text-secondary);
 }
 .viz-legend-item {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-0);
 }
 .viz-ramp {
   display: inline-block;
   width: 36px;
   height: 8px;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   background: linear-gradient(90deg, #b7d3f6, #2a78d6, #104281);
 }
 .viz-table-wrap {
@@ -153,7 +153,7 @@
   border-radius: var(--radius-sm);
 }
 .viz-table {
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 .viz-table thead th {
   position: sticky;
@@ -174,7 +174,7 @@
 }
 .viz-axis-label {
   fill: var(--text-muted);
-  font-size: 11px;
+  font-size: var(--text-2xs);
 }
 .viz-line {
   fill: none;
@@ -261,7 +261,7 @@ rect.viz-band {
 }
 .viz-annot {
   fill: var(--text-secondary);
-  font-size: 11px;
+  font-size: var(--text-2xs);
 }
 .viz-plotbg {
   fill: none;
@@ -272,7 +272,7 @@ rect.viz-band {
 }
 .viz-exceed,
 .viz-exceed-icon {
-  color: var(--status-critical);
+  color: var(--status-critical-text);
 }
 .is-clickable {
   cursor: pointer;
@@ -312,7 +312,7 @@ rect.viz-band {
 }
 .viz-ack {
   fill: var(--text-secondary);
-  font-size: 11px;
+  font-size: var(--text-2xs);
 }
 .viz-event line {
   stroke: var(--text-primary);
@@ -336,16 +336,16 @@ rect.viz-band {
   display: grid;
   grid-template-columns: 70px minmax(0, 1fr);
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1);
   width: 100%;
   min-height: 22px;
-  padding: 0 4px;
+  padding: 0 var(--space-0);
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   background: transparent;
   color: inherit;
   font: inherit;
-  font-size: 12px;
+  font-size: var(--text-xs);
   text-align: left;
 }
 button.viz-bars-btn {
@@ -362,12 +362,12 @@ button.viz-bars-btn:hover,
 .viz-bars-track {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1);
 }
 .viz-bars-fill {
   display: inline-block;
   height: 12px;
-  border-radius: 3px;
+  border-radius: var(--radius-xs);
   background: var(--accent);
   opacity: 0.6;
 }
@@ -385,12 +385,12 @@ button.viz-bars-btn:hover,
   z-index: 8;
   pointer-events: none;
   max-width: 260px;
-  padding: 6px 9px;
+  padding: var(--space-1) var(--space-1);
   border-radius: var(--radius-sm);
   background: var(--surface-1);
   border: 1px solid var(--border);
   box-shadow: var(--shadow);
-  font-size: 12px;
+  font-size: var(--text-xs);
   line-height: 1.4;
 }
 
@@ -398,24 +398,24 @@ button.viz-bars-btn:hover,
 .viz-chip {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 1px 8px;
-  border-radius: 999px;
-  font-size: 12px;
+  gap: var(--space-0);
+  padding: 1px var(--space-1);
+  border-radius: var(--radius-pill);
+  font-size: var(--text-xs);
   font-weight: 600;
   border: 1px solid currentColor;
   white-space: nowrap;
 }
 .viz-chip-high {
-  color: var(--status-good);
+  color: var(--status-good-text);
   background: var(--status-good-soft);
 }
 .viz-chip-medium {
-  color: #8a5a00;
+  color: var(--status-warning-text);
   background: var(--status-warning-soft);
 }
 .viz-chip-low {
-  color: var(--status-critical);
+  color: var(--status-critical-text);
   background: var(--status-critical-soft);
 }
 .viz-chip-none {
@@ -424,20 +424,20 @@ button.viz-bars-btn:hover,
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) .viz-chip-medium {
-    color: var(--status-warning);
+    color: var(--status-warning-text);
   }
 }
 :root[data-theme='dark'] .viz-chip-medium {
-  color: var(--status-warning);
+  color: var(--status-warning-text);
 }
 .viz-verdict,
 .viz-summary {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--text-sm);
 }
 .viz-count {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 .viz-checks {
   list-style: none;
@@ -445,20 +445,20 @@ button.viz-bars-btn:hover,
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: var(--space-0);
 }
 .viz-check,
 .viz-check-btn {
   display: flex;
-  gap: 8px;
+  gap: var(--space-1);
   align-items: flex-start;
-  font-size: 12.5px;
+  font-size: var(--text-xs);
 }
 .viz-check-btn {
   width: 100%;
-  padding: 4px;
+  padding: var(--space-0);
   border: 0;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   background: transparent;
   color: inherit;
   font: inherit;
@@ -476,14 +476,14 @@ button.viz-bars-btn:hover,
   height: 18px;
   border-radius: 50%;
   font-weight: 700;
-  font-size: 12px;
+  font-size: var(--text-xs);
 }
 .viz-check-icon.is-pass {
-  color: var(--status-good);
+  color: var(--status-good-text);
   background: var(--status-good-soft);
 }
 .viz-check-icon.is-fail {
-  color: var(--status-critical);
+  color: var(--status-critical-text);
   background: var(--status-critical-soft);
 }
 .viz-check-icon.is-na {
@@ -512,8 +512,8 @@ button.viz-bars-btn:hover,
 .ts-btn {
   min-height: 24px;
   min-width: 26px;
-  padding: 0 7px;
-  font-size: 12px;
+  padding: 0 var(--space-1);
+  font-size: var(--text-xs);
 }
 .ts-btn[aria-pressed='true'] {
   background: var(--accent-soft);
@@ -527,7 +527,7 @@ button.viz-bars-btn:hover,
 .ts-svg:focus-visible {
   outline: none;
   box-shadow: var(--focus);
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
 }
 .ts-overlay {
   position: absolute;
@@ -581,24 +581,24 @@ button.viz-bars-btn:hover,
 .ts-tip-row {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: var(--space-0);
   white-space: nowrap;
 }
 .ts-tip-key {
   display: inline-block;
   width: 10px;
   height: 3px;
-  border-radius: 2px;
+  border-radius: var(--radius-xs);
 }
 .ts-tip-alert.is-ALERT {
-  color: var(--status-critical);
+  color: var(--status-critical-text);
 }
 .ts-tip-alert.is-WATCH {
   color: var(--text-primary);
 }
 .ts-overview {
   display: block;
-  margin-top: 6px;
+  margin-top: var(--space-1);
   cursor: grab;
 }
 .ts-overview-bg {
@@ -621,13 +621,13 @@ button.viz-bars-btn:hover,
 .ts-legend-btn {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-0);
   border: 0;
   background: none;
   color: inherit;
   font: inherit;
-  padding: 2px 4px;
-  border-radius: 4px;
+  padding: 2px var(--space-0);
+  border-radius: var(--radius-xs);
   cursor: pointer;
 }
 .ts-legend-btn:hover {
@@ -652,10 +652,10 @@ button.viz-bars-btn:hover,
   border-left: 4px solid var(--status-warning);
   border-radius: var(--radius-sm);
   background: var(--surface-1);
-  padding: 10px 12px;
+  padding: 12px 12px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--space-1);
 }
 .finding.is-ALERT {
   border-left-color: var(--status-critical);
@@ -664,14 +664,14 @@ button.viz-bars-btn:hover,
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 10px;
+  gap: var(--space-1) 12px;
 }
 .finding-zone {
   font-weight: 600;
 }
 .finding-title {
   margin: 0;
-  font-size: 14.5px;
+  font-size: var(--text-md);
   line-height: 1.35;
 }
 .finding-verdict {
@@ -680,17 +680,17 @@ button.viz-bars-btn:hover,
 }
 .finding-reasons {
   margin: 0;
-  padding-left: 18px;
+  padding-left: var(--space-2);
   color: var(--text-secondary);
 }
 .fc-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12.5px;
+  font-size: var(--text-xs);
 }
 .fc-table th,
 .fc-table td {
-  padding: 3px 6px 3px 0;
+  padding: var(--space-0) var(--space-1) var(--space-0) 0;
   text-align: left;
   vertical-align: middle;
   border-top: 1px solid var(--border);
@@ -706,7 +706,7 @@ button.viz-bars-btn:hover,
 .fc-z {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1);
   white-space: nowrap;
 }
 .fc-zbar {
@@ -714,7 +714,7 @@ button.viz-bars-btn:hover,
   display: inline-block;
   width: 72px;
   height: 8px;
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   background: var(--surface-2);
   overflow: hidden;
 }
@@ -730,7 +730,7 @@ button.viz-bars-btn:hover,
   position: absolute;
   top: 1px;
   bottom: 1px;
-  border-radius: 3px;
+  border-radius: var(--radius-xs);
   background: var(--viz-neutral);
 }
 .fc-zbar-fill.is-strong {
@@ -739,49 +739,49 @@ button.viz-bars-btn:hover,
 .finding-sensors {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: var(--space-0);
 }
 .finding-checks ul {
   margin: 2px 0 0;
-  padding-left: 18px;
+  padding-left: var(--space-2);
 }
 .finding-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1);
 }
 .finding-noverdict {
   max-width: 42ch;
 }
 .finding-shared {
   margin: 0;
-  padding: 4px 8px;
+  padding: var(--space-0) var(--space-1);
   border-left: 3px solid var(--status-warning);
   background: var(--status-warning-soft);
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
   color: var(--text-primary);
 }
 .finding-evidence {
   border-top: 1px dashed var(--border);
-  padding-top: 8px;
+  padding-top: var(--space-1);
 }
 
 /* ------------------------------------------------------------------ DepartureHeatmap */
 .dep-svg:focus-visible {
   outline: none;
   box-shadow: var(--focus);
-  border-radius: 4px;
+  border-radius: var(--radius-xs);
 }
 .dep-zone {
-  font-size: 11px;
+  font-size: var(--text-2xs);
   font-weight: 600;
   fill: var(--text-secondary);
   text-transform: uppercase;
   letter-spacing: 0.03em;
 }
 .dep-label {
-  font-size: 11px;
+  font-size: var(--text-2xs);
   fill: var(--text-primary);
 }
 .dep-cell.is-na {
@@ -814,7 +814,7 @@ button.viz-bars-btn:hover,
   display: inline-block;
   width: 34px;
   height: 9px;
-  border-radius: 3px;
+  border-radius: var(--radius-xs);
 }
 .dep-ramp.is-low {
   background: linear-gradient(90deg, rgba(111, 155, 216, 0.15), rgba(111, 155, 216, 0.8));
@@ -827,26 +827,26 @@ button.viz-bars-btn:hover,
 .track-card {
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  padding: 10px 12px;
+  padding: 12px 12px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-1);
 }
 .track-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap: var(--space-1);
 }
 .track-head h4 {
   margin: 0;
-  font-size: 13.5px;
+  font-size: var(--text-sm);
 }
 .track-basis {
-  font-size: 12px;
-  padding: 1px 8px;
-  border-radius: 999px;
+  font-size: var(--text-xs);
+  padding: 1px var(--space-1);
+  border-radius: var(--radius-pill);
   background: var(--surface-2);
   color: var(--text-secondary);
 }
@@ -857,26 +857,26 @@ button.viz-bars-btn:hover,
 .track-stats {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
+  gap: var(--space-1);
   margin: 0;
 }
 .track-stats div {
   background: var(--surface-2);
   border-radius: var(--radius-sm);
-  padding: 6px 8px;
+  padding: var(--space-1) var(--space-1);
 }
 .track-stats dt {
-  font-size: 11.5px;
+  font-size: var(--text-2xs);
   color: var(--text-muted);
 }
 .track-stats dd {
   margin: 0;
-  font-size: 18px;
+  font-size: var(--text-xl);
   font-weight: 600;
 }
 .track-notes {
   margin: 0;
-  padding-left: 18px;
+  padding-left: var(--space-2);
 }
 
 /* ------------------------------------------------------------------ InclinometerProfile (v0.6) */
@@ -928,18 +928,18 @@ button.viz-bars-btn:hover,
   font-weight: 600;
 }
 .ip-flag-mark {
-  font-size: 11px;
+  font-size: var(--text-2xs);
   fill: var(--text-primary);
 }
 .ip-flag {
   display: inline-flex;
-  gap: 4px;
+  gap: var(--space-0);
   align-items: center;
   font-size: var(--text-xs);
   color: var(--text-primary);
   border: 1px solid var(--border);
-  border-radius: 999px;
-  padding: 0 8px;
+  border-radius: var(--radius-pill);
+  padding: 0 var(--space-1);
 }
 .ip-tip {
   pointer-events: none;
@@ -963,7 +963,7 @@ button.viz-bars-btn:hover,
   stroke-dasharray: 5 3;
 }
 .ts-change text {
-  font-size: 10px;
+  font-size: var(--text-2xs);
   fill: var(--text-secondary);
   paint-order: stroke;
   stroke: var(--surface-1);
@@ -982,18 +982,18 @@ button.viz-bars-btn:hover,
 
 /* TARP timeline (design signal) */
 .viz-tarp-label {
-  font-size: 11px;
+  font-size: var(--text-2xs);
   font-weight: 600;
   pointer-events: none;
 }
 .viz-tarp-trigger {
   fill: var(--text-secondary);
-  font-size: 10.5px;
+  font-size: var(--text-2xs);
   pointer-events: none;
 }
 .viz-tarp-caveat {
   fill: var(--text-primary);
-  font-size: 10px;
+  font-size: var(--text-2xs);
   font-weight: 700;
   pointer-events: none;
 }

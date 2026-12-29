@@ -160,7 +160,7 @@ export function SensorForm(props: Props) {
         </>
       ) : null}
 
-      <fieldset className="field" style={{ border: 0, padding: 0, margin: '0 0 12px' }}>
+      <fieldset className="field">
         <legend>Position (local ENU, metres)</legend>
         <div className="field-row">
           {(['east', 'north', 'up'] as const).map((axis) => (
@@ -201,7 +201,7 @@ export function SensorForm(props: Props) {
         {err('zone')}
       </div>
 
-      <fieldset className="field" style={{ border: 0, padding: 0, margin: '0 0 12px' }}>
+      <fieldset className="field">
         <legend>Drivers</legend>
         <div>
           {DRIVERS.map((d) => (

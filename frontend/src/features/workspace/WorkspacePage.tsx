@@ -279,7 +279,7 @@ export function WorkspacePage() {
     return (
       <div className="workspace-error">
         <ErrorBox error={asset.error} onRetry={() => void asset.refetch()} />
-        <Link to="/">Back to all assets</Link>
+        <Link to="/assets">Back to all assets</Link>
       </div>
     );
   }
@@ -409,7 +409,7 @@ export function WorkspacePage() {
       <div className={`workspace mode-${mode}${placing ? ' is-placing' : ''}`}>
         <header className="ws-head">
           <nav aria-label="Breadcrumb" className="crumbs">
-            <Link to="/">Assets</Link>
+            <Link to="/assets">Assets</Link>
             <span aria-hidden="true">/</span>
             <span aria-current="page">{asset.data?.name ?? assetId}</span>
             {asset.data && <OriginBadge asset={asset.data} />}

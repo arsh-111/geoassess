@@ -10,6 +10,7 @@ import { renderWithProviders } from '../../test/utils';
 import { ReplayPanel, DAYS_PER_SECOND } from '../replay/ReplayPanel';
 import { adjacentEvent, advance, replayEvents } from '../replay/replayModel';
 import { attentionOf, tileReason } from './attention';
+import { useConsent } from '../../app/consent';
 import { dayIndexOf, readPrefs, savePrefs } from './modes';
 import { WorkspacePage } from './WorkspacePage';
 import { useWorkspace } from './workspaceStore';
@@ -63,6 +64,7 @@ function manualFrames() {
 
 beforeEach(() => {
   localStorage.clear();
+  useConsent.getState().choose('accepted');
   useWorkspace.getState().reset(0);
   useWorkspace.getState().setLoop(true);
   useWorkspace.getState().setSpeed(4);

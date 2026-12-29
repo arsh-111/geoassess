@@ -1,3 +1,5 @@
+import { savePreference } from '../../app/consent';
+
 /** The analyst name used for acknowledgements and verdicts, remembered in this browser. */
 const NAME_KEY = 'sensorsense:ack-name';
 
@@ -10,9 +12,5 @@ export function readAckName() {
 }
 
 export function saveAckName(v: string) {
-  try {
-    localStorage.setItem(NAME_KEY, v);
-  } catch {
-    /* private mode: ignore */
-  }
+  savePreference(NAME_KEY, v);
 }

@@ -1,0 +1,310 @@
+/* One survey sheet, one ink. Colour beyond it would mean "abnormal" (ISA-101), so there is none. */
+.app.is-landing {
+  --surface-0: #eef2f8;
+  --surface-1: #fbfcfe;
+  --surface-2: #e0e8f5;
+  --text-primary: #14233f;
+  --text-secondary: #3b4a66;
+  --text-muted: #56647e;
+  --border: #bccae2;
+  --accent: #2456c8;
+  --gutter: clamp(20px, 5vw, 72px);
+  background: var(--surface-0);
+  color: var(--text-primary);
+}
+.is-landing .topbar {
+  background: var(--surface-0);
+  padding: 0 var(--gutter);
+}
+.landing {
+  font-family: 'Archivo Variable', var(--font);
+  font-size: 17px;
+  line-height: 1.5;
+}
+.landing h1,
+.landing h2,
+.landing h3 {
+  font-stretch: 112%;
+  font-weight: 560;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+.landing h2 {
+  font-size: clamp(30px, 3.6vw, 50px);
+  line-height: 1.06;
+  max-width: 16ch;
+}
+.landing p {
+  margin: 0;
+  color: var(--text-secondary);
+  text-wrap: pretty;
+}
+.landing .btn {
+  min-height: 46px;
+  padding: 0 20px;
+  font-size: 16px;
+  font-weight: 560;
+  text-decoration: none;
+}
+
+/* Hero: text stands in the sky, the landscape fills the ground. */
+.hero {
+  position: relative;
+  min-height: calc(100dvh - 48px);
+  overflow: hidden;
+}
+.hero-ground {
+  position: absolute;
+  inset: 0;
+  /* a clearing under the copy, so contour lines never cross the small text */
+  --clearing: radial-gradient(
+    ellipse 56% 74% at 20% 38%,
+    rgb(0 0 0 / 0.1) 62%,
+    rgb(0 0 0 / 0.5) 84%,
+    #000 100%
+  );
+  mask-image: var(--clearing), linear-gradient(#000 78%, transparent);
+  mask-composite: intersect;
+}
+.hero-text {
+  position: relative;
+  padding: clamp(36px, 8vh, 96px) var(--gutter) 0;
+  pointer-events: none; /* the landscape under it still answers the pointer */
+}
+.hero-text a {
+  pointer-events: auto;
+}
+.hero h1 {
+  max-width: 13ch;
+  font-size: clamp(40px, 6.4vw, 92px);
+  line-height: 0.98;
+}
+.hero-text > p {
+  max-width: 54ch;
+  margin: 24px 0 28px;
+}
+.hero-text .btn {
+  margin: 0 8px 10px 0;
+}
+.hero-text > .hero-live {
+  margin: 12px 0 0;
+  font-size: 15px;
+  color: var(--text-primary);
+}
+.landing .hero-pause {
+  position: absolute;
+  right: var(--gutter);
+  bottom: 20px;
+  min-height: 36px;
+  padding: 0 14px;
+  font-size: 14px;
+}
+.hero-pause[aria-pressed='true'] {
+  background: var(--text-primary);
+  color: var(--surface-1);
+}
+
+/* Sites */
+.sites {
+  display: grid;
+  grid-template-columns: minmax(300px, 5fr) 8fr;
+  gap: var(--space-4);
+  align-items: center;
+  padding: clamp(56px, 9vw, 120px) var(--gutter);
+  scroll-margin-top: 0;
+}
+.sites-list {
+  display: grid;
+  justify-items: start;
+  margin: 28px 0 24px;
+}
+.sites-list button {
+  min-height: 44px;
+  padding: 0 0 0 18px;
+  border: 0;
+  border-left: 3px solid var(--border);
+  background: none;
+  color: var(--text-muted);
+  font-size: 22px;
+  font-stretch: 106%;
+  cursor: pointer;
+}
+.sites-list button:hover {
+  color: var(--text-primary);
+}
+.sites-list button[aria-pressed='true'] {
+  border-left-color: var(--accent);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.sites-facts {
+  display: grid;
+  gap: 12px;
+  justify-items: start;
+  max-width: 44ch;
+  min-height: 210px; /* the button does not jump between sites */
+  align-content: start;
+}
+.sites figure {
+  margin: 0;
+  min-width: 0;
+}
+.site-model {
+  position: relative;
+}
+.site-model canvas {
+  display: block;
+  width: 100%;
+  aspect-ratio: 5 / 4;
+  max-height: 78vh;
+  cursor: grab;
+  touch-action: pan-y; /* sideways turns the model, vertical still scrolls the page */
+}
+.site-model canvas:active {
+  cursor: grabbing;
+}
+.site-model-turn {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+.landing .site-model-turn .btn {
+  min-height: 36px;
+  padding: 0 14px;
+  font-size: 14px;
+}
+.sites figcaption {
+  max-width: 52ch;
+  margin: 14px auto 0;
+  color: var(--text-muted);
+  font-size: 14px;
+  text-align: center;
+}
+
+/* Ways into the app: a ruled list, question first. */
+.tasks,
+.proof {
+  padding: clamp(48px, 7vw, 96px) var(--gutter);
+}
+.tasks {
+  background: var(--surface-1);
+}
+.tasks ul {
+  list-style: none;
+  margin: 36px 0 0;
+  padding: 0;
+}
+.tasks li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 6fr 6fr 170px;
+  gap: 8px var(--space-4);
+  align-items: baseline;
+  padding: 22px 0;
+  border-top: 1px solid var(--border);
+}
+.tasks h3 {
+  font-size: clamp(21px, 2vw, 27px);
+  font-weight: 540;
+  letter-spacing: -0.012em;
+}
+.tasks li a {
+  font-weight: 600;
+  text-underline-offset: 4px;
+}
+.tasks li a::after {
+  content: '';
+  position: absolute;
+  inset: 0; /* the whole row is the target */
+}
+.tasks li:hover a {
+  text-decoration-thickness: 3px;
+}
+.tasks li a:focus-visible {
+  box-shadow: none;
+}
+.tasks li a:focus-visible::after {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+.landing .tasks-note {
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+  font-size: 15px;
+}
+.proof {
+  display: grid;
+  grid-template-columns: 6fr 6fr 170px;
+  gap: var(--space-3) var(--space-4);
+}
+.proof div {
+  display: grid;
+  gap: 16px;
+  max-width: 62ch;
+}
+.landing-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+  padding: 24px var(--gutter) 40px;
+  border-top: 1px solid var(--border);
+}
+.landing-foot a,
+.landing-foot button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-secondary);
+  font-size: 15px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+@media (max-width: 860px) {
+  .landing {
+    font-size: 16px;
+  }
+  .hero-ground {
+    --clearing: linear-gradient(rgb(0 0 0 / 0.1) 56%, #000 74%);
+  }
+  /* Choice, model and facts in one view: the model sits right under the choice. */
+  .sites {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .sites-text {
+    display: contents;
+  }
+  .sites-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 18px;
+    margin: 0;
+  }
+  .sites-list button {
+    padding: 0;
+    border-left: 0;
+    border-bottom: 3px solid transparent;
+    font-size: 17px;
+  }
+  .sites-list button[aria-pressed='true'] {
+    border-bottom-color: var(--accent);
+  }
+  .sites-facts {
+    order: 1;
+    min-height: 0;
+  }
+  .tasks li,
+  .proof {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .landing .hero-pause {
+    display: none; /* the landscape already stands still */
+  }
+}

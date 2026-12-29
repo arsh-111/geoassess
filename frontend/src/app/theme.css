@@ -1,5 +1,7 @@
-/* Design tokens (light + dark). Status colours from the frontend-ux skill. */
-:root {
+/* Design tokens (light + dark). Status colours from the frontend-ux skill.
+   .theme-light keeps a subtree light whatever the chosen theme (the landing page). */
+:root,
+.theme-light {
   --surface-0: #f4f5f6;
   --surface-1: #ffffff;
   --surface-2: #eef0f2;

@@ -35,6 +35,11 @@ export default defineConfig(({ mode }) => ({
         timeout: 600_000,
         proxyTimeout: 600_000,
       },
+      // The gateway's API reference, linked from the landing page.
+      '^/(docs|openapi\\.json)$': {
+        target: process.env.SENSORSENSE_API ?? 'http://localhost:8000',
+        changeOrigin: true,
+      },
       // Library models placed on an asset are served by the gateway (relative URLs).
       '/static': {
         target: process.env.SENSORSENSE_API ?? 'http://localhost:8000',

@@ -2,7 +2,7 @@ import { http, HttpResponse } from 'msw';
 import { afterEach, describe, expect, it } from 'vitest';
 import { api } from '../api/client';
 import { server } from '../mocks/server';
-import { accessToken, initAuth } from './auth';
+import { accessToken, initAuth, signInNeeded } from './auth';
 
 const IDP = 'https://idp.test';
 
@@ -33,6 +33,15 @@ describe('sign-on (PKCE)', () => {
   it('does nothing when sign-on is off', async () => {
     expect(await initAuth()).toBe(true);
     expect(accessToken()).toBeNull();
+  });
+
+  it('shows the landing page without signing in, and signs in for the app behind it', async () => {
+    idp();
+    expect(await initAuth()).toBe(true);
+    expect(sessionStorage.getItem('sensorsense.pkce')).toBeNull();
+    expect(signInNeeded()).toBe(true);
+    history.replaceState(null, '', '/assets');
+    expect(await initAuth()).toBe(false);
   });
 
   it('starts sign-in with a PKCE verifier, then exchanges the code and sends the token', async () => {

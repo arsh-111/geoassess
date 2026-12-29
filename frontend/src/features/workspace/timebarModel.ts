@@ -1,4 +1,5 @@
 import type { Driver } from '../../api/types';
+import { savePreference } from '../../app/consent';
 
 export const DRIVER_LABEL: Record<Driver, string> = {
   rainfall: 'Rainfall',
@@ -27,11 +28,7 @@ function readDriver(assetId: string): string | null {
   }
 }
 export function saveDriver(assetId: string, d: Driver) {
-  try {
-    localStorage.setItem(KEY(assetId), d);
-  } catch {
-    /* private mode: not remembered */
-  }
+  savePreference(KEY(assetId), d);
 }
 
 /** Default driver: remembered choice, else water level, else the first available. */

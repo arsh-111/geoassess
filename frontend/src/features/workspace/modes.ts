@@ -1,3 +1,5 @@
+import { savePreference } from '../../app/consent';
+
 /**
  * Workspace modes (Round 5): one task per mode, one primary action each.
  * - monitor: the current state (latest day) and what needs attention. Primary: open the top issue.
@@ -51,12 +53,7 @@ export function readPrefs(assetId: string): WorkspacePrefs {
 }
 
 export function savePrefs(assetId: string, patch: Partial<WorkspacePrefs>) {
-  try {
-    const next = { ...readPrefs(assetId), ...patch };
-    localStorage.setItem(KEY(assetId), JSON.stringify(next));
-  } catch {
-    /* private mode: not remembered */
-  }
+  savePreference(KEY(assetId), JSON.stringify({ ...readPrefs(assetId), ...patch }));
 }
 
 /** URL date for a replay day (YYYY-MM-DD) and back. */

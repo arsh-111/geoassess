@@ -1,4 +1,4 @@
-fastapi>=0.110
+fastapi==0.170.2  # pinned: contracts/openapi.json depends on the version
 uvicorn[standard]>=0.29
 pandas>=2.0
 numpy>=1.26
